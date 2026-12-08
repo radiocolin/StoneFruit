@@ -95,7 +95,7 @@ Support, so apps and settings persist.
 | Double tap (Series 9+) | Select |
 | Touches on the screen | The Emery touchscreen |
 
-The gear opens settings: sunlight colours, full-screen controls, weather, Apple Health,
+The gear opens settings: the screen's look, Fill screen, Sunlight colors, full-screen controls, weather, Apple Health,
 console log, factory reset. The watchOS clock is hidden with SwiftUI's `_statusBarHidden`
 modifier, which is public, though underscored.
 
@@ -224,6 +224,29 @@ served on the phone:
   (`scripts/gen-timeline-tables.py`).
 - Shared pins, which an app's own server pushes by topic, would need the real service.
 
+**Plugins** (`PhoneApp/Plugins/`). Pebble's plugins are phone-side extensions from the store's
+Plugins tab. Each one serves data ("sources", e.g. `finance/crypto`) or does things ("actions")
+for watchapps' PebbleKit JS.
+
+- A plugin-only `.pbw` stays on the iPhone. My Apps lists it under Plugins, with what it serves
+  and the permissions it asks for. StoneFruit allows what it asks for.
+- `PluginHost` runs each plugin's script in its own JavaScriptCore context. The context starts
+  when something asks the plugin and stops after a minute idle. Scripts get the PebbleKit JS
+  environment (fetch, WebSocket, timers), the app's `localStorage`, `Pebble.secureStorage` in
+  the keychain, `refreshSources` and `showNotification`.
+- Apps (manifestVersion 2) get `Pebble.enumeratePlugins`, `subscribeToSource` (polled at the
+  source's suggested interval or `validUntilMs`, and cached), `readSource` and `invokeAction`.
+- Built-in plugins, under the UUIDs Pebble's app uses:
+  - Phone: battery.
+  - Weather: Open-Meteo where the phone is.
+  - Music: the track, plus play/pause and skip.
+  - Calendar: the next events.
+  - Watch State: the watch's apps, plus `launch_app` and `launch_previous_app`.
+  - Preferences: units.
+- A settings page bundled in the `.pbw` (appinfo.json's `configPage`) opens from the `.pbw` with a
+  `Pebble` bridge. It messages the app's plugin and PebbleKit JS with
+  `Pebble.sendMessage('plugin' | 'pkjs', ...)` and hears them through `Pebble.sendConfigMessage`.
+
 **Screen rendering** (`WatchApp/ScreenRenderer.swift`). watchOS gives apps no Metal or SwiftUI
 shaders. SpriteKit's `SKShader` does work, and it compiles to Metal.
 
@@ -231,7 +254,12 @@ shaders. SpriteKit's `SKShader` does work, and it compiles to Metal.
   the watch's non-integer scale.
 - **Pebble LCD**: adds a faint pixel grid and the paper-white tone of the reflective panel.
 - **Raw pixels**: plain nearest-neighbour.
-- Always On dims bright areas.
+- **Fill screen**: the Pebble's screen fills the watch's at one scale, under the bezel buttons
+  too. A Pebble's screen is wider for its height than an Apple Watch's, so this crops a few
+  Pebble pixels off each side instead of leaving bars above and below.
+- **Sunlight colors**: the panel's 64 colours as they look on a Pebble in sunlight.
+
+With the wrist down (Always On), bright areas are dimmed.
 
 The SpriteView pauses between frames, so the GPU works only when PebbleOS redraws.
 
@@ -259,7 +287,7 @@ now-playing info, play/pause, next/previous.
   - PebbleOS connecting its music service to the iPhone
   - Timeline Demo's JS pushing a pin through the emulated timeline API: the notification, then
     the pin with its icon and colour in the timeline
-  - Sharp, LCD and raw screen modes
+  - Sharp, LCD and raw screen modes, and Fill screen
   - Bezel buttons and the full-screen gear, driven by XCUITest taps
   - Pebble Health filled from Apple Health: steps, sleep (7 h 30 min from staged samples),
     heart rate card, the heart-rate chart, today's range and time in zones from a day of
@@ -275,6 +303,11 @@ now-playing info, play/pause, next/previous.
   - Developer connection with libpebble2: ping and watch version through the relay, a launcher
     order the watch applied, a `.pbw` install answered with success
   - `Pebble.insertTimelinePin` showing a pin on the timeline; `deleteTimelinePin` removing one
+  - Plugins:
+    - Crypto Prices (plugin-only) and Dashboard (Plugin Demo) installed from the store.
+    - Dashboard's watch tiles filled from plugin data, and its bundled settings page talking to
+      its PebbleKit JS and plugin.
+    - The consumer APIs and built-ins passing `scripts/pkjs-tests/plugins.js`.
 - Device builds link for `arm64` and `arm64_32`, unsigned, with the complication embedded.
 - `kernel reboot` returns cleanly to the host with the retained registers saved.
 
@@ -289,6 +322,8 @@ now-playing info, play/pause, next/previous.
   arrives.
 - Music sees and controls only Apple's Music app; other players' now playing is private to
   iOS. Watch volume buttons can't change the iPhone's volume.
+- Plugins can't sign in through Pebble accounts (`Pebble.oauth`). There are no notifications or
+  watch-settings built-ins, and no music artwork.
 - PebbleKit JS needs the iPhone nearby. Timeline topic pins pushed by an app's own server need
   the real timeline service.
 - PebbleKit iOS/Android companions (separate phone apps with Pebble's library built in) can't
