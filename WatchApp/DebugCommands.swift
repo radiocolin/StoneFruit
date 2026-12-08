@@ -1,0 +1,137 @@
+#if DEBUG
+import Foundation
+
+/// Debug builds only: drives the watch from a shell, for testing in the
+/// simulator. Commands are lines appended to `Documents/commands.txt` in the
+/// app's data container (`xcrun simctl get_app_container <sim> <bundle> data`):
+///
+///     click back|up|select|down
+///     hold select 1.2
+///     tap 100 120
+///     swipe 100 180 100 40
+///     install /path/to/app.pbw
+///     notify Title|Body
+///     time
+@MainActor
+enum DebugCommands {
+    private static var offset: UInt64 = 0
+    private static var timer: Timer?
+
+    static func start() {
+        let url = file
+        try? Data().write(to: url)
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
+            MainActor.assumeIsolated { poll() }
+        }
+    }
+
+    /// Appends an input event to Documents/events.txt, for UI tests to check.
+    static func record(_ event: String) {
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("events.txt")
+        let line = Data("\(Date().timeIntervalSince1970) \(event)\n".utf8)
+        if let h = try? FileHandle(forWritingTo: url) {
+            h.seekToEndOfFile(); h.write(line); try? h.close()
+        } else {
+            try? line.write(to: url)
+        }
+    }
+
+    static var file: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("commands.txt")
+    }
+
+    private static func poll() {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return }
+        defer { try? handle.close() }
+        try? handle.seek(toOffset: offset)
+        guard let data = try? handle.readToEnd(), !data.isEmpty,
+              let lastNewline = data.lastIndex(of: 0x0A) else { return }
+        offset += UInt64(lastNewline - data.startIndex + 1)
+        let text = String(decoding: data[data.startIndex ... lastNewline], as: UTF8.self)
+        var delay = 0.0
+        for line in text.split(separator: "\n") {
+            let parts = line.split(separator: " ").map(String.init)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                MainActor.assumeIsolated { run(parts, line: String(line)) }
+            }
+            delay += parts.first == "wait" ? (Double(parts.last ?? "1") ?? 1) : 0.35
+        }
+    }
+
+    private static func button(_ name: String) -> PebbleEngine.Button? {
+        ["back": .back, "up": .up, "select": .select, "down": .down][name]
+    }
+
+    private static func run(_ parts: [String], line: String) {
+        let engine = PebbleEngine.shared
+        guard let cmd = parts.first else { return }
+        switch cmd {
+        case "click":
+            if parts.count > 1, let b = button(parts[1]) { engine.click(b) }
+        case "hold":
+            if parts.count > 1, let b = button(parts[1]) {
+                engine.button(b, pressed: true)
+                let secs = parts.count > 2 ? Double(parts[2]) ?? 1 : 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + secs) { engine.button(b, pressed: false) }
+            }
+        case "tap":
+            if parts.count > 2, let x = Double(parts[1]), let y = Double(parts[2]) {
+                engine.touch(pressed: true, at: CGPoint(x: x, y: y))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    engine.touch(pressed: false, at: CGPoint(x: x, y: y))
+                }
+            }
+        case "swipe":
+            let v = parts.dropFirst().compactMap(Double.init)
+            guard v.count == 4 else { return }
+            let steps = 8
+            for i in 0 ... steps {
+                let t = Double(i) / Double(steps)
+                let p = CGPoint(x: v[0] + (v[2] - v[0]) * t, y: v[1] + (v[3] - v[1]) * t)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.03 * Double(i)) {
+                    engine.touch(pressed: true, at: p)
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03 * Double(steps + 1)) {
+                engine.touch(pressed: false, at: CGPoint(x: v[2], y: v[3]))
+            }
+        case "install":
+            let path = parts.dropFirst().joined(separator: " ")
+            if let data = FileManager.default.contents(atPath: path) {
+                print("debug: install \(path) -> \(engine.install(pbw: data))")
+            }
+        case "notify":
+            let rest = line.dropFirst("notify ".count).split(separator: "|", maxSplits: 1).map(String.init)
+            Notifications.post(on: engine.phone, title: rest.first ?? "Test",
+                               subtitle: "Debug", body: rest.count > 1 ? rest[1] : "")
+        case "pin":
+            Notifications.pin(on: engine.phone, id: UUID(), title: "Debug pin", location: "Here",
+                              body: "A pin from the debug channel", start: Date().addingTimeInterval(1800),
+                              minutes: 30, allDay: false)
+        case "weather":
+            WeatherService.shared.refresh(force: true)
+        case "layout":
+            if parts.count > 1 { UserDefaults.standard.set(parts[1], forKey: "controlLayout") }
+        case "look":
+            if parts.count > 1 { UserDefaults.standard.set(parts[1], forKey: "screenLook") }
+        case "launch":
+            // As a phone does: AppRunState start with the app's UUID.
+            if parts.count > 1, let uuid = UUID(uuidString: parts[1]) {
+                var msg = Data([0x01])
+                msg.append(withUnsafeBytes(of: uuid.uuid) { Data($0) })
+                engine.phone.send(rawEndpoint: 0x34, msg)
+            }
+        case "shake":
+            engine.sensors.simulateTap()
+        case "time":
+            engine.phone.sendTime()
+        case "sunlight":
+            engine.sunlight.toggle()
+        default:
+            break
+        }
+    }
+}
+#endif

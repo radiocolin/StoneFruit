@@ -1,0 +1,3 @@
+[submodule "PebbleOS"]
+	path = PebbleOS
+	url = https://github.com/coredevices/PebbleOS.git

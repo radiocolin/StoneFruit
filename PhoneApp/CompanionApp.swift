@@ -1,0 +1,315 @@
+import BackgroundTasks
+import SwiftUI
+import UniformTypeIdentifiers
+import WatchConnectivity
+
+extension UTType {
+    static let pbw = UTType(importedAs: "com.getpebble.bundle.watchapp", conformingTo: .zip)
+}
+
+@main
+struct CompanionApp: App {
+    @State private var link = WatchLink.shared
+    @State private var pkjs = PKJSManager.shared
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        WatchLink.registerBackgroundRefresh()
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView(link: link)
+                .onOpenURL { url in link.open(url) }
+                .task { link.activate() }
+                .sheet(item: $pkjs.configRequest) { request in ConfigPageView(request: request) }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { link.becameActive() }
+                    if phase == .background { WatchLink.scheduleBackgroundRefresh() }
+                }
+        }
+    }
+}
+
+/// The iPhone side of StoneFruit and its link to the watch: installs apps, runs their
+/// PebbleKit JS, and keeps the timeline, music and app updates going on its own.
+@MainActor
+@Observable
+final class WatchLink: NSObject, WCSessionDelegate {
+    static let shared = WatchLink()
+
+    enum Connection: Equatable {
+        case unsupported, notPaired, appNotInstalled, notReachable, connected
+    }
+
+    private(set) var connection = Connection.notPaired
+    /// Apps waiting for StoneFruit to be open on the watch, by UUID.
+    private(set) var pendingInstalls: [UUID] = []
+    /// An app being sent: its name and progress, 0 to 1.
+    private(set) var sending: (name: String, progress: Double)?
+    private(set) var toast: Toast?
+
+    struct Toast: Identifiable, Equatable {
+        let id = UUID()
+        let text: String
+        let symbol: String
+    }
+
+    func show(_ text: String, symbol: String = "checkmark.circle.fill") {
+        let t = Toast(text: text, symbol: symbol)
+        toast = t
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.toast == t { self.toast = nil } }
+    }
+
+    // MARK: Lifecycle
+
+    func activate() {
+        #if DEBUG
+        setvbuf(stdout, nil, _IOLBF, 0)
+        #endif
+        pendingInstalls = (UserDefaults.standard.stringArray(forKey: "pendingInstalls") ?? []).compactMap(UUID.init(uuidString:))
+        AppLibrary.shared.addIncludedApps()
+        MusicBridge.shared.resume()
+        guard WCSession.isSupported() else {
+            connection = .unsupported
+            return
+        }
+        WCSession.default.delegate = self
+        WCSession.default.activate()
+        Task {
+            await CalendarSync.shared.sync()
+            await AppUpdater.shared.check()
+        }
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        func arg(_ name: String) -> String? {
+            args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        }
+        if let url = arg("-StoneFruitInstallStore").flatMap(URL.init(string:)) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.open(url) }
+        }
+        if let uuid = arg("-StoneFruitShowConfig").flatMap(UUID.init(uuidString:)) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                if let app = AppLibrary.shared.app(uuid) { PKJSManager.shared.showConfiguration(for: app) }
+            }
+        }
+        #endif
+    }
+
+    func becameActive() {
+        Task {
+            await CalendarSync.shared.sync()
+            await AppUpdater.shared.check()
+        }
+    }
+
+    // MARK: Background refresh: the timeline and app updates while the app is closed.
+
+    private static let refreshTask = "com.stonefruit.app.refresh"
+
+    nonisolated static func registerBackgroundRefresh() {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshTask, using: nil) { task in
+            Task { @MainActor in
+                scheduleBackgroundRefresh()
+                await CalendarSync.shared.sync()
+                await AppUpdater.shared.check()
+                task.setTaskCompleted(success: true)
+            }
+        }
+    }
+
+    nonisolated static func scheduleBackgroundRefresh() {
+        let request = BGAppRefreshTaskRequest(identifier: refreshTask)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    // MARK: Apps
+
+    /// A .pbw opened in StoneFruit, or a store link.
+    func open(_ url: URL) {
+        if url.isFileURL {
+            importPBW(from: url)
+        } else {
+            Task {
+                if !(await Installer.shared.install(from: url)) { show("Not a Pebble app link", symbol: "xmark.circle.fill") }
+            }
+        }
+    }
+
+    func importPBW(from url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let app = try AppLibrary.shared.add(pbw: Data(contentsOf: url))
+            send(app)
+        } catch {
+            show("\(url.lastPathComponent): \(error.localizedDescription)", symbol: "xmark.circle.fill")
+        }
+    }
+
+    /// Installs an app on the watch now, or as soon as StoneFruit is open there.
+    func send(_ app: PebbleApp) {
+        guard connection == .connected,
+              let data = try? Data(contentsOf: AppLibrary.shared.pbwURL(for: app.uuid)) else {
+            queue(app)
+            return
+        }
+        // Live messages, in chunks: fast, and what the simulators deliver.
+        let chunk = 48 * 1024
+        let count = (data.count + chunk - 1) / chunk
+        sending = (app.name, 0)
+        sendChunk(0, of: count, data: data, chunk: chunk, transfer: UUID().uuidString, app: app)
+    }
+
+    private func queue(_ app: PebbleApp) {
+        if !pendingInstalls.contains(app.uuid) { pendingInstalls.append(app.uuid) }
+        savePending()
+        show("\(app.name) will install when StoneFruit is open on your watch", symbol: "clock.fill")
+    }
+
+    private func sendChunk(_ i: Int, of count: Int, data: Data, chunk: Int, transfer: String, app: PebbleApp) {
+        let part = data.subdata(in: i * chunk ..< min(data.count, (i + 1) * chunk))
+        let message: [String: Any] = [CompanionKeys.kind: CompanionKeys.pbwChunk, CompanionKeys.transfer: transfer,
+                                      CompanionKeys.index: i, CompanionKeys.count: count,
+                                      CompanionKeys.name: app.name, CompanionKeys.data: part]
+        WCSession.default.sendMessage(message, replyHandler: { _ in
+            Task { @MainActor in
+                if i + 1 < count {
+                    self.sending = (app.name, Double(i + 1) / Double(count))
+                    self.sendChunk(i + 1, of: count, data: data, chunk: chunk, transfer: transfer, app: app)
+                } else {
+                    self.sending = nil
+                    self.pendingInstalls.removeAll { $0 == app.uuid }
+                    self.savePending()
+                    self.show("\(app.name) installed on your watch")
+                    self.flushPending()
+                }
+            }
+        }, errorHandler: { _ in
+            Task { @MainActor in
+                self.sending = nil
+                self.queue(app)
+            }
+        })
+    }
+
+    private func savePending() {
+        UserDefaults.standard.set(pendingInstalls.map(\.uuidString), forKey: "pendingInstalls")
+    }
+
+    /// Sends the next app waiting for the watch; each one sends the next when it is through.
+    private func flushPending() {
+        pendingInstalls.removeAll { AppLibrary.shared.app($0) == nil }
+        savePending()
+        guard sending == nil, connection == .connected, let next = pendingInstalls.first,
+              let app = AppLibrary.shared.app(next) else { return }
+        send(app)
+    }
+
+    /// Takes an app off the watch and out of the library.
+    func remove(_ app: PebbleApp) {
+        deliver([CompanionKeys.kind: CompanionKeys.appDelete, CompanionKeys.identifier: app.uuid.uuidString])
+        pendingInstalls.removeAll { $0 == app.uuid }
+        savePending()
+        AppLibrary.shared.remove(app)
+        show("\(app.name) removed")
+    }
+
+    func launch(_ app: PebbleApp) {
+        deliver([CompanionKeys.kind: CompanionKeys.launch, CompanionKeys.identifier: app.uuid.uuidString])
+    }
+
+    // MARK: Messages
+
+    func sendNotification(title: String, body: String, subtitle: String? = nil) {
+        deliver([CompanionKeys.kind: CompanionKeys.notification, CompanionKeys.title: title,
+                 CompanionKeys.subtitle: subtitle ?? "", CompanionKeys.body: body])
+    }
+
+    /// A Pebble Protocol message to PebbleOS on the watch.
+    func sendPP(endpoint: UInt16, _ data: Data, onFailure: (() -> Void)? = nil) {
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else {
+            onFailure?()
+            return
+        }
+        let message: [String: Any] = [CompanionKeys.kind: CompanionKeys.pp,
+                                      CompanionKeys.endpoint: Int(endpoint), CompanionKeys.data: data]
+        session.sendMessage(message, replyHandler: nil) { _ in onFailure?() }
+    }
+
+    /// Live when the watch app is open, queued for it otherwise.
+    func deliver(_ message: [String: Any]) {
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        if session.isReachable {
+            session.sendMessage(message, replyHandler: nil) { _ in session.transferUserInfo(message) }
+        } else {
+            session.transferUserInfo(message)
+        }
+    }
+
+    private func updateState(_ session: WCSession) {
+        let state: Connection
+        if !session.isPaired { state = .notPaired }
+        else if !session.isWatchAppInstalled { state = .appNotInstalled }
+        else if !session.isReachable { state = .notReachable }
+        else { state = .connected }
+        let connected = state == .connected && connection != .connected
+        connection = state
+        if connected {
+            PKJSManager.shared.requestRunState()
+            MusicBridge.shared.resume()
+            flushPending()
+            Task { await CalendarSync.shared.sync() }
+        }
+    }
+
+    // MARK: WCSessionDelegate
+
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        Task { @MainActor in self.updateState(session) }
+    }
+
+    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
+
+    nonisolated func sessionDidDeactivate(_ session: WCSession) {
+        session.activate()
+    }
+
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        Task { @MainActor in self.updateState(session) }
+    }
+
+    nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
+        Task { @MainActor in self.updateState(session) }
+    }
+
+    /// The watch relays the Pebble Protocol messages the phone handles: PebbleKit JS and music.
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        guard message[CompanionKeys.kind] as? String == CompanionKeys.pp,
+              let endpoint = message[CompanionKeys.endpoint] as? Int,
+              let data = message[CompanionKeys.data] as? Data else { return }
+        Task { @MainActor in PKJSManager.shared.handle(endpoint: UInt16(endpoint), data: data) }
+    }
+}
+
+extension UUID {
+    /// A stable UUID derived from a string, so that re-syncing updates pins in place.
+    init(namespaced string: String) {
+        var bytes = [UInt8](repeating: 0, count: 16)
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        var hash2: UInt64 = 0x8422_2325_cbf2_9ce4
+        for b in string.utf8 {
+            hash = (hash ^ UInt64(b)) &* 0x100_0000_01b3
+            hash2 = (hash2 ^ UInt64(b)) &* 0x100_0000_01b3 &+ 1
+        }
+        for i in 0 ..< 8 { bytes[i] = UInt8(truncatingIfNeeded: hash >> (8 * i)) }
+        for i in 0 ..< 8 { bytes[8 + i] = UInt8(truncatingIfNeeded: hash2 >> (8 * i)) }
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        self.init(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                         bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
+}

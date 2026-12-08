@@ -1,0 +1,850 @@
+diff --git a/boards/native/defconfig.watchos b/boards/native/defconfig.watchos
+new file mode 100644
+index 0000000..e122cc5
+--- /dev/null
++++ b/boards/native/defconfig.watchos
+@@ -0,0 +1,3 @@
++# native board, watchOS variant configuration
++
++CONFIG_POSIX_EMBEDDED=y
+diff --git a/boards/native/native.yml b/boards/native/native.yml
+index ca41b9e..baa3c8c 100644
+--- a/boards/native/native.yml
++++ b/boards/native/native.yml
+@@ -3,6 +3,7 @@
+ 
+ variants:
+   - wasm
++  - watchos
+ 
+ runners:
+   - native
+diff --git a/boards/native/toolchain.watchos.cmake b/boards/native/toolchain.watchos.cmake
+new file mode 100644
+index 0000000..452dd7c
+--- /dev/null
++++ b/boards/native/toolchain.watchos.cmake
+@@ -0,0 +1,4 @@
++# SPDX-FileCopyrightText: 2026 Core Devices LLC
++# SPDX-License-Identifier: Apache-2.0
++
++include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/toolchain/watchos.cmake)
+diff --git a/cmake/modules/firmware.cmake b/cmake/modules/firmware.cmake
+index 1cc63f8..fc33b07 100644
+--- a/cmake/modules/firmware.cmake
++++ b/cmake/modules/firmware.cmake
+@@ -20,8 +20,41 @@ function(pbl_link_native)
+   get_property(object_libs GLOBAL PROPERTY PBL_OBJECT_LIBS)
+   get_property(static_libs GLOBAL PROPERTY PBL_STATIC_LIBS)
+ 
+-  add_executable(pebbleos ${PBL_RESOURCE_SOURCES} ${PBL_FIRMWARE_SOURCES})
+-  set_target_properties(pebbleos PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
++  if(CONFIG_POSIX_EMBEDDED)
++    # A framework for the application to embed, which exports
++    # pebbleos_embed.h alone and carries the system resources.
++    add_library(pebbleos SHARED ${PBL_RESOURCE_SOURCES} ${PBL_FIRMWARE_SOURCES})
++    set(embed_header ${PBL_BASE}/soc/native/posix/embed/pebbleos_embed.h)
++    set(embed_modulemap ${PROJECT_BINARY_DIR}/embed/module.modulemap)
++    file(WRITE ${embed_modulemap}
++      "framework module PebbleOS {\n  umbrella header \"pebbleos_embed.h\"\n  export *\n}\n")
++    target_sources(pebbleos PRIVATE ${embed_header})
++    set_target_properties(pebbleos PROPERTIES
++      FRAMEWORK TRUE
++      OUTPUT_NAME PebbleOS
++      MACOSX_FRAMEWORK_IDENTIFIER org.pebbleos.PebbleOS
++      MACOSX_FRAMEWORK_BUNDLE_VERSION 1
++      MACOSX_FRAMEWORK_SHORT_VERSION_STRING 1.0
++      PUBLIC_HEADER ${embed_header}
++      LIBRARY_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}
++      INSTALL_NAME_DIR @rpath
++      BUILD_WITH_INSTALL_NAME_DIR TRUE
++    )
++    target_link_options(pebbleos PRIVATE "-Wl,-exported_symbol,_pbl_embed_*")
++    if(PBL_PBPACK)
++      add_custom_command(TARGET pebbleos POST_BUILD
++        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_CONTENT_DIR:pebbleos>/Modules
++        COMMAND ${CMAKE_COMMAND} -E copy ${embed_modulemap}
++                $<TARGET_BUNDLE_CONTENT_DIR:pebbleos>/Modules/module.modulemap
++        COMMAND ${CMAKE_COMMAND} -E copy ${PBL_PBPACK}
++                $<TARGET_BUNDLE_CONTENT_DIR:pebbleos>/system_resources.pbpack
++      )
++      set_property(TARGET pebbleos APPEND PROPERTY LINK_DEPENDS ${PBL_PBPACK})
++    endif()
++  else()
++    add_executable(pebbleos ${PBL_RESOURCE_SOURCES} ${PBL_FIRMWARE_SOURCES})
++    set_target_properties(pebbleos PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
++  endif()
+   add_dependencies(pebbleos pbl_generated_headers)
+ 
+   foreach(lib ${object_libs})
+diff --git a/cmake/toolchain/watchos.cmake b/cmake/toolchain/watchos.cmake
+new file mode 100644
+index 0000000..7b98d24
+--- /dev/null
++++ b/cmake/toolchain/watchos.cmake
+@@ -0,0 +1,45 @@
++# SPDX-FileCopyrightText: 2026 Core Devices LLC
++# SPDX-License-Identifier: Apache-2.0
++#
++# Apple's clang for watchOS, for the native board embedded in a watch app.
++#
++#   PBL_WATCHOS_SDK   watchos (a watch) or watchsimulator, default the latter
++#   PBL_WATCHOS_ARCH  arm64 or arm64_32 (only watchos), default arm64
++#   PBL_WATCHOS_MIN   minimum watchOS version, default 10.0
++
++set(PBL_WATCHOS_SDK watchsimulator CACHE STRING "watchos or watchsimulator")
++set(PBL_WATCHOS_ARCH arm64 CACHE STRING "arm64 or arm64_32")
++set(PBL_WATCHOS_MIN 10.0 CACHE STRING "Minimum watchOS version")
++
++set(CMAKE_SYSTEM_NAME watchOS)
++set(CMAKE_SYSTEM_PROCESSOR ${PBL_WATCHOS_ARCH})
++set(CMAKE_OSX_ARCHITECTURES ${PBL_WATCHOS_ARCH})
++set(CMAKE_OSX_DEPLOYMENT_TARGET ${PBL_WATCHOS_MIN})
++
++execute_process(
++  COMMAND xcrun --sdk ${PBL_WATCHOS_SDK} --show-sdk-path
++  OUTPUT_VARIABLE pbl_watchos_sysroot
++  OUTPUT_STRIP_TRAILING_WHITESPACE
++  COMMAND_ERROR_IS_FATAL ANY
++)
++execute_process(
++  COMMAND xcrun --sdk ${PBL_WATCHOS_SDK} --find clang
++  OUTPUT_VARIABLE pbl_watchos_clang
++  OUTPUT_STRIP_TRAILING_WHITESPACE
++  COMMAND_ERROR_IS_FATAL ANY
++)
++set(CMAKE_OSX_SYSROOT ${pbl_watchos_sysroot})
++set(CMAKE_C_COMPILER ${pbl_watchos_clang})
++set(CMAKE_ASM_COMPILER ${pbl_watchos_clang})
++
++if(PBL_WATCHOS_SDK STREQUAL "watchsimulator")
++  set(pbl_watchos_target ${PBL_WATCHOS_ARCH}-apple-watchos${PBL_WATCHOS_MIN}-simulator)
++else()
++  set(pbl_watchos_target ${PBL_WATCHOS_ARCH}-apple-watchos${PBL_WATCHOS_MIN})
++endif()
++set(CMAKE_C_COMPILER_TARGET ${pbl_watchos_target})
++set(CMAKE_ASM_COMPILER_TARGET ${pbl_watchos_target})
++
++# Nothing is linked into an executable here: the watch app links the library.
++set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
++set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+diff --git a/drivers/display/CMakeLists.txt b/drivers/display/CMakeLists.txt
+index 0f386d8..7e50e7c 100644
+--- a/drivers/display/CMakeLists.txt
++++ b/drivers/display/CMakeLists.txt
+@@ -5,7 +5,9 @@ pbl_library()
+ pbl_library_sources(display.c round_mask.c)
+ pbl_library_sources_ifdef(CONFIG_DISPLAY_QEMU qemu.c)
+ pbl_library_sources_ifdef(CONFIG_DISPLAY_SDL sdl/sdl.c)
+-pbl_host_sources_ifdef(CONFIG_DISPLAY_SDL sdl/bottom.c)
++if(NOT CONFIG_POSIX_EMBEDDED)
++  pbl_host_sources_ifdef(CONFIG_DISPLAY_SDL sdl/bottom.c)
++endif()
+ pbl_library_sources_ifdef(CONFIG_DISPLAY_SF32LB_LCDC sf32lb/lcdc.c)
+ pbl_library_sources_ifdef(CONFIG_DISPLAY_SF32LB57_LCDC sf32lb/sf32lb57_lcdc.c)
+ pbl_library_sources_ifdef(CONFIG_DISPLAY_SF32LB57_LCDC_JDI sf32lb/sf32lb57_lcdc_jdi.c)
+diff --git a/drivers/input/CMakeLists.txt b/drivers/input/CMakeLists.txt
+index 00e724a..6623a50 100644
+--- a/drivers/input/CMakeLists.txt
++++ b/drivers/input/CMakeLists.txt
+@@ -8,5 +8,7 @@ pbl_library_sources_ifdef(CONFIG_INPUT_GPIO_KEYS gpio_keys.c)
+ pbl_library_sources_ifdef(CONFIG_INPUT_ROTARY_ENCODER rotary_encoder.c)
+ pbl_library_sources_ifdef(CONFIG_INPUT_TCA8418 tca8418.c)
+ pbl_library_sources_ifdef(CONFIG_INPUT_SDL sdl/sdl.c)
+-pbl_host_sources_ifdef(CONFIG_INPUT_SDL sdl/bottom.c)
++if(NOT CONFIG_POSIX_EMBEDDED)
++  pbl_host_sources_ifdef(CONFIG_INPUT_SDL sdl/bottom.c)
++endif()
+ pbl_add_subdirectory_ifdef(CONFIG_TOUCH touch)
+diff --git a/drivers/input/touch/CMakeLists.txt b/drivers/input/touch/CMakeLists.txt
+index 0b2208d..a3c36be 100644
+--- a/drivers/input/touch/CMakeLists.txt
++++ b/drivers/input/touch/CMakeLists.txt
+@@ -7,5 +7,7 @@ pbl_library_sources_ifdef(CONFIG_TOUCH_CST816 cst816/cst816.c)
+ pbl_library_sources_ifdef(CONFIG_TOUCH_FT6236 ft6236.c)
+ pbl_library_sources_ifdef(CONFIG_TOUCH_QEMU qemu.c)
+ pbl_library_sources_ifdef(CONFIG_TOUCH_SDL sdl/sdl.c)
+-pbl_host_sources_ifdef(CONFIG_TOUCH_SDL sdl/bottom.c)
++if(NOT CONFIG_POSIX_EMBEDDED)
++  pbl_host_sources_ifdef(CONFIG_TOUCH_SDL sdl/bottom.c)
++endif()
+ pbl_library_sources_ifdef(CONFIG_TOUCH_SHELL shell.c)
+diff --git a/drivers/rng/posix.c b/drivers/rng/posix.c
+index 4c5d586..adb1a3a 100644
+--- a/drivers/rng/posix.c
++++ b/drivers/rng/posix.c
+@@ -7,12 +7,21 @@
+ #include <pbl/drivers/rng/driver.h>
+ #include <pbl/drivers/rng/posix.h>
+ 
++#ifdef __APPLE__
++// Not every Apple SDK has getentropy(), watchOS's for one.
++#include <stdlib.h>
++#else
+ #include <sys/random.h>
++#endif
+ 
+ static int prv_read_word(const struct pbl_rng *rng, uint32_t *word) {
++#ifdef __APPLE__
++  arc4random_buf(word, sizeof(*word));
++#else
+   if (getentropy(word, sizeof(*word)) != 0) {
+     return -errno;
+   }
++#endif
+ 
+   return 0;
+ }
+diff --git a/drivers/uart/posix/bottom.c b/drivers/uart/posix/bottom.c
+index e17df49..7ce87eb 100644
+--- a/drivers/uart/posix/bottom.c
++++ b/drivers/uart/posix/bottom.c
+@@ -221,8 +221,8 @@ void pbl_uart_posix__bottom_start(enum pbl_uart_posix__channel id) {
+     prv_tcp_listen(id);
+     prv_start_thread(prv_tcp_thread, (void *)(intptr_t)id);
+   }
+-#ifndef __EMSCRIPTEN__
+-  // A page has no terminal to read.
++#if !defined(__EMSCRIPTEN__) && !defined(POSIX_HOST_EMBEDDED)
++  // A page has no terminal to read, nor has an application.
+   if (id == PBL_UART_POSIX__CONSOLE && (channel->port == 0 || s_console_terminal)) {
+     prv_terminal_raw();
+     prv_start_thread(prv_terminal_thread, nullptr);
+@@ -287,8 +287,85 @@ static void prv_page_rx_poll(void) {
+ POSIX_HOST_HOOK(.poll = prv_page_rx_poll)
+ #endif
+ 
++#ifdef POSIX_HOST_EMBEDDED
++// The application is the other end of the console and of the QEMU serial
++// protocol: the firmware's bytes go to its callback, and its own wait here
++// until the UART can take them, fed on the main loop.
++#include <pebbleos_embed.h>
++
++#define APP_RX_MAX (256 * 1024)
++
++struct app_rx {
++  uint8_t data[APP_RX_MAX];
++  size_t head;
++  size_t len;
++};
++
++static pthread_mutex_t s_app_rx_lock = PTHREAD_MUTEX_INITIALIZER;
++static struct app_rx s_app_rx[PBL_UART_POSIX__NUM_CHANNELS];
++static pbl_embed_uart_cb s_app_tx_cb;
++static void *s_app_tx_ctx;
++
++static bool prv_app_channel(int id) {
++  return id == PBL_UART_POSIX__CONSOLE || id == PBL_UART_POSIX__QEMU;
++}
++
++void pbl_embed_set_uart_callback(pbl_embed_uart_cb cb, void *ctx) {
++  s_app_tx_ctx = ctx;
++  s_app_tx_cb = cb;
++}
++
++size_t pbl_embed_uart_write(int id, const void *data, size_t len) {
++  if (!prv_app_channel(id)) {
++    return 0;
++  }
++  struct app_rx *rx = &s_app_rx[id];
++  pthread_mutex_lock(&s_app_rx_lock);
++  if (rx->head > 0) {
++    memmove(rx->data, rx->data + rx->head, rx->len);
++    rx->head = 0;
++  }
++  if (len > APP_RX_MAX - rx->len) {
++    len = APP_RX_MAX - rx->len;
++  }
++  memcpy(rx->data + rx->len, data, len);
++  rx->len += len;
++  pthread_mutex_unlock(&s_app_rx_lock);
++  posix_host_wake();
++  return len;
++}
++
++static void prv_app_rx_poll(void) {
++  for (int id = 0; id < PBL_UART_POSIX__NUM_CHANNELS; id++) {
++    struct app_rx *rx = &s_app_rx[id];
++    for (;;) {
++      pthread_mutex_lock(&s_app_rx_lock);
++      if (rx->len == 0 || !pbl_uart_posix__rx_enabled(id)) {
++        pthread_mutex_unlock(&s_app_rx_lock);
++        break;
++      }
++      uint8_t c = rx->data[rx->head++];
++      rx->len--;
++      pthread_mutex_unlock(&s_app_rx_lock);
++      pbl_uart_posix__rx(id, c);
++    }
++  }
++}
++
++POSIX_HOST_HOOK(.poll = prv_app_rx_poll)
++#endif
++
+ void pbl_uart_posix__bottom_write(enum pbl_uart_posix__channel id, uint8_t c) {
+   struct channel *channel = &s_channels[id];
++#ifdef POSIX_HOST_EMBEDDED
++  if (prv_app_channel(id)) {
++    pbl_embed_uart_cb cb = s_app_tx_cb;
++    if (cb != nullptr) {
++      cb(id, &c, 1, s_app_tx_ctx);
++    }
++    return;
++  }
++#endif
+   // The console always reaches stdout, so that a log of the process has it.
+   if (id == PBL_UART_POSIX__CONSOLE) {
+     (void)write(STDOUT_FILENO, &c, 1);
+diff --git a/pebble/samsa/samsa_pbw_bottom.c b/pebble/samsa/samsa_pbw_bottom.c
+index 65a3cec..20dabb4 100644
+--- a/pebble/samsa/samsa_pbw_bottom.c
++++ b/pebble/samsa/samsa_pbw_bottom.c
+@@ -9,8 +9,10 @@
+ 
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ 
+ #include <posix_host.h>
++#include <pthread.h>
+ 
+ #ifdef __EMSCRIPTEN__
+ #include <emscripten.h>
+@@ -23,16 +25,22 @@ static struct {
+   size_t len;
+ } s_pending[MAX_PENDING];
+ static unsigned s_num_pending;
++static pthread_mutex_t s_pending_lock = PTHREAD_MUTEX_INITIALIZER;
+ 
+-static void prv_offer(void *pbw, size_t len) {
++static bool prv_offer(void *pbw, size_t len) {
++  pthread_mutex_lock(&s_pending_lock);
+   if (s_num_pending == MAX_PENDING) {
++    pthread_mutex_unlock(&s_pending_lock);
+     fprintf(stderr, "Too many .pbw files to install at once\n");
+     free(pbw);
+-    return;
++    return false;
+   }
+   s_pending[s_num_pending].pbw = pbw;
+   s_pending[s_num_pending].len = len;
+   s_num_pending++;
++  pthread_mutex_unlock(&s_pending_lock);
++  posix_host_wake();
++  return true;
+ }
+ 
+ void samsa_pbw_release(void *pbw) {
+@@ -40,13 +48,28 @@ void samsa_pbw_release(void *pbw) {
+ }
+ 
+ static void prv_poll(void) {
++  pthread_mutex_lock(&s_pending_lock);
+   if (s_num_pending && samsa_pbw_install(s_pending[0].pbw, s_pending[0].len)) {
+     s_num_pending--;
+     for (unsigned i = 0; i < s_num_pending; i++) {
+       s_pending[i] = s_pending[i + 1];
+     }
+   }
++  pthread_mutex_unlock(&s_pending_lock);
++}
++
++#ifdef POSIX_HOST_EMBEDDED
++#include <pebbleos_embed.h>
++
++bool pbl_embed_install_pbw(const void *data, size_t len) {
++  void *pbw = malloc(len);
++  if (!pbw) {
++    return false;
++  }
++  memcpy(pbw, data, len);
++  return prv_offer(pbw, len);
+ }
++#endif
+ 
+ POSIX_HOST_HOOK(.poll = prv_poll)
+ 
+diff --git a/soc/native/posix/CMakeLists.txt b/soc/native/posix/CMakeLists.txt
+index 7f2aced..d26759c 100644
+--- a/soc/native/posix/CMakeLists.txt
++++ b/soc/native/posix/CMakeLists.txt
+@@ -11,4 +11,11 @@ pbl_library_sources(
+ pbl_host_include_directories(include)
+ pbl_host_sources(host/main.c)
+ 
+-pbl_add_subdirectory_ifdef(CONFIG_SDL sdl)
++if(CONFIG_POSIX_EMBEDDED)
++  # The host application stands in for SDL and the terminal.
++  pbl_host_compile_options(-DPOSIX_HOST_EMBEDDED)
++  pbl_host_include_directories(embed)
++  pbl_host_sources(embed/embed_bottom.c)
++else()
++  pbl_add_subdirectory_ifdef(CONFIG_SDL sdl)
++endif()
+diff --git a/soc/native/posix/Kconfig b/soc/native/posix/Kconfig
+index ee8bc83..84df119 100644
+--- a/soc/native/posix/Kconfig
++++ b/soc/native/posix/Kconfig
+@@ -16,3 +16,14 @@ config SDL
+     help
+       SDL, for the host halves of the drivers of a native build that
+       need a window or its input. Selected by those drivers.
++
++config POSIX_EMBEDDED
++    bool "Embedded in a host application"
++    depends on SOC_POSIX
++    depends on !POSIX_EMSCRIPTEN
++    help
++      The firmware is a library linked into a host application, such
++      as a watchOS app, instead of a program of its own. The host
++      application drives the display, the input, the serial channels
++      and the main loop through pebbleos_embed.h, from threads of its
++      own; nothing uses SDL or the terminal.
+diff --git a/soc/native/posix/embed/embed_bottom.c b/soc/native/posix/embed/embed_bottom.c
+new file mode 100644
+index 0000000..053b67f
+--- /dev/null
++++ b/soc/native/posix/embed/embed_bottom.c
+@@ -0,0 +1,250 @@
++/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
++/* SPDX-License-Identifier: Apache-2.0 */
++
++// Host side of a firmware embedded in an application: the bottoms of the
++// display, buttons and touchscreen the SDL ones are otherwise, driven
++// through pebbleos_embed.h. Input from the application's threads is queued
++// and handed to the firmware on the main loop, as SDL events are.
++
++#include "../../../../drivers/display/sdl/bottom.h"
++#include "../../../../drivers/input/sdl/bottom.h"
++#include "../../../../drivers/input/touch/sdl/bottom.h"
++
++#include <stdatomic.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include <pebbleos_embed.h>
++#include <posix_host.h>
++#include <pthread.h>
++
++// Touch reports are coalesced by the firmware: changes of the finger's state
++// are kept this far apart so that none is lost.
++#define TOUCH_EDGE_GAP_US 25000
++
++int posix_host_main(int argc, char **argv);
++
++// --- Display ---------------------------------------------------------------
++
++static pthread_mutex_t s_fb_lock = PTHREAD_MUTEX_INITIALIZER;
++static uint8_t *s_raw;
++static int s_width;
++static int s_height;
++static uint8_t *s_mask;
++static bool s_sunlight;
++static atomic_uint_fast64_t s_seq;
++
++static pbl_embed_frame_cb s_frame_cb;
++static void *s_frame_ctx;
++
++// The panel's 64 colors as seen on a watch in sunlight, RGB888 indexed by
++// the pixel's RGB222 (the developer guides' color picker "Sunlight" palette).
++static const uint32_t s_sunlight_lut[64] = {
++  0x000000, 0x001e41, 0x004387, 0x0068ca, 0x2b4a2c, 0x27514f, 0x16638d, 0x007dce,
++  0x5e9860, 0x5c9b72, 0x57a5a2, 0x4cb4db, 0x8ee391, 0x8ee69e, 0x8aebc0, 0x84f5f1,
++  0x4a161b, 0x482748, 0x40488a, 0x2f6bcc, 0x564e36, 0x545454, 0x4f6790, 0x4180d0,
++  0x759a64, 0x759d76, 0x71a6a4, 0x69b5dd, 0x9ee594, 0x9de7a0, 0x9becc2, 0x95f6f2,
++  0x99353f, 0x983e5a, 0x955694, 0x8f74d2, 0x9d5b4d, 0x9d6064, 0x9a7099, 0x9587d5,
++  0xafa072, 0xaea382, 0xababab, 0xa7bae2, 0xc9e89d, 0xc9eaa7, 0xc7f0c8, 0xc3f9f7,
++  0xe35462, 0xe25874, 0xe16aa3, 0xde83dc, 0xe66e6b, 0xe6727c, 0xe37fa7, 0xe194df,
++  0xf1aa86, 0xf1ad93, 0xefb5b8, 0xecc3eb, 0xffeeab, 0xfff1b5, 0xfff6d3, 0xffffff,
++};
++
++static uint32_t prv_color(uint8_t c) {
++  if (s_sunlight) {
++    return 0xff000000u | s_sunlight_lut[c & 0x3f];
++  }
++  uint32_t r = ((c >> 4) & 0x3) * 0x55;
++  uint32_t g = ((c >> 2) & 0x3) * 0x55;
++  uint32_t b = (c & 0x3) * 0x55;
++  return 0xff000000u | (r << 16) | (g << 8) | b;
++}
++
++static bool prv_masked(int x, int y) {
++  if (s_mask == nullptr) {
++    return false;
++  }
++  int qx = (x < s_width / 2) ? x : (s_width - 1 - x);
++  int qy = (y < s_height / 2) ? y : (s_height - 1 - y);
++  return qx < s_mask[qy];
++}
++
++void pbl_display_sdl__bottom_set_geometry(int width, int height, const uint8_t *mask) {
++  pthread_mutex_lock(&s_fb_lock);
++  s_width = width;
++  s_height = height;
++  s_raw = realloc(s_raw, (size_t)width * height);
++  memset(s_raw, 0, (size_t)width * height);
++  free(s_mask);
++  s_mask = nullptr;
++  if (mask != nullptr) {
++    s_mask = malloc(height / 2);
++    memcpy(s_mask, mask, height / 2);
++  }
++  pthread_mutex_unlock(&s_fb_lock);
++}
++
++void pbl_display_sdl__bottom_update(const uint8_t *fb) {
++  pthread_mutex_lock(&s_fb_lock);
++  memcpy(s_raw, fb, (size_t)s_width * s_height);
++  atomic_fetch_add(&s_seq, 1);
++  pthread_mutex_unlock(&s_fb_lock);
++  pbl_embed_frame_cb cb = s_frame_cb;
++  if (cb != nullptr) {
++    cb(s_frame_ctx);
++  }
++}
++
++void pbl_display_sdl__bottom_set_sunlight(bool sunlight) {
++  s_sunlight = sunlight;
++  atomic_fetch_add(&s_seq, 1);
++  pbl_embed_frame_cb cb = s_frame_cb;
++  if (cb != nullptr) {
++    cb(s_frame_ctx);
++  }
++}
++
++bool pbl_display_sdl__bottom_sunlight(void) {
++  return s_sunlight;
++}
++
++int pbl_embed_display_width(void) {
++  return s_width;
++}
++
++int pbl_embed_display_height(void) {
++  return s_height;
++}
++
++bool pbl_embed_display_is_round(void) {
++  return s_mask != nullptr;
++}
++
++void pbl_embed_set_frame_callback(pbl_embed_frame_cb cb, void *ctx) {
++  s_frame_ctx = ctx;
++  s_frame_cb = cb;
++}
++
++uint64_t pbl_embed_display_seq(void) {
++  return atomic_load(&s_seq);
++}
++
++uint64_t pbl_embed_display_copy(uint32_t *dst, size_t stride) {
++  pthread_mutex_lock(&s_fb_lock);
++  uint64_t seq = atomic_load(&s_seq);
++  if (s_raw != nullptr) {
++    for (int y = 0; y < s_height; y++) {
++      uint32_t *row = (uint32_t *)((uint8_t *)dst + (size_t)y * stride);
++      const uint8_t *src = &s_raw[(size_t)y * s_width];
++      for (int x = 0; x < s_width; x++) {
++        row[x] = prv_masked(x, y) ? 0xff000000u : prv_color(src[x]);
++      }
++    }
++  } else {
++    seq = 0;
++  }
++  pthread_mutex_unlock(&s_fb_lock);
++  return seq;
++}
++
++void pbl_embed_display_set_sunlight(bool sunlight) {
++  pbl_display_sdl__bottom_set_sunlight(sunlight);
++}
++
++// --- Input -----------------------------------------------------------------
++
++enum input_kind {
++  INPUT_BUTTON,
++  INPUT_TOUCH,
++};
++
++struct input_event {
++  enum input_kind kind;
++  bool pressed;
++  int a;
++  int b;
++};
++
++#define INPUT_QUEUE_LEN 256
++
++static pthread_mutex_t s_input_lock = PTHREAD_MUTEX_INITIALIZER;
++static struct input_event s_input[INPUT_QUEUE_LEN];
++static size_t s_input_head;
++static size_t s_input_len;
++
++static bool s_touch_pressed;
++static uint64_t s_touch_edge_us;
++
++static void prv_input_put(struct input_event e) {
++  pthread_mutex_lock(&s_input_lock);
++  if (s_input_len < INPUT_QUEUE_LEN) {
++    s_input[(s_input_head + s_input_len) % INPUT_QUEUE_LEN] = e;
++    s_input_len++;
++  }
++  pthread_mutex_unlock(&s_input_lock);
++  posix_host_wake();
++}
++
++void pbl_embed_button(int button, bool pressed) {
++  static const int keys[] = {
++    [PBL_EMBED_BUTTON_BACK] = INPUT_SDL_KEY_BACK,
++    [PBL_EMBED_BUTTON_UP] = INPUT_SDL_KEY_UP,
++    [PBL_EMBED_BUTTON_SELECT] = INPUT_SDL_KEY_SELECT,
++    [PBL_EMBED_BUTTON_DOWN] = INPUT_SDL_KEY_DOWN,
++  };
++  if ((unsigned)button > PBL_EMBED_BUTTON_DOWN) {
++    return;
++  }
++  prv_input_put((struct input_event){.kind = INPUT_BUTTON, .pressed = pressed, .a = keys[button]});
++}
++
++void pbl_embed_touch(bool pressed, int x, int y) {
++  prv_input_put((struct input_event){.kind = INPUT_TOUCH, .pressed = pressed, .a = x, .b = y});
++}
++
++static void prv_input_poll(void) {
++  for (;;) {
++    pthread_mutex_lock(&s_input_lock);
++    if (s_input_len == 0) {
++      pthread_mutex_unlock(&s_input_lock);
++      return;
++    }
++    struct input_event e = s_input[s_input_head];
++    const uint64_t now = posix_host_monotonic_us();
++    if (e.kind == INPUT_TOUCH && e.pressed != s_touch_pressed &&
++        now - s_touch_edge_us < TOUCH_EDGE_GAP_US) {
++      // Too soon after the last press or release: next turn.
++      pthread_mutex_unlock(&s_input_lock);
++      return;
++    }
++    s_input_head = (s_input_head + 1) % INPUT_QUEUE_LEN;
++    s_input_len--;
++    pthread_mutex_unlock(&s_input_lock);
++
++    if (e.kind == INPUT_BUTTON) {
++      pbl_input_sdl__key_changed(e.a, e.pressed);
++    } else {
++      if (e.pressed != s_touch_pressed) {
++        s_touch_pressed = e.pressed;
++        s_touch_edge_us = now;
++      }
++      pbl_touch_sdl__changed(e.pressed, e.a, e.b);
++    }
++  }
++}
++
++POSIX_HOST_HOOK(.poll = prv_input_poll)
++
++void pbl_touch_sdl__bottom_init(int width, int height) {
++}
++
++// --- Main loop -------------------------------------------------------------
++
++int pbl_embed_run(int argc, char **argv) {
++  return posix_host_main(argc, argv);
++}
++
++void pbl_embed_quit(void) {
++  posix_host_quit();
++}
+diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
+new file mode 100644
+index 0000000..0396cc4
+--- /dev/null
++++ b/soc/native/posix/embed/pebbleos_embed.h
+@@ -0,0 +1,91 @@
++/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
++/* SPDX-License-Identifier: Apache-2.0 */
++
++#pragma once
++
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++// PebbleOS embedded in a host application (CONFIG_POSIX_EMBEDDED): the
++// application shows the display, feeds the buttons, the touchscreen and the
++// serial channels, and runs the firmware's main loop on a thread of its own.
++// Every function but pbl_embed_run() may be called from any thread.
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++//! Watch buttons.
++enum pbl_embed_button_id {
++  PBL_EMBED_BUTTON_BACK = 0,
++  PBL_EMBED_BUTTON_UP = 1,
++  PBL_EMBED_BUTTON_SELECT = 2,
++  PBL_EMBED_BUTTON_DOWN = 3,
++};
++
++//! Serial channels.
++enum pbl_embed_uart {
++  //! The console: logs, the shell and the Pebble protocol in console frames.
++  PBL_EMBED_UART_CONSOLE = 0,
++  //! The QEMU serial protocol: battery, sensors, vibration.
++  PBL_EMBED_UART_QEMU = 1,
++};
++
++//! Reasons pbl_embed_run() returns.
++enum pbl_embed_exit {
++  PBL_EMBED_EXIT_QUIT = 0,
++  //! The watch reset: the process has to start again, as the firmware cannot restart in place.
++  PBL_EMBED_EXIT_REBOOT = 1,
++};
++
++//! Runs the firmware, with the native simulator's command line options (-f flash file,
++//! -r resources, -R retained words file, -i app.pbw...). Returns once it quit or reset, a
++//! pbl_embed_exit; it can only run once in a process.
++int pbl_embed_run(int argc, char **argv);
++
++//! Asks the firmware to quit.
++void pbl_embed_quit(void);
++
++//! Display size, in pixels, known once the firmware started its display (0 before).
++int pbl_embed_display_width(void);
++int pbl_embed_display_height(void);
++
++//! Whether the display is round.
++bool pbl_embed_display_is_round(void);
++
++//! Called on the firmware's display thread once a new frame is ready.
++typedef void (*pbl_embed_frame_cb)(void *ctx);
++void pbl_embed_set_frame_callback(pbl_embed_frame_cb cb, void *ctx);
++
++//! Copies the latest frame, width x height pixels of 32-bit BGRA (premultiplied, alpha first in
++//! little-endian words: what CoreGraphics calls kCGImageAlphaNoneSkipFirst with
++//! kCGBitmapByteOrder32Little), into @p dst, @p stride bytes apart. Returns the frame's sequence
++//! number, 0 if there is none yet.
++uint64_t pbl_embed_display_copy(uint32_t *dst, size_t stride);
++
++//! Sequence number of the latest frame.
++uint64_t pbl_embed_display_seq(void);
++
++//! Shows the colors as the watch's panel does in sunlight.
++void pbl_embed_display_set_sunlight(bool sunlight);
++
++//! A button (a pbl_embed_button_id) was pressed or released.
++void pbl_embed_button(int button, bool pressed);
++
++//! The touchscreen was touched at (@p x, @p y) in display pixels, or released.
++void pbl_embed_touch(bool pressed, int x, int y);
++
++//! Receives the bytes the firmware sends on a serial channel, on a firmware thread.
++typedef void (*pbl_embed_uart_cb)(int channel, const uint8_t *data, size_t len, void *ctx);
++void pbl_embed_set_uart_callback(pbl_embed_uart_cb cb, void *ctx);
++
++//! Sends bytes to the firmware on a serial channel. Returns how many were taken.
++size_t pbl_embed_uart_write(int channel, const void *data, size_t len);
++
++//! Installs a .pbw and launches it; the data is copied. Returns false if it cannot be queued.
++bool pbl_embed_install_pbw(const void *data, size_t len);
++
++#ifdef __cplusplus
++}
++#endif
+diff --git a/soc/native/posix/host/main.c b/soc/native/posix/host/main.c
+index 6f02ea9..3a198f3 100644
+--- a/soc/native/posix/host/main.c
++++ b/soc/native/posix/host/main.c
+@@ -83,6 +83,38 @@ uint32_t *posix_host_retained(void) {
+   return s_retained;
+ }
+ 
++#ifdef POSIX_HOST_EMBEDDED
++// The application relaunches after a reboot: the retained words wait in a file.
++static const char *s_retained_path;
++
++static void prv_set_retained_path(const char *value) {
++  s_retained_path = value;
++}
++
++POSIX_HOST_OPTION(.flag = 'R', .arg = "retained.bin", .help = "file keeping the retained words",
++                  .set = prv_set_retained_path)
++
++static void prv_retained_load(void) {
++  FILE *f = (s_retained_path != nullptr) ? fopen(s_retained_path, "rb") : nullptr;
++  if (f == nullptr) {
++    return;
++  }
++  if (fread(s_retained, sizeof(s_retained), 1, f) != 1) {
++    memset(s_retained, 0, sizeof(s_retained));
++  }
++  fclose(f);
++  remove(s_retained_path);
++}
++
++static void prv_retained_save(void) {
++  FILE *f = (s_retained_path != nullptr) ? fopen(s_retained_path, "wb") : nullptr;
++  if (f == nullptr) {
++    return;
++  }
++  fwrite(s_retained, sizeof(s_retained), 1, f);
++  fclose(f);
++}
++#else
+ // The restarted process gets the retained words through its environment.
+ static void prv_retained_load(void) {
+   const char *value = getenv(RETAINED_ENV);
+@@ -108,6 +140,7 @@ static void prv_retained_save(void) {
+   }
+   setenv(RETAINED_ENV, value, 1);
+ }
++#endif
+ 
+ uint64_t posix_host_monotonic_us(void) {
+   struct timespec ts;
+@@ -146,6 +179,7 @@ static void prv_parse_options(int argc, char **argv) {
+   }
+ 
+   int opt;
++  optind = 1;
+   while ((opt = getopt(argc, argv, optstring)) != -1) {
+     const struct posix_host_option *option = nullptr;
+     for (size_t i = 0; i < s_num_options; i++) {
+@@ -193,7 +227,13 @@ static bool prv_wait(void) {
+ }
+ #endif
+ 
++#ifdef POSIX_HOST_EMBEDDED
++// The application calls this on a thread of its own, which it keeps until the firmware quits.
++// Returns 0 when it quit, 1 when the watch reset: the process has to start again.
++int posix_host_main(int argc, char **argv) {
++#else
+ int main(int argc, char **argv) {
++#endif
+   s_argv = argv;
+   char exe[PATH_MAX];
+   if (realpath(argv[0], exe) != nullptr) {
+@@ -229,6 +269,14 @@ int main(int argc, char **argv) {
+     }
+   }
+ 
++#ifdef POSIX_HOST_EMBEDDED
++  if (s_reboot) {
++    fprintf(stderr, "\n*** reboot ***\n\n");
++    prv_retained_save();
++    return 1;
++  }
++  return 0;
++#else
+   if (s_reboot) {
+     fprintf(stderr, "\n*** reboot ***\n\n");
+     prv_retained_save();
+@@ -240,4 +288,5 @@ int main(int argc, char **argv) {
+     exit(1);
+   }
+   exit(0);
++#endif
+ }

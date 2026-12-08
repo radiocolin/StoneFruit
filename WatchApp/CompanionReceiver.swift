@@ -1,0 +1,177 @@
+import Foundation
+import Observation
+import WatchConnectivity
+
+/// Receives what the iPhone companion sends over WatchConnectivity: .pbw apps
+/// to install, and notifications to show on the Pebble.
+@MainActor
+@Observable
+final class CompanionReceiver: NSObject {
+    static let shared = CompanionReceiver()
+
+    private(set) var isReachable = false
+    private(set) var lastEvent: String?
+    private var chunks: (transfer: String, parts: [Data])?
+
+    func activate() {
+        guard WCSession.isSupported() else { return }
+        WCSession.default.delegate = self
+        WCSession.default.activate()
+        PebbleEngine.shared.phone.relay([.appMessage, .appRunState, .musicControl]) { endpoint, data in
+            CompanionReceiver.sendToPhone(endpoint: endpoint, data: data)
+        }
+    }
+
+    /// Hands a Pebble Protocol message to the iPhone app, which runs PebbleKit JS and the music
+    /// bridge. Messaging the iPhone wakes its app in the background.
+    nonisolated static func sendToPhone(endpoint: UInt16, data: Data) {
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        let message: [String: Any] = [CompanionKeys.kind: CompanionKeys.pp,
+                                      CompanionKeys.endpoint: Int(endpoint), CompanionKeys.data: data]
+        session.sendMessage(message, replyHandler: nil) { error in
+            #if DEBUG
+            print("relay to iPhone failed: \(error.localizedDescription)")
+            #endif
+        }
+    }
+
+    private func addPin(_ message: [String: Any]) {
+        guard let title = message[CompanionKeys.title] as? String,
+              let start = message[CompanionKeys.start] as? Date else { return }
+        let id = (message[CompanionKeys.identifier] as? String).flatMap(UUID.init(uuidString:)) ?? UUID()
+        Notifications.pin(on: PebbleEngine.shared.phone, id: id, title: title,
+                          location: message[CompanionKeys.location] as? String,
+                          body: message[CompanionKeys.body] as? String, start: start,
+                          minutes: message[CompanionKeys.minutes] as? Int ?? 0,
+                          allDay: message[CompanionKeys.allDay] as? Bool ?? false)
+    }
+
+    fileprivate func installPBW(at url: URL, name: String) {
+        guard let data = try? Data(contentsOf: url) else {
+            lastEvent = "Could not read \(name)"
+            return
+        }
+        lastEvent = PebbleEngine.shared.install(pbw: data) ? "Installing \(name)" : "Busy: \(name) not installed"
+        #if DEBUG
+        print("companion: \(lastEvent ?? "") (\(data.count) bytes)")
+        #endif
+    }
+
+    fileprivate func handle(message: [String: Any]) -> [String: Any] {
+        switch message[CompanionKeys.kind] as? String {
+        case CompanionKeys.notification:
+            let title = message[CompanionKeys.title] as? String ?? "iPhone"
+            let body = message[CompanionKeys.body] as? String ?? ""
+            let subtitle = message[CompanionKeys.subtitle] as? String
+            Notifications.post(on: PebbleEngine.shared.phone, title: title, subtitle: subtitle, body: body)
+            lastEvent = "Notification: \(title)"
+            return ["ok": true]
+        case CompanionKeys.pin:
+            addPin(message)
+            return ["ok": true]
+        case CompanionKeys.pins:
+            let pins = message[CompanionKeys.pins] as? [[String: Any]] ?? []
+            pins.forEach(addPin)
+            lastEvent = "Timeline: \(pins.count) events"
+            return ["ok": true]
+        case CompanionKeys.pinDelete:
+            for id in (message[CompanionKeys.ids] as? [String] ?? []).compactMap(UUID.init(uuidString:)) {
+                Notifications.blobDelete(on: PebbleEngine.shared.phone, db: 1, key: Notifications.uuidKey(id))
+            }
+            return ["ok": true]
+        case CompanionKeys.appDelete:
+            guard let id = (message[CompanionKeys.identifier] as? String).flatMap(UUID.init(uuidString:)) else { return ["ok": false] }
+            Notifications.blobDelete(on: PebbleEngine.shared.phone, db: 2, key: Notifications.uuidKey(id))
+            lastEvent = "Removed an app"
+            return ["ok": true]
+        case CompanionKeys.launch:
+            guard let id = (message[CompanionKeys.identifier] as? String).flatMap(UUID.init(uuidString:)) else { return ["ok": false] }
+            var msg = Data([0x01])
+            msg.append(Notifications.uuidKey(id))
+            PebbleEngine.shared.phone.send(rawEndpoint: 0x34, msg)
+            return ["ok": true]
+        case CompanionKeys.pbwChunk:
+            guard let transfer = message[CompanionKeys.transfer] as? String,
+                  let index = message[CompanionKeys.index] as? Int, let count = message[CompanionKeys.count] as? Int,
+                  let part = message[CompanionKeys.data] as? Data else { return ["ok": false] }
+            if index == 0 || chunks?.transfer != transfer { chunks = (transfer, []) }
+            guard chunks?.parts.count == index else { return ["ok": false] }
+            chunks?.parts.append(part)
+            if index + 1 == count, let parts = chunks?.parts {
+                chunks = nil
+                let name = message[CompanionKeys.name] as? String ?? "app"
+                let ok = PebbleEngine.shared.install(pbw: parts.reduce(Data(), +))
+                lastEvent = ok ? "Installing \(name)" : "Busy: \(name) not installed"
+                #if DEBUG
+                print("companion: \(lastEvent ?? "")")
+                #endif
+            }
+            return ["ok": true]
+        case CompanionKeys.pp:
+            guard let endpoint = message[CompanionKeys.endpoint] as? Int,
+                  let data = message[CompanionKeys.data] as? Data else { return ["ok": false] }
+            PebbleEngine.shared.phone.send(rawEndpoint: UInt16(endpoint), data)
+            return ["ok": true]
+        case CompanionKeys.weatherRefresh:
+            WeatherService.shared.refresh(force: true)
+            return ["ok": true]
+        case CompanionKeys.status:
+            return [
+                "running": PebbleEngine.shared.state == .running,
+                "phoneSession": PebbleEngine.shared.phone.isOpen,
+            ]
+        default:
+            return ["ok": false]
+        }
+    }
+}
+
+extension CompanionReceiver: WCSessionDelegate {
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        let reachable = session.isReachable
+        Task { @MainActor in self.isReachable = reachable }
+    }
+
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        let reachable = session.isReachable
+        Task { @MainActor in self.isReachable = reachable }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        // The file goes away when this returns: keep a copy first.
+        let name = file.metadata?[CompanionKeys.name] as? String ?? file.fileURL.lastPathComponent
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pbw")
+        do {
+            try FileManager.default.copyItem(at: file.fileURL, to: copy)
+        } catch {
+            return
+        }
+        Task { @MainActor in
+            self.installPBW(at: copy, name: name)
+            try? FileManager.default.removeItem(at: copy)
+        }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
+                             replyHandler: @escaping ([String: Any]) -> Void) {
+        let box = UncheckedBox(message)
+        let reply = UncheckedBox(replyHandler)
+        Task { @MainActor in reply.value(self.handle(message: box.value)) }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        let box = UncheckedBox(message)
+        Task { @MainActor in _ = self.handle(message: box.value) }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        let box = UncheckedBox(userInfo)
+        Task { @MainActor in _ = self.handle(message: box.value) }
+    }
+}
+
+struct UncheckedBox<T>: @unchecked Sendable {
+    let value: T
+    init(_ value: T) { self.value = value }
+}

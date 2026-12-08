@@ -1,0 +1,258 @@
+/// The JavaScript side of the PebbleKit JS environment, evaluated before an app's
+/// pebble-js-app.js. It builds the web-like globals PKJS apps expect on `_native`, the bridge
+/// PKJSRuntime installs.
+enum PKJSBootstrap {
+    static let source = #"""
+var window = this, self = this, global = this;
+
+(function() {
+  function fmt(args) {
+    return Array.prototype.map.call(args, function(a) {
+      if (typeof a === 'string') return a;
+      try { return JSON.stringify(a); } catch (e) { return String(a); }
+    }).join(' ');
+  }
+  window.console = {
+    log: function() { _native.log('log', fmt(arguments)); },
+    info: function() { _native.log('info', fmt(arguments)); },
+    warn: function() { _native.log('warn', fmt(arguments)); },
+    error: function() { _native.log('error', fmt(arguments)); },
+    debug: function() { _native.log('debug', fmt(arguments)); }
+  };
+
+  // Timers
+  var timers = {}, nextTimer = 1;
+  function addTimer(fn, ms, args, repeat) {
+    var id = nextTimer++;
+    timers[id] = { fn: fn, args: args, repeat: repeat };
+    _native.setTimer(id, Math.max(0, ms || 0), repeat);
+    return id;
+  }
+  window.setTimeout = function(fn, ms) { return addTimer(fn, ms, Array.prototype.slice.call(arguments, 2), false); };
+  window.setInterval = function(fn, ms) { return addTimer(fn, ms, Array.prototype.slice.call(arguments, 2), true); };
+  window.clearTimeout = window.clearInterval = function(id) {
+    if (timers[id]) { delete timers[id]; _native.clearTimer(id); }
+  };
+  window._pkjsFireTimer = function(id) {
+    var t = timers[id];
+    if (!t) return;
+    if (!t.repeat) delete timers[id];
+    try { typeof t.fn === 'function' ? t.fn.apply(window, t.args) : eval(t.fn); }
+    catch (e) { console.error('timer: ' + e + (e.stack ? '\n' + e.stack : '')); }
+  };
+
+  // Base64
+  var b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  window.btoa = function(s) {
+    s = String(s); var out = '';
+    for (var i = 0; i < s.length; i += 3) {
+      var a = s.charCodeAt(i), b = s.charCodeAt(i + 1), c = s.charCodeAt(i + 2);
+      var n = (a << 16) | ((b || 0) << 8) | (c || 0);
+      out += b64[(n >> 18) & 63] + b64[(n >> 12) & 63] +
+             (isNaN(b) ? '=' : b64[(n >> 6) & 63]) + (isNaN(c) ? '=' : b64[n & 63]);
+    }
+    return out;
+  };
+  window.atob = function(s) {
+    s = String(s).replace(/[^A-Za-z0-9+/]/g, ''); var out = '', buf = 0, bits = 0;
+    for (var i = 0; i < s.length; i++) {
+      buf = (buf << 6) | b64.indexOf(s[i]); bits += 6;
+      if (bits >= 8) { bits -= 8; out += String.fromCharCode((buf >> bits) & 255); }
+    }
+    return out;
+  };
+
+  // localStorage, per app, kept by the phone
+  window.localStorage = {
+    getItem: function(k) { var v = _native.storageGet(String(k)); return v === undefined ? null : v; },
+    setItem: function(k, v) { _native.storageSet(String(k), String(v)); },
+    removeItem: function(k) { _native.storageRemove(String(k)); },
+    clear: function() { _native.storageClear(); },
+    key: function(i) { return _native.storageKeys()[i] || null; },
+    get length() { return _native.storageKeys().length; }
+  };
+
+  // XMLHttpRequest
+  var xhrs = {}, nextXhr = 1;
+  function XMLHttpRequest() {
+    this.readyState = 0; this.status = 0; this.statusText = ''; this.responseText = '';
+    this.response = null; this.responseType = ''; this.timeout = 0; this._headers = {};
+    this._listeners = {};
+  }
+  XMLHttpRequest.UNSENT = 0; XMLHttpRequest.OPENED = 1; XMLHttpRequest.HEADERS_RECEIVED = 2;
+  XMLHttpRequest.LOADING = 3; XMLHttpRequest.DONE = 4;
+  XMLHttpRequest.prototype.open = function(method, url, async) {
+    this._method = method; this._url = url; this.readyState = 1; this._fire('readystatechange');
+  };
+  XMLHttpRequest.prototype.setRequestHeader = function(k, v) { this._headers[k] = String(v); };
+  XMLHttpRequest.prototype.getResponseHeader = function(k) {
+    var h = this._respHeaders || {}; k = String(k).toLowerCase();
+    for (var n in h) if (n.toLowerCase() === k) return h[n];
+    return null;
+  };
+  XMLHttpRequest.prototype.getAllResponseHeaders = function() {
+    var h = this._respHeaders || {}, s = '';
+    for (var n in h) s += n + ': ' + h[n] + '\r\n';
+    return s;
+  };
+  XMLHttpRequest.prototype.addEventListener = function(t, fn) { (this._listeners[t] = this._listeners[t] || []).push(fn); };
+  XMLHttpRequest.prototype.removeEventListener = function(t, fn) {
+    var l = this._listeners[t] || []; var i = l.indexOf(fn); if (i >= 0) l.splice(i, 1);
+  };
+  XMLHttpRequest.prototype._fire = function(t) {
+    var ev = { type: t, target: this, currentTarget: this };
+    try { if (typeof this['on' + t] === 'function') this['on' + t](ev); } catch (e) { console.error('xhr on' + t + ': ' + e); }
+    (this._listeners[t] || []).forEach(function(fn) { try { fn.call(this, ev); } catch (e) { console.error(e); } }, this);
+  };
+  XMLHttpRequest.prototype.abort = function() { if (this._id) { delete xhrs[this._id]; this._id = 0; } };
+  XMLHttpRequest.prototype.send = function(body) {
+    var id = nextXhr++; this._id = id; xhrs[id] = this;
+    var bodyStr = null, bodyB64 = null;
+    if (body !== undefined && body !== null) {
+      if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+        var u8 = new Uint8Array(body.buffer ? body.buffer : body), s = '';
+        for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+        bodyB64 = btoa(s);
+      } else if (typeof body === 'object' && typeof FormData === 'undefined') {
+        bodyStr = JSON.stringify(body);
+      } else {
+        bodyStr = String(body);
+      }
+    }
+    _native.xhr(id, this._method || 'GET', String(this._url), JSON.stringify(this._headers),
+                bodyStr, bodyB64, this.timeout || 0);
+  };
+  window._pkjsXhrDone = function(id, status, statusText, headers, text, b64body, error) {
+    var x = xhrs[id]; if (!x) return; delete xhrs[id];
+    if (error) {
+      x.readyState = 4; x.status = 0; x._fire('readystatechange');
+      x._fire(error === 'timeout' ? 'timeout' : 'error'); x._fire('loadend'); return;
+    }
+    x.status = status; x.statusText = statusText; x._respHeaders = headers;
+    x.responseText = text;
+    if (x.responseType === 'arraybuffer') {
+      var raw = atob(b64body), buf = new ArrayBuffer(raw.length), u8 = new Uint8Array(buf);
+      for (var i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
+      x.response = buf;
+    } else if (x.responseType === 'json') {
+      try { x.response = JSON.parse(text); } catch (e) { x.response = null; }
+    } else {
+      x.response = text;
+    }
+    x.readyState = 2; x._fire('readystatechange');
+    x.readyState = 3; x._fire('readystatechange');
+    x.readyState = 4; x._fire('readystatechange');
+    x._fire('load'); x._fire('loadend');
+  };
+  window.XMLHttpRequest = XMLHttpRequest;
+
+  // fetch, on top of XMLHttpRequest
+  window.fetch = function(input, init) {
+    init = init || {};
+    return new Promise(function(resolve, reject) {
+      var x = new XMLHttpRequest();
+      x.open(init.method || 'GET', typeof input === 'string' ? input : input.url);
+      var h = init.headers || {};
+      if (typeof h.forEach === 'function' && !Array.isArray(h)) h.forEach(function(v, k) { x.setRequestHeader(k, v); });
+      else for (var k in h) x.setRequestHeader(k, h[k]);
+      x.responseType = 'arraybuffer';
+      x.onload = function() {
+        var bytes = x.response;
+        resolve({
+          ok: x.status >= 200 && x.status < 300, status: x.status, statusText: x.statusText, url: x._url,
+          headers: { get: function(n) { return x.getResponseHeader(n); } },
+          text: function() { return Promise.resolve(x.responseText); },
+          json: function() { return new Promise(function(r, j) { try { r(JSON.parse(x.responseText)); } catch (e) { j(e); } }); },
+          arrayBuffer: function() { return Promise.resolve(bytes); }
+        });
+      };
+      x.onerror = function() { reject(new TypeError('Network request failed')); };
+      x.ontimeout = x.onerror;
+      x.send(init.body);
+    });
+  };
+
+  // Geolocation, from the phone
+  var geo = {}, nextGeo = 1;
+  window.navigator = {
+    userAgent: 'PebbleKitJS StoneFruit',
+    language: _native.language,
+    onLine: true,
+    geolocation: {
+      getCurrentPosition: function(ok, err, opts) {
+        var id = nextGeo++; geo[id] = { ok: ok, err: err };
+        _native.geolocate(id, !!(opts && opts.enableHighAccuracy), (opts && opts.maximumAge) || 0);
+      },
+      watchPosition: function(ok, err, opts) {
+        this.getCurrentPosition(ok, err, opts); return 0;
+      },
+      clearWatch: function() {}
+    }
+  };
+  window._pkjsGeo = function(id, lat, lon, acc, alt, error) {
+    var g = geo[id]; if (!g) return; delete geo[id];
+    try {
+      if (error) { if (g.err) g.err({ code: error, message: 'Location unavailable', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }); }
+      else g.ok({ coords: { latitude: lat, longitude: lon, accuracy: acc, altitude: alt, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() });
+    } catch (e) { console.error('geolocation callback: ' + e); }
+  };
+
+  // Pebble
+  var listeners = {}, pending = {};
+  function dispatch(type, ev) {
+    ev.type = type;
+    (listeners[type] || []).slice().forEach(function(fn) {
+      try { fn(ev); } catch (e) { console.error(type + ' handler: ' + e + (e.stack ? '\n' + e.stack : '')); }
+    });
+  }
+  window._pkjsDispatch = function(type, json) { dispatch(type, json ? JSON.parse(json) : {}); };
+  window._pkjsAppMessageResult = function(txid, ok, error) {
+    var p = pending[txid]; if (!p) return; delete pending[txid];
+    var ev = { data: { transactionId: txid }, error: error ? { message: error } : undefined };
+    try { if (ok) { if (p.ok) p.ok(ev); } else if (p.err) p.err(ev, error); } catch (e) { console.error(e); }
+  };
+
+  var info = JSON.parse(_native.info);
+  window.Pebble = {
+    addEventListener: function(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
+    removeEventListener: function(t, fn) {
+      var l = listeners[t] || []; var i = l.indexOf(fn); if (i >= 0) l.splice(i, 1);
+    },
+    on: function(t, fn) { this.addEventListener(t, fn); },
+    off: function(t, fn) { this.removeEventListener(t, fn); },
+    sendAppMessage: function(dict, ok, err) {
+      var txid = _native.sendAppMessage(JSON.stringify(dict, function(k, v) {
+        if (v instanceof ArrayBuffer) return Array.prototype.slice.call(new Uint8Array(v));
+        if (ArrayBuffer.isView(v)) return Array.prototype.slice.call(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+        return v;
+      }));
+      if (txid < 0) { setTimeout(function() { if (err) err({ data: { transactionId: -1 }, error: { message: 'not connected' } }, 'not connected'); }, 0); }
+      else pending[txid] = { ok: ok, err: err };
+      return txid;
+    },
+    openURL: function(url) { _native.openURL(String(url)); },
+    showSimpleNotificationOnPebble: function(title, body) { _native.notify(String(title), String(body)); },
+    getAccountToken: function() { return info.accountToken; },
+    getWatchToken: function() { return info.watchToken; },
+    getActiveWatchInfo: function() { return info.watch; },
+    getTimelineToken: function(ok, err) {
+      var t = _native.timelineToken();
+      setTimeout(function() { if (ok) ok(t); }, 0);
+    },
+    timelineSubscribe: function(topic, ok, err) {
+      _native.timelineSubscribe(String(topic), true);
+      setTimeout(function() { if (ok) ok(); }, 0);
+    },
+    timelineUnsubscribe: function(topic, ok, err) {
+      _native.timelineSubscribe(String(topic), false);
+      setTimeout(function() { if (ok) ok(); }, 0);
+    },
+    timelineSubscriptions: function(ok, err) {
+      var topics = _native.timelineSubscriptions();
+      setTimeout(function() { if (ok) ok(topics); }, 0);
+    },
+    appGlanceReload: function(slices, ok, err) { setTimeout(function() { if (ok) ok(slices); }, 0); }
+  };
+})();
+"""#
+}

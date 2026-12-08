@@ -1,0 +1,274 @@
+import CoreGraphics
+import Foundation
+import Observation
+import PebbleOS
+
+/// Runs PebbleOS (embedded as PebbleOS.framework) and bridges it to SwiftUI:
+/// frames out, buttons/touch in, and the two serial channels to the phone
+/// bridge and the sensor bridge.
+@MainActor
+@Observable
+final class PebbleEngine {
+    static let shared = PebbleEngine()
+
+    enum Button: UInt32 {
+        case back = 0, up = 1, select = 2, down = 3
+    }
+
+    enum State: Equatable {
+        case idle, booting, running, rebootRequired, failed(String)
+    }
+
+    private(set) var state: State = .idle
+    private(set) var frame: CGImage?
+    private(set) var displaySize = CGSize(width: 200, height: 228)
+    private(set) var isRound = false
+    var sunlight = false {
+        didSet { pbl_embed_display_set_sunlight(sunlight) }
+    }
+
+    /// Firmware console text (logs and shell), newest last; bounded.
+    private(set) var consoleLines: [String] = []
+
+    let phone = PhoneLink()
+    let sensors = SensorBridge()
+
+    private var framebuffer: UnsafeMutablePointer<UInt32>?
+    private var framebufferCount = 0
+    private var lastSeq: UInt64 = 0
+    private let renderScheduled = AtomicFlag()
+    private var consoleText = ConsoleTextAccumulator()
+
+    private init() {}
+
+    // MARK: Paths
+
+    static var dataDirectory: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = base.appendingPathComponent("PebbleOS", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    static var resourcesPath: String? {
+        if let fw = Bundle.allFrameworks.first(where: { $0.bundlePath.hasSuffix("PebbleOS.framework") }),
+           let path = fw.path(forResource: "system_resources", ofType: "pbpack") {
+            return path
+        }
+        let fallback = Bundle.main.privateFrameworksPath.map { "\($0)/PebbleOS.framework/system_resources.pbpack" }
+        if let fallback, FileManager.default.fileExists(atPath: fallback) { return fallback }
+        return nil
+    }
+
+    /// Wipes the watch's flash: a factory reset that takes effect on the next launch.
+    static func eraseFlash() {
+        try? FileManager.default.removeItem(at: dataDirectory.appendingPathComponent("flash.bin"))
+        try? FileManager.default.removeItem(at: dataDirectory.appendingPathComponent("retained.bin"))
+    }
+
+    // MARK: Lifecycle
+
+    func start() {
+        guard state == .idle else { return }
+        guard let resources = Self.resourcesPath else {
+            state = .failed("system_resources.pbpack is missing from PebbleOS.framework")
+            return
+        }
+        state = .booting
+
+        let ctx = Unmanaged.passUnretained(self).toOpaque()
+        pbl_embed_set_frame_callback({ ctx in
+            let engine = Unmanaged<PebbleEngine>.fromOpaque(ctx!).takeUnretainedValue()
+            engine.frameReady()
+        }, ctx)
+        pbl_embed_set_uart_callback({ channel, data, len, ctx in
+            let engine = Unmanaged<PebbleEngine>.fromOpaque(ctx!).takeUnretainedValue()
+            let bytes = UnsafeBufferPointer(start: data, count: len)
+            engine.uartReceived(channel: channel, bytes: bytes)
+        }, ctx)
+
+        phone.attach { data in
+            _ = data.withUnsafeBytes { pbl_embed_uart_write(Int32(PBL_EMBED_UART_CONSOLE.rawValue), $0.baseAddress, $0.count) }
+        }
+        sensors.attach { data in
+            _ = data.withUnsafeBytes { pbl_embed_uart_write(Int32(PBL_EMBED_UART_QEMU.rawValue), $0.baseAddress, $0.count) }
+        }
+
+        let dir = Self.dataDirectory
+        let args = [
+            "pebbleos",
+            "-f", dir.appendingPathComponent("flash.bin").path,
+            "-r", resources,
+            "-R", dir.appendingPathComponent("retained.bin").path,
+        ]
+        let thread = Thread {
+            var cargs = args.map { strdup($0) }
+            cargs.append(nil)
+            let result = cargs.withUnsafeMutableBufferPointer { buf in
+                pbl_embed_run(Int32(args.count), buf.baseAddress)
+            }
+            Task { @MainActor in
+                PebbleEngine.shared.firmwareExited(result)
+            }
+        }
+        thread.name = "PebbleOS host"
+        thread.stackSize = 1 << 20
+        thread.qualityOfService = .userInteractive
+        thread.start()
+
+        sensors.start()
+        phone.onSessionOpened = {
+            Task { @MainActor in WeatherService.shared.refresh() }
+        }
+        phone.start()
+        WeatherService.shared.start()
+    }
+
+    private func firmwareExited(_ result: Int32) {
+        if result == Int32(PBL_EMBED_EXIT_REBOOT.rawValue) {
+            state = .rebootRequired
+        } else {
+            state = .failed("PebbleOS stopped")
+        }
+        sensors.stop()
+    }
+
+    // MARK: Input
+
+    func button(_ button: Button, pressed: Bool) {
+        #if DEBUG
+        print("button: \(button) \(pressed ? "down" : "up")")
+        DebugCommands.record("button \(button) \(pressed ? "down" : "up")")
+        #endif
+        pbl_embed_button(Int32(button.rawValue), pressed)
+    }
+
+    func click(_ button: Button) {
+        self.button(button, pressed: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+            self?.button(button, pressed: false)
+        }
+    }
+
+    func touch(pressed: Bool, at point: CGPoint) {
+        let x = Int32(max(0, min(displaySize.width - 1, point.x.rounded(.down))))
+        let y = Int32(max(0, min(displaySize.height - 1, point.y.rounded(.down))))
+        pbl_embed_touch(pressed, x, y)
+    }
+
+    func install(pbw: Data) -> Bool {
+        pbw.withUnsafeBytes { pbl_embed_install_pbw($0.baseAddress, $0.count) }
+    }
+
+    // MARK: Frames
+
+    /// On the firmware's display thread.
+    nonisolated private func frameReady() {
+        guard renderScheduled.setIfClear() else { return }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                self.renderScheduled.clear()
+                self.render()
+            }
+        }
+    }
+
+    private func render() {
+        let width = Int(pbl_embed_display_width())
+        let height = Int(pbl_embed_display_height())
+        guard width > 0, height > 0 else { return }
+        if framebufferCount != width * height {
+            framebuffer?.deallocate()
+            framebuffer = .allocate(capacity: width * height)
+            framebufferCount = width * height
+            displaySize = CGSize(width: width, height: height)
+            isRound = pbl_embed_display_is_round()
+        }
+        guard let fb = framebuffer else { return }
+        let seq = pbl_embed_display_copy(fb, width * 4)
+        guard seq != 0, seq != lastSeq else { return }
+        lastSeq = seq
+        if state == .booting { state = .running }
+
+        let data = Data(bytes: fb, count: width * height * 4) as CFData
+        guard let provider = CGDataProvider(data: data) else { return }
+        frame = CGImage(
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+            bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue
+                | CGBitmapInfo.byteOrder32Little.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+
+    // MARK: Serial
+
+    /// On a firmware thread.
+    nonisolated private func uartReceived(channel: Int32, bytes: UnsafeBufferPointer<UInt8>) {
+        if channel == Int32(PBL_EMBED_UART_CONSOLE.rawValue) {
+            let text = phone.consume(bytes)
+            if !text.isEmpty {
+                Task { @MainActor in self.appendConsole(text) }
+            }
+        } else {
+            sensors.consume(bytes)
+        }
+    }
+
+    private func appendConsole(_ bytes: [UInt8]) {
+        for line in consoleText.append(bytes) {
+            consoleLines.append(line)
+            #if DEBUG
+            print("pebble: \(line)")
+            #endif
+        }
+        if consoleLines.count > 400 {
+            consoleLines.removeFirst(consoleLines.count - 400)
+        }
+    }
+}
+
+/// Splits console bytes into lines, dropping terminal escapes.
+struct ConsoleTextAccumulator {
+    private var current: [UInt8] = []
+    private var escape = false
+
+    mutating func append(_ bytes: [UInt8]) -> [String] {
+        var lines: [String] = []
+        for b in bytes {
+            if escape {
+                // CSI sequences end with a letter.
+                if (b >= 0x40 && b <= 0x7e) && b != 0x5b { escape = false }
+                continue
+            }
+            switch b {
+            case 0x1b: escape = true
+            case 0x0a:
+                let line = String(decoding: current, as: UTF8.self)
+                if !line.trimmingCharacters(in: .whitespaces).isEmpty, line != "pebble> " {
+                    lines.append(line)
+                }
+                current.removeAll(keepingCapacity: true)
+            case 0x0d: break
+            default: current.append(b)
+            }
+        }
+        return lines
+    }
+}
+
+/// A lock-free once-flag for coalescing cross-thread notifications.
+final class AtomicFlag: @unchecked Sendable {
+    private var value = false
+    private let lock = NSLock()
+
+    func setIfClear() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if value { return false }
+        value = true
+        return true
+    }
+
+    func clear() {
+        lock.lock(); value = false; lock.unlock()
+    }
+}

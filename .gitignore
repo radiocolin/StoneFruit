@@ -1,0 +1,5 @@
+.DS_Store
+.build/
+xcuserdata/
+Frameworks/PebbleOS.xcframework/
+PebbleApps/*/build/
