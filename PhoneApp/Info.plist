@@ -68,10 +68,14 @@
 	<string>PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.</string>
+	<key>NSHomeKitUsageDescription</key>
+	<string>Pebble apps show and control your Home accessories and scenes.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>The developer connection lets the Pebble SDK on your computer install apps and read logs.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Pebble apps and watchfaces use your location, for example for weather.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>StoneFruit puts your reminders on the PebbleOS timeline, and completes the ones you complete on the Pebble.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

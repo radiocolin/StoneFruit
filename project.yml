@@ -27,6 +27,7 @@ targets:
       path: StoneFruit.entitlements
       properties:
         com.apple.developer.healthkit: true
+        com.apple.developer.homekit: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.colinsentme.stonefruit
@@ -47,6 +48,8 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         LSSupportsOpeningDocumentsInPlace: false
         NSCalendarsFullAccessUsageDescription: StoneFruit puts your calendar events on the PebbleOS timeline.
+        NSRemindersFullAccessUsageDescription: StoneFruit puts your reminders on the PebbleOS timeline, and completes the ones you complete on the Pebble.
+        NSHomeKitUsageDescription: Pebble apps show and control your Home accessories and scenes.
         NSHealthShareUsageDescription: PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.
         NSHealthUpdateUsageDescription: PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.
         NSLocationWhenInUseUsageDescription: Pebble apps and watchfaces use your location, for example for weather.
@@ -87,6 +90,7 @@ targets:
       properties:
         com.apple.developer.healthkit: true
         com.apple.developer.weatherkit: true
+        com.apple.developer.usernotifications.time-sensitive: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.colinsentme.stonefruit.watchkitapp
@@ -108,12 +112,14 @@ targets:
         WKApplication: true
         # An extended runtime session keeps StoneFruit running while the screen dims during
         # an app transfer (KeepAwake).
-        WKBackgroundModes: [self-care]
+        # A workout started in PebbleOS runs as a workout session (WorkoutBridge).
+        WKBackgroundModes: [self-care, workout-processing]
         WKCompanionAppBundleIdentifier: com.colinsentme.stonefruit
         NSHealthShareUsageDescription: PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.
-        NSHealthUpdateUsageDescription: PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.
+        NSHealthUpdateUsageDescription: Workouts you do in PebbleOS's Workout app are saved to Apple Health.
         NSMotionUsageDescription: PebbleOS uses the accelerometer for wrist flicks and apps that read motion.
-        NSLocationWhenInUseUsageDescription: PebbleOS shows the weather where you are.
+        NSLocationWhenInUseUsageDescription: PebbleOS shows the weather where you are, and uses the compass for Pebble apps that read it.
+        NSFocusStatusUsageDescription: Quiet Time on the Pebble can follow your Focus.
   StoneFruitWidgets:
     type: app-extension
     platform: watchOS

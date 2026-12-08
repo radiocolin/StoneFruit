@@ -15,7 +15,7 @@ sends notifications and calendar pins.
 | `scripts/build-pebbleos.sh` | Builds the firmware for all watchOS slices → `Frameworks/PebbleOS.xcframework` |
 | `WatchApp/` | SwiftUI watch app: display, bezel buttons, Crown, touch, Pebble Protocol, sensors |
 | `WatchWidget/` | The complication that opens StoneFruit from the watch face |
-| `PhoneApp/` | SwiftUI iPhone companion: app store, app library, PebbleKit JS runtime, music, notifications, calendar |
+| `PhoneApp/` | SwiftUI iPhone companion: app store, app library, PebbleKit JS runtime, music, notifications, calendar, reminders, plugins |
 | `Shared/` | WatchConnectivity message keys |
 | `PebbleApps/stonefruit-face/` | A sample watchface built with the PebbleOS SDK (bundled in the iPhone app) |
 | `project.yml` | XcodeGen spec for `StoneFruit.xcodeproj` |
@@ -79,6 +79,10 @@ option changes the native simulator in three ways:
   to a file.
 - It links the firmware as `PebbleOS.framework`, which exports only `pbl_embed_*` and carries
   `system_resources.pbpack`.
+- It gives the host hooks into PebbleOS's services: the compass service is fed headings and
+  says when apps want them, and alarms, workouts and Quiet Time are reported and set through
+  `pbl_embed_set_alarms_callback`, `pbl_embed_set_workout_callback` and
+  `pbl_embed_set_do_not_disturb`.
 
 A watchOS clang toolchain (`cmake/toolchain/watchos.cmake`) builds the simulator `arm64`, device
 `arm64` and device `arm64_32` slices. One source tweak was needed: watchOS has no `getentropy`,
@@ -95,8 +99,8 @@ Support, so apps and settings persist.
 | Double tap (Series 9+) | Select |
 | Touches on the screen | The Emery touchscreen |
 
-The gear opens settings: the screen's look, Fill screen, Sunlight colors, full-screen controls, weather, Apple Health,
-console log, factory reset. The watchOS clock is hidden with SwiftUI's `_statusBarHidden`
+The gear opens settings: the screen's look, Fill screen, Sunlight colors, full-screen controls,
+Pebble Health, Quiet Time follows Focus, weather, console log, factory reset. The watchOS clock is hidden with SwiftUI's `_statusBarHidden`
 modifier, which is public, though underscored.
 
 - `PhoneLink` is the phone side of the Pebble Protocol. It speaks the firmware's console
@@ -107,6 +111,10 @@ modifier, which is public, though underscored.
   - Accelerometer at 25 Hz, only while StoneFruit is in front and a Pebble app samples motion
     (the firmware says when, through `pbl_embed_set_motion_callback`)
   - Wrist flicks → taps (backlight, tap service)
+  - The Apple Watch's compass (Series 5 and later), only while StoneFruit is in front and a
+    Pebble app reads the compass
+  - Whether the iPhone is in reach, as the phone's connection for apps and watchfaces; a drop
+    counts after 20 s
   - 12/24 h format
   - The vibration motor → Apple Watch haptics
 
@@ -123,8 +131,20 @@ heart-rate chart and today's range, the minutes in each heart-rate zone (by the 
 thresholds), and `health_service_get_minute_history` for apps. Height, weight, age and sex come
 from Apple Health too.
 
-**watchOS lifecycle and battery.** StoneFruit doesn't fight suspension: no workout session or
-background audio. An extended runtime session keeps the screen on only while an app transfers.
+**Alarms, workouts and Focus.**
+
+- **Alarms:** PebbleOS's alarms are also scheduled as watchOS notifications, so they ring when
+  StoneFruit isn't running, with Snooze (10 minutes, as on the Pebble). While StoneFruit is in
+  front, the Pebble's own alarm rings and the notification stays quiet.
+- **Workouts:** a workout started in the Pebble's Workout app runs as a watchOS workout. It
+  keeps StoneFruit running, is saved to Apple Health, and feeds the Pebble the heart rate as
+  it is measured.
+- **Quiet Time follows Focus:** Quiet Time turns on while a Focus is on, and off when it ends.
+  Quiet Time turned on on the Pebble is left alone.
+
+**watchOS lifecycle and battery.** StoneFruit doesn't fight suspension: no background audio, and
+a workout session only while a Pebble workout runs. An extended runtime session keeps the
+screen on only while an app transfers.
 
 - In front, frames render as PebbleOS draws them; wrist down (Always On), at most every 5 s;
   in the background, not at all, and the accelerometer stops.
@@ -176,15 +196,19 @@ in the watch's settings.
   server on port 9000 for the Pebble SDK and libpebble2 (`pebble install --phone <ip>`,
   `pebble logs`). It relays Pebble Protocol both ways (the watch copies everything PebbleOS
   sends while a computer is connected), installs `.pbw` bundles and sends the PebbleKit JS log.
-- **Watch:** connection status, and three toggles:
-  - **Calendar on timeline:** keeps the next three days in sync automatically.
+- **Watch:** connection status, and these toggles:
+  - **Calendar on timeline:** keeps the next three days in sync automatically. Events' alerts
+    ring as the pins' reminders.
+  - **Reminders on timeline:** reminders due in the next three days, at their due time, with
+    their alerts. Complete on a reminder's pin or alert completes it in Reminders.
+  - **Home:** lets Pebble apps use the Home plugin.
   - **Music controls:** the Pebble's Music app controls Apple Music.
   - **Update apps automatically.**
   Diagnostics holds the PebbleKit JS log.
 
-Automatic: apps that can't reach the watch install when StoneFruit opens there. Calendar sync
-and update checks run at launch, on connect, when the calendar changes, and in background
-refresh.
+Automatic: apps that can't reach the watch install when StoneFruit opens there. Calendar and
+Reminders sync and update checks run at launch, on connect, when the calendar or reminders
+change, and in background refresh.
 
 **PebbleKit JS** (`PhoneApp/PKJS`) is my own JavaScriptCore implementation of the PKJS
 environment:
@@ -243,6 +267,8 @@ for watchapps' PebbleKit JS.
   - Calendar: the next events.
   - Watch State: the watch's apps, plus `launch_app` and `launch_previous_app`.
   - Preferences: units.
+- Home, StoneFruit's own: the Home app's accessories (on, brightness, locked, temperature, room)
+  and scenes, plus `set_on`, `set_brightness`, `set_locked` and `run_scene`.
 - A settings page bundled in the `.pbw` (appinfo.json's `configPage`) opens from the `.pbw` with a
   `Pebble` bridge. It messages the app's plugin and PebbleKit JS with
   `Pebble.sendMessage('plugin' | 'pkjs', ...)` and hears them through `Pebble.sendConfigMessage`.
@@ -308,6 +334,9 @@ now-playing info, play/pause, next/previous.
     - Dashboard's watch tiles filled from plugin data, and its bundled settings page talking to
       its PebbleKit JS and plugin.
     - The consumer APIs and built-ins passing `scripts/pkjs-tests/plugins.js`.
+  - A Pebble weekday alarm scheduled as five weekly watchOS notifications
+  - An iPhone reminder ringing on the Pebble at its due time, and Complete there completing it
+    in Reminders
 - Device builds link for `arm64` and `arm64_32`, unsigned, with the complication embedded.
 - `kernel reboot` returns cleanly to the host with the retained registers saved.
 
@@ -329,6 +358,8 @@ now-playing info, play/pause, next/previous.
 - PebbleKit iOS/Android companions (separate phone apps with Pebble's library built in) can't
   connect: only StoneFruit's own iPhone app can talk to its watch app, and an Apple Watch pairs
   only with an iPhone.
+- watchOS tells apps only whether a Focus is on, not which, and only when asked: Quiet Time
+  follows it within a minute while StoneFruit runs, or when StoneFruit next opens.
 - Pebble Health from Apple Health trails by up to 3 minutes. Weekly averages fill in only from
   days StoneFruit ran.
 - Watchfaces update at most every 5 s while the wrist is down: PebbleOS can't draw future

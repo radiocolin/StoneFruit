@@ -57,6 +57,8 @@ final class PKJSManager {
             handleAppMessage(data)
         case MusicBridge.endpoint:
             MusicBridge.shared.handle(data)
+        case RemindersSync.endpoint:
+            RemindersSync.shared.handleAction(data)
         default:
             break
         }

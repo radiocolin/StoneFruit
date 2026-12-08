@@ -121,6 +121,9 @@ final class PebbleEngine {
 
         sensors.start()
         WatchSettings.shared.start()
+        Alarms.shared.start()
+        WorkoutBridge.shared.start()
+        FocusBridge.shared.start()
         phone.onSessionOpened = { [sensors] in
             Task { @MainActor in
                 WeatherService.shared.refresh()
@@ -238,6 +241,7 @@ final class PebbleEngine {
             visibility = .active
             sensors.resumeMotion()
             sensors.refresh()
+            FocusBridge.shared.check()
             phone.sendTime()
             if renderScheduled.isSet { renderWhenAllowed() }
         case .inactive:

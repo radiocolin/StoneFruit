@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage("weatherEnabled") private var weatherEnabled = true
     @AppStorage("screenLook") private var screenLook = ScreenLook.sharp
     @AppStorage("fillScreen") private var fillScreen = false
+    @State private var focusQuietTime = FocusBridge.shared.isEnabled
     @State private var attribution: (mark: URL, legal: URL)?
 
     var body: some View {
@@ -39,6 +40,19 @@ struct SettingsView: View {
                     Text("Health")
                 } footer: {
                     Text("Tracks activity and sleep on the Pebble, with today's steps, calories, distance and heart rate from Apple Health.")
+                }
+                Section {
+                    Toggle("Quiet Time follows Focus", isOn: $focusQuietTime)
+                        .onChange(of: focusQuietTime) { _, on in
+                            guard on != FocusBridge.shared.isEnabled else { return }
+                            if on {
+                                Task { focusQuietTime = await FocusBridge.shared.enable() }
+                            } else {
+                                FocusBridge.shared.disable()
+                            }
+                        }
+                } footer: {
+                    Text("Quiet Time turns on while a Focus is on, and off when it ends.")
                 }
                 Section {
                     Toggle("Weather", isOn: $weatherEnabled)

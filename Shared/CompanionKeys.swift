@@ -21,6 +21,10 @@ enum CompanionKeys {
     static let pin = "pin"
     /// Several pins at once: `pins`, an array of pin dictionaries.
     static let pins = "pins"
+    /// In a pin: when to remind, minutes before its start (an array of Int).
+    static let alerts = "alerts"
+    /// In a pin: a to-do with a Complete action (Bool), e.g. from Reminders.
+    static let todo = "todo"
     /// Pins to take off the timeline: `ids`.
     static let pinDelete = "pinDelete"
     static let ids = "ids"

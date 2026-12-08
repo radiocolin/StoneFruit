@@ -22,12 +22,14 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSFocusStatusUsageDescription</key>
+	<string>Quiet Time on the Pebble can follow your Focus.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.</string>
+	<string>Workouts you do in PebbleOS's Workout app are saved to Apple Health.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>PebbleOS shows the weather where you are.</string>
+	<string>PebbleOS shows the weather where you are, and uses the compass for Pebble apps that read it.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>PebbleOS uses the accelerometer for wrist flicks and apps that read motion.</string>
 	<key>WKApplication</key>
@@ -35,6 +37,7 @@
 	<key>WKBackgroundModes</key>
 	<array>
 		<string>self-care</string>
+		<string>workout-processing</string>
 	</array>
 	<key>WKCompanionAppBundleIdentifier</key>
 	<string>com.colinsentme.stonefruit</string>

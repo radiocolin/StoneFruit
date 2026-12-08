@@ -69,6 +69,7 @@ enum BuiltInPlugins {
                               refresh: 3600, multiple: true),
                    ],
                    actions: [], app: nil, script: nil),
+        HomePlugin.info,
     ]
 
     private static func source(_ category: String, _ item: String, _ properties: [String: [String]],
@@ -95,6 +96,8 @@ enum BuiltInPlugins {
         case (calendar, "source"): return calendarEvents(limit: request["limit"] as? Int ?? 10)
         case (watchState, "source"): return watchApps()
         case (watchState, "action"): return watchAction(request)
+        case (HomePlugin.uuid, _):
+            return await HomePlugin.shared.handle(kind: kind, request: request)
         case (preferences, "source"):
             if key == "preferences/units" { return units() }
             return ["instances": []]

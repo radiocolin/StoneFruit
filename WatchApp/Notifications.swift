@@ -17,9 +17,12 @@ enum Notifications {
         case locationName = 11
     }
 
-    private enum DB: UInt8 { case pins = 1, notifs = 4 }
-    private enum ItemType: UInt8 { case notification = 1, pin = 2 }
-    private enum Layout: UInt8 { case generic = 1, calendar = 2, notification = 4 }
+    private enum DB: UInt8 { case pins = 1, reminders = 3, notifs = 4 }
+    private enum ItemType: UInt8 { case notification = 1, pin = 2, reminder = 3 }
+    private enum Layout: UInt8 { case generic = 1, calendar = 2, reminder = 3, notification = 4 }
+
+    /// Reminders kept per pin.
+    static let maxAlerts = 4
 
     private static var token: UInt16 = 1
 
@@ -37,18 +40,47 @@ enum Notifications {
         insert(on: phone, db: .notifs, key: item.key, value: item.value)
     }
 
-    /// Adds a pin to the Pebble's timeline, e.g. a calendar event.
+    /// Adds a pin to the Pebble's timeline, e.g. a calendar event, with reminders `alerts`
+    /// minutes before it starts. A to-do (from Reminders) has a Complete action, which the
+    /// Pebble sends to the phone.
     static func pin(on phone: PhoneLink, id: UUID, title: String, location: String?, body: String?,
-                    start: Date, minutes: Int, allDay: Bool) {
+                    start: Date, minutes: Int, allDay: Bool, alerts: [Int] = [], todo: Bool = false) {
+        let icon = todo ? Icon.reminder : Icon.calendar
         var attrs: [(Attr, Data)] = [(.title, Data(title.utf8.prefix(64)))]
         if let location, !location.isEmpty { attrs.append((.locationName, Data(location.utf8.prefix(64)))) }
         if let body, !body.isEmpty { attrs.append((.body, Data(body.utf8.prefix(256)))) }
-        attrs.append((.tinyIcon, le32(Icon.calendar.rawValue)))
+        attrs.append((.tinyIcon, le32(icon.rawValue)))
         // Flags: visible, all day.
         let flags: UInt8 = 0x01 | (allDay ? 0x04 : 0)
+        let actions = todo ? [action(id: 1, type: 0x10, title: "Complete")] : []
         let item = serialize(id: id, parent: id, time: start, duration: UInt16(clamping: minutes),
-                             type: .pin, flags: flags, layout: .calendar, attrs: attrs, actions: [])
+                             type: .pin, flags: flags, layout: todo ? .generic : .calendar, attrs: attrs,
+                             actions: actions)
         insert(on: phone, db: .pins, key: item.key, value: item.value)
+
+        // Reminders, under ids derived from the pin's; ones no longer wanted are deleted.
+        let alerts = Array(alerts.prefix(maxAlerts))
+        for i in 0 ..< maxAlerts {
+            let rid = reminderID(of: id, i)
+            guard i < alerts.count else {
+                blobDelete(on: phone, db: DB.reminders.rawValue, key: uuidKey(rid))
+                continue
+            }
+            var rattrs: [(Attr, Data)] = [(.title, Data(title.utf8.prefix(64)))]
+            if let location, !location.isEmpty { rattrs.append((.locationName, Data(location.utf8.prefix(64)))) }
+            rattrs.append((.tinyIcon, le32(icon.rawValue)))
+            let reminder = serialize(id: rid, parent: id, time: start.addingTimeInterval(-Double(alerts[i]) * 60),
+                                     duration: 0, type: .reminder, flags: 0, layout: .reminder, attrs: rattrs,
+                                     actions: [action(id: 0, type: 0x04, title: "Dismiss")] + actions)
+            insert(on: phone, db: .reminders, key: reminder.key, value: reminder.value)
+        }
+    }
+
+    private static func reminderID(of pin: UUID, _ index: Int) -> UUID {
+        var u = pin.uuid
+        u.14 ^= 0xA5
+        u.15 ^= UInt8(index + 1)
+        return UUID(uuid: u)
     }
 
     // MARK: Encoding (all little-endian)

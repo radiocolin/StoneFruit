@@ -9,7 +9,10 @@ import WatchConnectivity
 final class CompanionReceiver: NSObject {
     static let shared = CompanionReceiver()
 
-    private(set) var isReachable = false
+    /// Whether the iPhone is in reach; PebbleOS's apps see it as the phone's connection.
+    private(set) var isReachable = false {
+        didSet { PebbleEngine.shared.sensors.setPhoneConnected(isReachable) }
+    }
     private(set) var lastEvent: String?
     /// The app arriving in chunks: its transfer, the bytes so far, and how many chunks came.
     private var chunks: (transfer: String, data: Data, received: Int)?
@@ -18,7 +21,7 @@ final class CompanionReceiver: NSObject {
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
-        PebbleEngine.shared.phone.relay([.appMessage, .appRunState, .musicControl]) { endpoint, data in
+        PebbleEngine.shared.phone.relay([.appMessage, .appRunState, .musicControl, .timelineAction]) { endpoint, data in
             CompanionReceiver.sendToPhone(endpoint: endpoint, data: data)
         }
     }
@@ -63,7 +66,9 @@ final class CompanionReceiver: NSObject {
                           location: message[CompanionKeys.location] as? String,
                           body: message[CompanionKeys.body] as? String, start: start,
                           minutes: message[CompanionKeys.minutes] as? Int ?? 0,
-                          allDay: message[CompanionKeys.allDay] as? Bool ?? false)
+                          allDay: message[CompanionKeys.allDay] as? Bool ?? false,
+                          alerts: message[CompanionKeys.alerts] as? [Int] ?? [],
+                          todo: message[CompanionKeys.todo] as? Bool ?? false)
     }
 
     fileprivate func installPBW(at url: URL, name: String) {

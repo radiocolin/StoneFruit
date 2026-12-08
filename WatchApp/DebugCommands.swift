@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import UserNotifications
 import SwiftUI
 
 /// Debug builds only: drives the watch from a shell, for testing in the
@@ -111,6 +112,11 @@ enum DebugCommands {
             Notifications.pin(on: engine.phone, id: UUID(), title: "Debug pin", location: "Here",
                               body: "A pin from the debug channel", start: Date().addingTimeInterval(1800),
                               minutes: 30, allDay: false)
+        case "todo":
+            // A to-do pin due in a minute, reminding when due.
+            Notifications.pin(on: engine.phone, id: UUID(), title: "Buy milk", location: "Groceries",
+                              body: nil, start: Date().addingTimeInterval(60), minutes: 0, allDay: false,
+                              alerts: [0], todo: true)
         case "phase":
             let phases: [String: ScenePhase] = ["active": .active, "inactive": .inactive, "background": .background]
             if parts.count > 1, let phase = phases[parts[1]] { engine.scenePhaseChanged(phase) }
@@ -163,6 +169,18 @@ enum DebugCommands {
             engine.phone.sendTime()
         case "sunlight":
             engine.sunlight.toggle()
+        case "alarms":
+            // The alarms scheduled as notifications.
+            UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
+                for r in requests {
+                    print("ALARM \(r.identifier) \(r.content.title) \(r.content.body) \(String(describing: r.trigger))")
+                }
+                print("ALARMS \(requests.count)")
+            }
+        case "phone":
+            if parts.count > 1 { engine.sensors.setPhoneConnected(parts[1] == "1") }
+        case "focus":
+            FocusBridge.shared.check()
         default:
             break
         }

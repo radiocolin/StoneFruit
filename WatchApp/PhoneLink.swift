@@ -22,6 +22,7 @@ final class PhoneLink: @unchecked Sendable {
         case logs = 2000
         case ping = 2001
         case appFetch = 6001
+        case timelineAction = 0x2CB0
         case blobDB = 0xB1DB
     }
 

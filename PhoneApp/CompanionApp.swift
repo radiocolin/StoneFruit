@@ -86,6 +86,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
         WCSession.default.activate()
         Task {
             await CalendarSync.shared.sync()
+            await RemindersSync.shared.sync()
             await AppUpdater.shared.check()
         }
         #if DEBUG
@@ -105,6 +106,10 @@ final class WatchLink: NSObject, WCSessionDelegate {
             runtime.start(javascript: js)
             Self.testRuntime = runtime
         }
+        // Adds a reminder due in `minutes`, for testing Reminders on the timeline.
+        if let minutes = arg("-StoneFruitAddReminder").flatMap(Double.init) {
+            RemindersSync.shared.addTestReminder(dueIn: minutes)
+        }
         if let uuid = arg("-StoneFruitShowConfig").flatMap(UUID.init(uuidString:)) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 if let app = AppLibrary.shared.app(uuid) { PKJSManager.shared.showConfiguration(for: app) }
@@ -117,6 +122,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
         DeveloperConnection.shared.resume()
         Task {
             await CalendarSync.shared.sync()
+            await RemindersSync.shared.sync()
             await AppUpdater.shared.check()
         }
     }
@@ -130,6 +136,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
             Task { @MainActor in
                 scheduleBackgroundRefresh()
                 await CalendarSync.shared.sync()
+                await RemindersSync.shared.sync()
                 await AppUpdater.shared.check()
                 task.setTaskCompleted(success: true)
             }
@@ -307,7 +314,10 @@ final class WatchLink: NSObject, WCSessionDelegate {
             DeveloperConnection.shared.watchConnected()
             MusicBridge.shared.resume()
             flushPending()
-            Task { await CalendarSync.shared.sync() }
+            Task {
+                await CalendarSync.shared.sync()
+                await RemindersSync.shared.sync()
+            }
         }
     }
 

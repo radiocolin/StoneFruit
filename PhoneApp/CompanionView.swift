@@ -250,6 +250,8 @@ struct LibraryAppView: View {
 struct WatchView: View {
     let link: WatchLink
     @State private var calendar = CalendarSync.shared.isEnabled
+    @State private var reminders = RemindersSync.shared.isEnabled
+    @State private var home = HomePlugin.shared.isEnabled
     @State private var music = MusicBridge.shared.isEnabled
     @AppStorage(AppUpdater.autoKey) private var autoUpdate = true
 
@@ -283,6 +285,24 @@ struct WatchView: View {
                     })) {
                         Label("Calendar on timeline", systemImage: "calendar")
                     }
+                    Toggle(isOn: Binding(get: { reminders }, set: { on in
+                        reminders = on
+                        Task {
+                            if on { reminders = await RemindersSync.shared.enable() } else { RemindersSync.shared.disable() }
+                            if on && !reminders { link.show("Allow access to Reminders in Settings", symbol: "checklist") }
+                        }
+                    })) {
+                        Label("Reminders on timeline", systemImage: "checklist")
+                    }
+                    Toggle(isOn: Binding(get: { home }, set: { on in
+                        home = on
+                        Task {
+                            if on { home = await HomePlugin.shared.enable() } else { HomePlugin.shared.disable() }
+                            if on && !home { link.show("Allow access to Home in Settings", symbol: "house") }
+                        }
+                    })) {
+                        Label("Home", systemImage: "house")
+                    }
                     Toggle(isOn: Binding(get: { music }, set: { on in
                         music = on
                         Task {
@@ -298,7 +318,7 @@ struct WatchView: View {
                 } header: {
                     Text("On your Pebble")
                 } footer: {
-                    Text("Your next three days of events appear in the Pebble's timeline. The Pebble's Music app shows and controls the iPhone's Music app. Weather (from [ Weather](https://weatherkit.apple.com/legal-attribution.html)) and time come from your Apple Watch.")
+                    Text("Your next three days of events and reminders appear in the Pebble's timeline, with their alerts. Complete a reminder from its pin. Pebble apps that use the Home plugin show and control your Home accessories and scenes. The Pebble's Music app shows and controls the iPhone's Music app. Weather (from [ Weather](https://weatherkit.apple.com/legal-attribution.html)) and time come from your Apple Watch.")
                 }
                 Section {
                     NavigationLink("Developer Connection") { DeveloperConnectionView() }
@@ -382,6 +402,7 @@ struct DiagnosticsView: View {
                     resyncing = true
                     Task {
                         await CalendarSync.shared.resync()
+                        await RemindersSync.shared.resync()
                         WatchLink.shared.deliver([CompanionKeys.kind: CompanionKeys.weatherRefresh])
                         resyncing = false
                         WatchLink.shared.show("Sent the timeline and weather again")

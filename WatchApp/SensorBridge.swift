@@ -1,3 +1,4 @@
+import CoreLocation
 import CoreMotion
 import Foundation
 import HealthKit
@@ -6,8 +7,8 @@ import WatchKit
 
 /// Feeds the Apple Watch's own hardware to PebbleOS through the QEMU serial
 /// protocol the native build's simulated drivers listen to
-/// (`pebble/debug/qemu/serial.c`): battery, accelerometer, taps, time format
-/// and health metrics in; the vibration motor out, played as haptics.
+/// (`pebble/debug/qemu/serial.c`): battery, accelerometer, taps, compass, the phone's
+/// connection, time format and health metrics in; the vibration motor out, played as haptics.
 final class SensorBridge: @unchecked Sendable {
     typealias Writer = (Data) -> Void
 
@@ -25,6 +26,10 @@ final class SensorBridge: @unchecked Sendable {
     private var lastTap = Date.distantPast
     private var lastHaptic = Date.distantPast
     private let health = HKHealthStore()
+    private let compass = CompassFeed()
+    private var compassWanted = false
+    private var phoneConnected = true
+    private var disconnectWork: DispatchWorkItem?
 
     // Receive state, firmware thread.
     private let rxLock = NSLock()
@@ -55,7 +60,51 @@ final class SensorBridge: @unchecked Sendable {
                 bridge.updateMotion()
             }
         }, ctx)
+        // The compass, likewise, only while a Pebble app reads it.
+        pbl_embed_set_compass_callback({ wanted, ctx in
+            let bridge = Unmanaged<SensorBridge>.fromOpaque(ctx!).takeUnretainedValue()
+            bridge.queue.async {
+                bridge.compassWanted = wanted
+                bridge.updateCompass()
+            }
+        }, ctx)
+        compass.onHeading = { [weak self] heading, status in
+            guard let self else { return }
+            self.queue.async {
+                var payload = Data()
+                payload.appendBE(UInt32(heading))
+                payload.append(status)
+                self.send(.compass, payload)
+            }
+        }
         if UserDefaults.standard.bool(forKey: "healthEnabled") { startHealth() }
+    }
+
+    /// On `queue`.
+    private func updateCompass() {
+        let run = inFront && compassWanted
+        DispatchQueue.main.async { self.compass.run(run) }
+    }
+
+    /// Whether the iPhone is in reach, for apps' and watchfaces' phone connection. A drop is
+    /// told only once it has lasted a while, as WatchConnectivity flickers.
+    func setPhoneConnected(_ connected: Bool) {
+        queue.async { [self] in
+            self.disconnectWork?.cancel()
+            self.disconnectWork = nil
+            guard connected != self.phoneConnected else { return }
+            if connected {
+                self.phoneConnected = true
+                self.send(.bluetoothConnection, Data([1]))
+            } else {
+                let work = DispatchWorkItem { [self] in
+                    self.phoneConnected = false
+                    self.send(.bluetoothConnection, Data([0]))
+                }
+                self.disconnectWork = work
+                self.queue.asyncAfter(deadline: .now() + 20, execute: work)
+            }
+        }
     }
 
     /// The accelerometer runs only while StoneFruit is in front: it is the costliest sensor, and
@@ -70,6 +119,7 @@ final class SensorBridge: @unchecked Sendable {
         queue.async {
             self.inFront = false
             self.updateMotion()
+            self.updateCompass()
         }
     }
 
@@ -77,6 +127,7 @@ final class SensorBridge: @unchecked Sendable {
         queue.async {
             self.inFront = true
             self.updateMotion()
+            self.updateCompass()
         }
     }
 
@@ -181,7 +232,7 @@ final class SensorBridge: @unchecked Sendable {
             HKQuantityType(.appleExerciseTime), HKCategoryType(.sleepAnalysis),
             HKCharacteristicType(.dateOfBirth), HKCharacteristicType(.biologicalSex),
         ]
-        health.requestAuthorization(toShare: nil, read: types) { [weak self] _, _ in
+        health.requestAuthorization(toShare: WorkoutBridge.shareTypes, read: types.union(WorkoutBridge.readTypes)) { [weak self] _, _ in
             // Pebble Health is on whatever the answer: without Apple Health it counts steps
             // from the watch's accelerometer itself.
             self?.queue.async {
@@ -453,3 +504,36 @@ final class SensorBridge: @unchecked Sendable {
         }
     }
 }
+
+/// The Apple Watch's compass (Series 5 and later), as PebbleOS headings: 0x10000 is 360°.
+final class CompassFeed: NSObject, CLLocationManagerDelegate {
+    /// Heading and calibration status (0 invalid, 1 calibrating, 2 calibrated), on the main queue.
+    var onHeading: ((UInt32, UInt8) -> Void)?
+    private var manager: CLLocationManager?
+
+    /// On the main queue.
+    func run(_ on: Bool) {
+        guard CLLocationManager.headingAvailable() else { return }
+        if on {
+            if manager == nil {
+                let m = CLLocationManager()
+                m.delegate = self
+                m.headingFilter = 1
+                manager = m
+            }
+            manager?.startUpdatingHeading()
+        } else {
+            manager?.stopUpdatingHeading()
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateHeading heading: CLHeading) {
+        // PebbleOS headings run counterclockwise from north, as its compass apps expect.
+        let degrees = (360 - heading.magneticHeading).truncatingRemainder(dividingBy: 360)
+        let status: UInt8 = heading.headingAccuracy < 0 ? 0 : heading.headingAccuracy > 25 ? 1 : 2
+        onHeading?(UInt32(degrees / 360 * 0x10000) & 0xFFFF, status)
+    }
+
+    func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool { false }
+}
+

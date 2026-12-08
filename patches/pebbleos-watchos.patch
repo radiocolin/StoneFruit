@@ -499,6 +499,51 @@ index e17df49..67b165b 100644
    // The console always reaches stdout, so that a log of the process has it.
    if (id == PBL_UART_POSIX__CONSOLE) {
      (void)write(STDOUT_FILENO, &c, 1);
+diff --git a/pebble/applib/CMakeLists.txt b/pebble/applib/CMakeLists.txt
+index eaec218..0670b8a 100644
+--- a/pebble/applib/CMakeLists.txt
++++ b/pebble/applib/CMakeLists.txt
+@@ -63,8 +63,12 @@ add_dependencies(pbl_generated_headers pbl_applib_malloc)
+ 
+ pbl_library()
+ pbl_library_sources(${sources} ${applib_malloc_c})
+-pbl_library_sources_ifdef(CONFIG_SENSOR_MAG compass_service.c)
+-pbl_library_sources_ifndef(CONFIG_SENSOR_MAG compass_service_stub.c)
++# A host application (CONFIG_POSIX_EMBEDDED) measures headings for the compass service.
++if(CONFIG_SENSOR_MAG OR CONFIG_POSIX_EMBEDDED)
++  pbl_library_sources(compass_service.c)
++else()
++  pbl_library_sources(compass_service_stub.c)
++endif()
+ pbl_library_sources_ifdef(CONFIG_TOUCH touch_service.c)
+ pbl_library_sources_ifndef(CONFIG_TOUCH touch_service_stub.c)
+ pbl_library_sources_ifdef(CONFIG_PLATFORM_ROUND ui/window_stack_animation_round.c)
+diff --git a/pebble/applib/compass_service.c b/pebble/applib/compass_service.c
+index c4d6245..195d8e5 100644
+--- a/pebble/applib/compass_service.c
++++ b/pebble/applib/compass_service.c
+@@ -1,7 +1,7 @@
+ /* SPDX-FileCopyrightText: 2024 Google LLC */
+ /* SPDX-License-Identifier: Apache-2.0 */
+ 
+-#ifndef CONFIG_SENSOR_MAG
++#if !defined(CONFIG_SENSOR_MAG) && !defined(CONFIG_POSIX_EMBEDDED)
+ #error "Use pebble/applib/compass_service_stub.c instead if we don't have a magnetometer"
+ #endif
+ 
+diff --git a/pebble/applib/compass_service_stub.c b/pebble/applib/compass_service_stub.c
+index 0d885c0..11d0b70 100644
+--- a/pebble/applib/compass_service_stub.c
++++ b/pebble/applib/compass_service_stub.c
+@@ -1,7 +1,7 @@
+ /* SPDX-FileCopyrightText: 2024 Google LLC */
+ /* SPDX-License-Identifier: Apache-2.0 */
+ 
+-#ifdef CONFIG_SENSOR_MAG
++#if defined(CONFIG_SENSOR_MAG) || defined(CONFIG_POSIX_EMBEDDED)
+ #error "Use pebble/applib/compass_service.c instead if we don't have a magnetometer"
+ #endif
+ 
 diff --git a/pebble/apps/system/health/card_view.c b/pebble/apps/system/health/card_view.c
 index 4b8e866..16961a7 100644
 --- a/pebble/apps/system/health/card_view.c
@@ -579,6 +624,57 @@ index 4b8e866..16961a7 100644
      if (current == Card_ActivitySummary) {
        next = up ? Card_SleepSummary : BACK_TO_WATCHFACE;
      } else if (current == Card_SleepSummary) {
+diff --git a/pebble/debug/qemu/serial.c b/pebble/debug/qemu/serial.c
+index 924139f..0d7b956 100644
+--- a/pebble/debug/qemu/serial.c
++++ b/pebble/debug/qemu/serial.c
+@@ -37,6 +37,7 @@
+ #include <pebble/services/activity/activity.h>
+ #include <pebble/services/activity/activity_private.h>
+ #include <pebble/services/clock.h>
++#include <pebble/services/ecompass.h>
+ #include <pebble/services/hrm/hrm_sim.h>
+ #include <popups/timeline/peek.h>
+ #include <process_management/app_manager.h>
+@@ -150,6 +151,9 @@ static void prv_compass_msg_callback(const uint8_t *data, uint32_t len) {
+ 
+   PBL_LOG_DBG("Got compass msg: magnetic_heading: %" PRId32 ", calib_status:%u",
+               pbl_be32_to_cpu(hdr->magnetic_heading), hdr->calib_status);
++#if defined(CONFIG_POSIX_EMBEDDED) && !defined(CONFIG_SENSOR_MAG)
++  ecompass_embed_set_heading(pbl_be32_to_cpu(hdr->magnetic_heading), hdr->calib_status);
++#endif
+   PebbleEvent e = {
+     .type = PEBBLE_COMPASS_DATA_EVENT,
+     .compass_data = {
+diff --git a/pebble/include/pebble/services/ecompass.h b/pebble/include/pebble/services/ecompass.h
+index e56dfbf..71f9760 100644
+--- a/pebble/include/pebble/services/ecompass.h
++++ b/pebble/include/pebble/services/ecompass.h
+@@ -63,6 +63,11 @@ typedef struct {
+ /** @brief Register the compass with the event service. */
+ extern void ecompass_service_init(void);
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++//! The heading a host application measured, for peeks.
++void ecompass_embed_set_heading(CompassHeading heading, CompassStatus status);
++#endif
++
+ /**
+  * @brief Process a new magnetometer sample.
+  *
+diff --git a/pebble/kernel/event_loop.c b/pebble/kernel/event_loop.c
+index 4d0c5eb..3b3aeb9 100644
+--- a/pebble/kernel/event_loop.c
++++ b/pebble/kernel/event_loop.c
+@@ -623,7 +623,7 @@ static PBL_NOINLINE void prv_launcher_main_loop_init(void) {
+   battery_charger_init();
+   battery_monitor_init();
+   evented_timer_init();
+-#ifdef CONFIG_SENSOR_MAG
++#if defined(CONFIG_SENSOR_MAG) || defined(CONFIG_POSIX_EMBEDDED)
+   ecompass_service_init();
+ #endif
+   tick_timer_service_init();
 diff --git a/pebble/samsa/samsa_pbw_bottom.c b/pebble/samsa/samsa_pbw_bottom.c
 index 65a3cec..c3a58ea 100644
 --- a/pebble/samsa/samsa_pbw_bottom.c
@@ -653,6 +749,21 @@ index 65a3cec..c3a58ea 100644
  POSIX_HOST_HOOK(.poll = prv_poll)
  
  static void prv_install_file(const char *path) {
+diff --git a/pebble/services/CMakeLists.txt b/pebble/services/CMakeLists.txt
+index e8b0aab..ea0ea7b 100644
+--- a/pebble/services/CMakeLists.txt
++++ b/pebble/services/CMakeLists.txt
+@@ -24,7 +24,9 @@ pbl_add_subdirectory_ifdef(CONFIG_SERVICE_COMPOSITOR compositor)
+ pbl_add_subdirectory_ifdef(CONFIG_SERVICE_CONTACTS contacts)
+ pbl_add_subdirectory_ifdef(CONFIG_SERVICE_DATA_LOGGING data_logging)
+ pbl_add_subdirectory_ifdef(CONFIG_SERVICE_DEBOUNCED_CONNECTION_SERVICE debounced_connection_service)
+-pbl_add_subdirectory_ifdef(CONFIG_SERVICE_ECOMPASS ecompass)
++if(CONFIG_SERVICE_ECOMPASS OR CONFIG_POSIX_EMBEDDED)
++  add_subdirectory(ecompass)
++endif()
+ pbl_add_subdirectory_ifdef(CONFIG_SERVICE_EVENT_SERVICE event_service)
+ pbl_add_subdirectory_ifdef(CONFIG_SERVICE_EVENTED_TIMER evented_timer)
+ pbl_add_subdirectory_ifdef(CONFIG_SERVICE_FIRMWARE_UPDATE firmware_update)
 diff --git a/pebble/services/activity/activity.c b/pebble/services/activity/activity.c
 index d24d42d..114003e 100644
 --- a/pebble/services/activity/activity.c
@@ -931,6 +1042,151 @@ index d24d42d..114003e 100644
 +  pbl_posix_irq_run(prv_embed_sleep_isr, nullptr);
 +}
 +#endif
+diff --git a/pebble/services/activity/workout_service.c b/pebble/services/activity/workout_service.c
+index c6b2138..b70029a 100644
+--- a/pebble/services/activity/workout_service.c
++++ b/pebble/services/activity/workout_service.c
+@@ -95,7 +95,45 @@ static void prv_unlock(void) {
+   pbl_mutex_unlock(&s_workout_data.s_workout_mutex);
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++#include <pebbleos_embed.h>
++
++static pbl_embed_workout_cb s_embed_workout_cb;
++static void *s_embed_workout_ctx;
++
++void pbl_embed_set_workout_callback(pbl_embed_workout_cb cb, void *ctx) {
++  s_embed_workout_ctx = ctx;
++  s_embed_workout_cb = cb;
++}
++
++//! Tells the host application a workout started, paused, resumed or stopped.
++static void prv_embed_report(PebbleWorkoutEventType e_type) {
++  pbl_embed_workout_cb cb = s_embed_workout_cb;
++  const CurrentWorkoutData *wrkt = s_workout_data.current_workout;
++  if (!cb) {
++    return;
++  }
++  switch (e_type) {
++    case PebbleWorkoutEvent_Started:
++    case PebbleWorkoutEvent_Paused:
++      if (wrkt) {
++        cb(wrkt->paused ? PBL_EMBED_WORKOUT_PAUSED : PBL_EMBED_WORKOUT_RUNNING, wrkt->type,
++           s_embed_workout_ctx);
++      }
++      break;
++    case PebbleWorkoutEvent_Stopped:
++      cb(PBL_EMBED_WORKOUT_STOPPED, wrkt ? wrkt->type : 0, s_embed_workout_ctx);
++      break;
++    default:
++      break;
++  }
++}
++#endif
++
+ static void prv_put_event(PebbleWorkoutEventType e_type) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  prv_embed_report(e_type);
++#endif
+   PebbleEvent event = {
+     .type = PEBBLE_WORKOUT_EVENT,
+     .workout = {
+diff --git a/pebble/services/alarms/alarm.c b/pebble/services/alarms/alarm.c
+index 759d7de..c9979c6 100644
+--- a/pebble/services/alarms/alarm.c
++++ b/pebble/services/alarms/alarm.c
+@@ -417,6 +417,80 @@ static int prv_remove_untracked_alarm_pins(struct pbl_settings_file *file) {
+   return rv;
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++// ----------------------------------------------------------------------------------------------
++// Alarms for a host application (pebbleos_embed.h), to ring while the firmware isn't running.
++
++#include <pebbleos_embed.h>
++
++static pbl_embed_alarms_cb s_embed_alarms_cb;
++static void *s_embed_alarms_ctx;
++
++typedef struct {
++  struct pbl_embed_alarm alarms[MAX_CONFIGURED_ALARMS];
++  int count;
++} EmbedAlarms;
++
++static void prv_embed_collect(AlarmId id, const AlarmInfo *info, void *context) {
++  EmbedAlarms *list = context;
++  if (list->count >= MAX_CONFIGURED_ALARMS) {
++    return;
++  }
++  uint8_t days = 0;
++  switch (info->kind) {
++    case ALARM_KIND_EVERYDAY:
++      days = 0x7f;
++      break;
++    case ALARM_KIND_WEEKENDS:
++      days = 0x41;
++      break;
++    case ALARM_KIND_WEEKDAYS:
++      days = 0x3e;
++      break;
++    case ALARM_KIND_JUST_ONCE:
++      break;
++    case ALARM_KIND_CUSTOM:
++      for (int i = 0; i < PBL_DAY_PER_WEEK; i++) {
++        if (info->scheduled_days && (*info->scheduled_days)[i]) {
++          days |= 1 << i;
++        }
++      }
++      break;
++  }
++  list->alarms[list->count++] = (struct pbl_embed_alarm){
++    .id = id,
++    .hour = info->hour,
++    .minute = info->minute,
++    .days = days,
++    .enabled = info->enabled,
++    .smart = info->is_smart,
++  };
++}
++
++static void prv_embed_report(void *data) {
++  pbl_embed_alarms_cb cb = s_embed_alarms_cb;
++  if (!cb) {
++    return;
++  }
++  EmbedAlarms *list = pbl_zalloc_check(sizeof(EmbedAlarms));
++  alarm_for_each(prv_embed_collect, list);
++  cb(list->alarms, list->count, s_embed_alarms_ctx);
++  pbl_free(list);
++}
++
++static void prv_embed_alarms_changed(void) {
++  if (s_embed_alarms_cb) {
++    pbl_sys_work_call(prv_embed_report, nullptr);
++  }
++}
++
++void pbl_embed_set_alarms_callback(pbl_embed_alarms_cb cb, void *ctx) {
++  s_embed_alarms_ctx = ctx;
++  s_embed_alarms_cb = cb;
++  prv_embed_alarms_changed();
++}
++#endif
++
+ // ----------------------------------------------------------------------------------------------
+ //! Scans the all the configured alarms and re-adds them all.
+ //! @return True if at least one alarm was found
+@@ -443,6 +517,9 @@ static bool prv_reload_alarms(struct pbl_settings_file *file) {
+   prv_persist_armed_alarm(file);
+ 
+   timeline_event_refresh();
++#ifdef CONFIG_POSIX_EMBEDDED
++  prv_embed_alarms_changed();
++#endif
+   return alarm_found;
+ }
+ 
 diff --git a/pebble/services/blob_db/settings_blob_db.c b/pebble/services/blob_db/settings_blob_db.c
 index 28a25f7..76466a5 100644
 --- a/pebble/services/blob_db/settings_blob_db.c
@@ -947,11 +1203,130 @@ index 28a25f7..76466a5 100644
    // Music preferences
    "musicShowVolumeControls",
    "musicShowProgressBar",
+diff --git a/pebble/services/ecompass/CMakeLists.txt b/pebble/services/ecompass/CMakeLists.txt
+index 432e605..7033995 100644
+--- a/pebble/services/ecompass/CMakeLists.txt
++++ b/pebble/services/ecompass/CMakeLists.txt
+@@ -7,4 +7,7 @@ if(CONFIG_SENSOR_MAG)
+     service.c
+     correction.c
+   )
++elseif(CONFIG_POSIX_EMBEDDED)
++  pbl_library()
++  pbl_library_sources(embed.c)
+ endif()
+diff --git a/pebble/services/ecompass/embed.c b/pebble/services/ecompass/embed.c
+new file mode 100644
+index 0000000..88dedd6
+--- /dev/null
++++ b/pebble/services/ecompass/embed.c
+@@ -0,0 +1,72 @@
++/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
++/* SPDX-License-Identifier: Apache-2.0 */
++
++// The compass of a host application (CONFIG_POSIX_EMBEDDED) without a magnetometer driver:
++// the host measures headings and sends them over the QEMU serial protocol; this tracks who
++// reads them and tells the host when to.
++
++#include <pbl/kernel/syscall.h>
++#include <applib/compass_service.h>
++#include <pebble/services/ecompass.h>
++#include <pebble/services/event_service.h>
++#include <syscall/syscall.h>
++
++#include <pebbleos_embed.h>
++
++static bool s_subscribers[NumPebbleTask];
++static uint8_t s_subscriber_count;
++static CompassHeading s_last_heading;
++static CompassStatus s_status = CompassStatusDataInvalid;
++static pbl_embed_compass_cb s_cb;
++static void *s_cb_ctx;
++
++static void prv_notify(void) {
++  if (s_cb) {
++    s_cb(s_subscriber_count > 0, s_cb_ctx);
++  }
++}
++
++static void prv_stop(PebbleTask task) {
++  if (s_subscribers[task]) {
++    s_subscribers[task] = false;
++    if (--s_subscriber_count == 0) {
++      prv_notify();
++    }
++  }
++}
++
++static void prv_start(PebbleTask task) {
++  prv_stop(task);
++  s_subscribers[task] = true;
++  if (++s_subscriber_count == 1) {
++    prv_notify();
++  }
++}
++
++void ecompass_service_init(void) {
++  event_service_init(PEBBLE_COMPASS_DATA_EVENT, &prv_start, &prv_stop);
++}
++
++void ecompass_embed_set_heading(CompassHeading heading, CompassStatus status) {
++  s_last_heading = heading;
++  s_status = status;
++}
++
++void pbl_embed_set_compass_callback(pbl_embed_compass_cb cb, void *ctx) {
++  s_cb = cb;
++  s_cb_ctx = ctx;
++  prv_notify();
++}
++
++PBL_SYSCALL(bool, sys_ecompass_service_subscribed) {
++  return s_subscribers[pebble_task_get_current()];
++}
++
++PBL_SYSCALL(void, sys_ecompass_get_last_heading, (OUT, CompassHeadingData *, data)) {
++  *data = (CompassHeadingData){
++    .magnetic_heading = s_last_heading,
++    .true_heading = s_last_heading,
++    .compass_status = s_status,
++    .is_declination_valid = false,
++  };
++}
+diff --git a/pebble/services/notifications/do_not_disturb.c b/pebble/services/notifications/do_not_disturb.c
+index bc6167e..0a7880a 100644
+--- a/pebble/services/notifications/do_not_disturb.c
++++ b/pebble/services/notifications/do_not_disturb.c
+@@ -280,6 +280,24 @@ void do_not_disturb_set_manually_enabled(bool enable) {
+   prv_do_update();
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++#include <pbl_arch_posix.h>
++#include <pebbleos_embed.h>
++
++static void prv_embed_apply_dnd(void *data) {
++  do_not_disturb_set_manually_enabled(data != nullptr);
++}
++
++static void prv_embed_dnd_isr(void *data) {
++  (void)pbl_sys_work_call_from_isr(prv_embed_apply_dnd, data);
++}
++
++//! pebbleos_embed.h: Quiet Time from the host, e.g. its Focus.
++void pbl_embed_set_do_not_disturb(bool enabled) {
++  pbl_posix_irq_run(prv_embed_dnd_isr, enabled ? (void *)1 : nullptr);
++}
++#endif
++
+ void do_not_disturb_toggle_manually_enabled(ManualDNDFirstUseSource source) {
+   FirstUseSource first_use_source = (FirstUseSource)source;
+   if (!alerts_preferences_check_and_set_first_use_complete(first_use_source)) {
 diff --git a/soc/native/posix/CMakeLists.txt b/soc/native/posix/CMakeLists.txt
-index 7f2aced..d26759c 100644
+index 7f2aced..f746a4a 100644
 --- a/soc/native/posix/CMakeLists.txt
 +++ b/soc/native/posix/CMakeLists.txt
-@@ -11,4 +11,11 @@ pbl_library_sources(
+@@ -11,4 +11,13 @@ pbl_library_sources(
  pbl_host_include_directories(include)
  pbl_host_sources(host/main.c)
  
@@ -960,6 +1335,8 @@ index 7f2aced..d26759c 100644
 +  # The host application stands in for SDL and the terminal.
 +  pbl_host_compile_options(-DPOSIX_HOST_EMBEDDED)
 +  pbl_host_include_directories(embed)
++  # Firmware services implement the hooks it declares.
++  pbl_include_directories(embed)
 +  pbl_host_sources(embed/embed_bottom.c)
 +else()
 +  pbl_add_subdirectory_ifdef(CONFIG_SDL sdl)
@@ -1250,10 +1627,10 @@ index 0000000..79d2bed
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 0000000..23a83c2
+index 0000000..c0a8997
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,156 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -1363,6 +1740,42 @@ index 0000000..23a83c2
 +//! minute history.
 +void pbl_embed_health_set_minutes(int32_t start_utc, const uint8_t *steps, const uint8_t *bpm,
 +                                  size_t count);
++
++//! Called, on a firmware thread, when something starts or stops reading the compass, and once
++//! with the current state after registering. The application sends headings (QEMU protocol)
++//! while it is wanted.
++typedef void (*pbl_embed_compass_cb)(bool wanted, void *ctx);
++void pbl_embed_set_compass_callback(pbl_embed_compass_cb cb, void *ctx);
++
++//! An alarm, for the host to ring when the firmware isn't running.
++struct pbl_embed_alarm {
++  int id;
++  int hour;
++  int minute;
++  //! Weekdays it rings on, bit 0 Sunday; 0 for a one-off alarm.
++  uint8_t days;
++  bool enabled;
++  bool smart;
++};
++
++//! Called, on a firmware thread, with every alarm, at start and whenever alarms change.
++typedef void (*pbl_embed_alarms_cb)(const struct pbl_embed_alarm *alarms, int count, void *ctx);
++void pbl_embed_set_alarms_callback(pbl_embed_alarms_cb cb, void *ctx);
++
++//! Workout states.
++enum pbl_embed_workout_state {
++  PBL_EMBED_WORKOUT_STOPPED = 0,
++  PBL_EMBED_WORKOUT_RUNNING = 1,
++  PBL_EMBED_WORKOUT_PAUSED = 2,
++};
++
++//! Called, on a firmware thread, when a workout starts, pauses, resumes or stops. @p type is
++//! the activity session type: 5 walk, 6 run, 7 open workout.
++typedef void (*pbl_embed_workout_cb)(int state, int type, void *ctx);
++void pbl_embed_set_workout_callback(pbl_embed_workout_cb cb, void *ctx);
++
++//! Turns Quiet Time on or off, as its manual toggle does.
++void pbl_embed_set_do_not_disturb(bool enabled);
 +
 +//! Writes the flash file's changes to storage, e.g. when the application goes to the background,
 +//! where it may be terminated.

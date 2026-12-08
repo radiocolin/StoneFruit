@@ -3,7 +3,8 @@ import Foundation
 
 /// Keeps the next few days of calendar events on the PebbleOS timeline, as the Pebble app
 /// does: on launch, when the watch connects, when the calendar changes and in background
-/// refreshes. Changed events are sent again, deleted ones taken off.
+/// refreshes. Changed events are sent again, deleted ones taken off. Events' alerts become
+/// the pins' reminders.
 @MainActor
 final class CalendarSync {
     static let shared = CalendarSync()
@@ -70,8 +71,9 @@ final class CalendarSync {
                 CompanionKeys.start: e.startDate as Date,
                 CompanionKeys.minutes: Int(e.endDate.timeIntervalSince(e.startDate) / 60),
                 CompanionKeys.allDay: e.isAllDay,
+                CompanionKeys.alerts: Self.alerts(of: e, due: e.startDate),
             ]
-            let hash = "\(e.title ?? "")|\(e.location ?? "")|\(e.startDate.timeIntervalSince1970)|\(e.endDate.timeIntervalSince1970)|\(e.notes?.count ?? 0)"
+            let hash = "\(e.title ?? "")|\(e.location ?? "")|\(e.startDate.timeIntervalSince1970)|\(e.endDate.timeIntervalSince1970)|\(e.notes?.count ?? 0)|\(Self.alerts(of: e, due: e.startDate))"
             current[id] = hash
             if previous[id] != hash { changed.append(pin) }
         }
@@ -83,6 +85,14 @@ final class CalendarSync {
             WatchLink.shared.deliver([CompanionKeys.kind: CompanionKeys.pinDelete, CompanionKeys.ids: Array(removed)])
         }
         UserDefaults.standard.set(current, forKey: Self.syncedKey)
+    }
+
+    /// An item's alerts, as minutes before `due`.
+    static func alerts(of item: EKCalendarItem, due: Date) -> [Int] {
+        (item.alarms ?? []).compactMap { alarm in
+            if let date = alarm.absoluteDate { return Int(due.timeIntervalSince(date) / 60) }
+            return Int(-alarm.relativeOffset / 60)
+        }.sorted()
     }
 
     /// Sends everything again, e.g. after the watch's flash was erased.
