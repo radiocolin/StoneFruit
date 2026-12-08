@@ -189,6 +189,9 @@ in the watch's settings.
   The watch app reads them with BlobDB v2 settings sync (endpoint 0xB2DB) and publishes them
   to the iPhone as the WatchConnectivity application context. Changes go back as Settings
   BlobDB (0x0C) inserts.
+- **Apple Watch** (Watch tab): the watch app's own settings, as under its gear: Screen, Fill
+  screen, Sunlight colors, Controls, Pebble Health, Quiet Time follows Focus and Weather. They
+  go both ways through the WatchConnectivity application context.
 - **Live Screen** (Watch tab): the watch's screen on the iPhone, with its buttons and
   touchscreen, and a share button for screenshots. While it's open the watch sends each new
   frame as a PNG over WatchConnectivity, a few a second at most.

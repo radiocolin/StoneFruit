@@ -25,8 +25,12 @@ final class PebbleEngine {
     private(set) var frame: CGImage?
     private(set) var displaySize = CGSize(width: 200, height: 228)
     private(set) var isRound = false
-    var sunlight = false {
-        didSet { pbl_embed_display_set_sunlight(sunlight) }
+    /// Kept across launches; the iPhone can set it too.
+    var sunlight = UserDefaults.standard.bool(forKey: WatchAppKeys.sunlight) {
+        didSet {
+            pbl_embed_display_set_sunlight(sunlight)
+            UserDefaults.standard.set(sunlight, forKey: WatchAppKeys.sunlight)
+        }
     }
 
     /// Firmware console text (logs and shell), newest last; bounded.
@@ -78,6 +82,7 @@ final class PebbleEngine {
             return
         }
         state = .booting
+        pbl_embed_display_set_sunlight(sunlight)
 
         let ctx = Unmanaged.passUnretained(self).toOpaque()
         pbl_embed_set_frame_callback({ ctx in

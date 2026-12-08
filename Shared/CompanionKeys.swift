@@ -41,6 +41,11 @@ enum CompanionKeys {
     /// `settingsSet` with `key` and `value` to change one.
     static let settings = "settings"
     static let settingsSet = "settingsSet"
+    /// StoneFruit's own settings on the watch (screen, controls, Health, Focus, weather), in the
+    /// application context: a dictionary of `WatchAppKeys` to values.
+    static let appPrefs = "appPrefs"
+    /// One of them changed on the iPhone: `key`, `value`.
+    static let appPrefSet = "appPrefSet"
     static let key = "key"
     static let value = "value"
     /// Part of a .pbw sent live: transfer id, index, count, data.
@@ -66,3 +71,21 @@ enum CompanionKeys {
     static let devFrame = "devFrame"
     static let on = "on"
 }
+
+/// StoneFruit's own settings on the watch, under their UserDefaults keys there.
+enum WatchAppKeys {
+    static let screenLook = "screenLook"        // "sharp", "lcd", "pixels"
+    static let fillScreen = "fillScreen"
+    static let sunlight = "sunlight"
+    static let controlLayout = "controlLayout"  // "bezel", "fullscreen"
+    static let health = "healthEnabled"
+    static let focusQuietTime = "focusQuietTime"
+    static let weather = "weatherEnabled"
+
+    /// Each one's value when never set.
+    static let defaults: [String: Any] = [
+        screenLook: "sharp", fillScreen: false, sunlight: false, controlLayout: "bezel",
+        health: false, focusQuietTime: false, weather: true,
+    ]
+}
+

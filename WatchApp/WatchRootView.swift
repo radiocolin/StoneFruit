@@ -220,16 +220,20 @@ struct BezelButtons: View {
                 // Back runs from the very top, where a Pebble's is, down to the gear.
                 HoldZone(engine: engine, button: .back, nubLength: 0.4, nubAlignment: .leading,
                          nubWidth: strip * 0.38)
-                // Above the watch's rounded bottom corner, which would crop it.
+                // Drawn above the watch's rounded bottom corner, which would crop it; its touch
+                // area runs down into the corner, which is the Pebble's screen when filled. The
+                // backing keeps it visible over the Pebble's screen.
                 Button { showSettings = true } label: {
                     Image(systemName: "gearshape.fill").font(.system(size: 10))
-                        .foregroundStyle(Color(white: 0.45))
+                        .foregroundStyle(Color(white: 0.7))
+                        .padding(3)
+                        .background(Circle().fill(Color.black.opacity(0.6)))
                         .frame(width: strip + reach, height: strip * 1.8)
+                        .padding(.bottom, size.height * 0.16)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Settings")
-                .padding(.bottom, size.height * 0.16)
             }
             .frame(width: strip + reach)
             Spacer().allowsHitTesting(false)

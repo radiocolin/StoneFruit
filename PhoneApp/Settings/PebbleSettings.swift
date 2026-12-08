@@ -12,6 +12,8 @@ final class PebbleSettings {
     static let shared = PebbleSettings()
 
     private(set) var values: [String: Data] = [:]
+    /// StoneFruit's own settings on the watch (WatchAppKeys), as it last sent them.
+    private(set) var app: [String: Any] = WatchAppKeys.defaults
     /// Whether the watch has sent its settings at least once.
     private(set) var loaded = false
 
@@ -20,10 +22,17 @@ final class PebbleSettings {
             values = saved
             loaded = true
         }
+        if let saved = UserDefaults.standard.dictionary(forKey: "watchAppPrefs") {
+            app.merge(saved) { _, new in new }
+        }
     }
 
     /// The snapshot in the watch's application context.
     func update(from context: [String: Any]) {
+        if let prefs = context[CompanionKeys.appPrefs] as? [String: Any] {
+            app = WatchAppKeys.defaults.merging(prefs) { _, new in new }
+            UserDefaults.standard.set(prefs, forKey: "watchAppPrefs")
+        }
         guard let settings = context[CompanionKeys.settings] as? [String: Data] else { return }
         values = settings
         loaded = true
@@ -56,6 +65,14 @@ final class PebbleSettings {
     func bytes(_ key: String, default value: [UInt8]) -> [UInt8] {
         guard let d = values[key], d.count == value.count else { return value }
         return [UInt8](d)
+    }
+
+    /// Changes one of StoneFruit's own settings on the watch.
+    func setApp(_ key: String, _ value: Any) {
+        app[key] = value
+        UserDefaults.standard.set(app, forKey: "watchAppPrefs")
+        WatchLink.shared.deliver([CompanionKeys.kind: CompanionKeys.appPrefSet,
+                                  CompanionKeys.key: key, CompanionKeys.value: value])
     }
 
     func write(_ key: String, _ value: Data) {

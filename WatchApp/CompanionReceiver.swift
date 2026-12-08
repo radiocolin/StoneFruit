@@ -151,6 +151,12 @@ final class CompanionReceiver: NSObject {
                   let value = message[CompanionKeys.value] as? Data else { return ["ok": false] }
             WatchSettings.shared.set(key, value: value)
             return ["ok": true]
+        case CompanionKeys.appPrefSet:
+            guard let key = message[CompanionKeys.key] as? String, let value = message[CompanionKeys.value] else {
+                return ["ok": false]
+            }
+            WatchAppPrefs.set(key, value)
+            return ["ok": true]
         case CompanionKeys.weatherRefresh:
             WeatherService.shared.refresh(force: true)
             return ["ok": true]

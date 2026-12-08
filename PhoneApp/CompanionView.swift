@@ -280,8 +280,13 @@ struct WatchView: View {
                     } label: {
                         Label("Pebble Settings", systemImage: "gearshape.2")
                     }
+                    NavigationLink {
+                        WatchAppSettingsView()
+                    } label: {
+                        Label("Apple Watch", systemImage: "applewatch")
+                    }
                 } footer: {
-                    Text("Time, display, notifications, vibrations, Quiet Time, timeline, music and Quick Launch.")
+                    Text("Pebble Settings: time, display, notifications, vibrations, Quiet Time, timeline, music and Quick Launch. Apple Watch: the screen, controls, Health, Focus and weather.")
                 }
                 Section {
                     Toggle(isOn: Binding(get: { calendar }, set: { on in

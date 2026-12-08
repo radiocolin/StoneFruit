@@ -32,6 +32,22 @@ final class WatchSettings {
         phone.register(rawEndpoint: Self.blobDB2) { payload in
             Task { @MainActor in WatchSettings.shared.handle(payload) }
         }
+        // StoneFruit's own settings, changed on the watch.
+        lastAppPrefs = WatchAppPrefs.snapshot() as NSDictionary
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
+                                               queue: .main) { _ in
+            MainActor.assumeIsolated { WatchSettings.shared.appPrefsChanged() }
+        }
+        publish()
+    }
+
+    private var lastAppPrefs: NSDictionary?
+
+    private func appPrefsChanged() {
+        let now = WatchAppPrefs.snapshot() as NSDictionary
+        guard now != lastAppPrefs else { return }
+        lastAppPrefs = now
+        publish()
     }
 
     /// Asks the watch for all its settings, e.g. when the session opens.
@@ -94,15 +110,17 @@ final class WatchSettings {
         }
     }
 
-    /// Sends the snapshot to the iPhone, a moment after the last change of a burst.
-    private func publish() {
+    /// Sends the snapshot to the iPhone, a moment after the last change of a burst: PebbleOS's
+    /// settings and StoneFruit's own.
+    func publish() {
         guard !publishScheduled else { return }
         publishScheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             self.publishScheduled = false
             let session = WCSession.default
             guard session.activationState == .activated else { return }
-            try? session.updateApplicationContext([CompanionKeys.settings: self.values])
+            try? session.updateApplicationContext([CompanionKeys.settings: self.values,
+                                                   CompanionKeys.appPrefs: WatchAppPrefs.snapshot()])
         }
     }
 }
