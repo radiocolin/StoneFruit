@@ -1,0 +1,59 @@
+{
+  "name": "gale",
+  "author": "StoneFruit",
+  "version": "1.0.0",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Gale",
+    "uuid": "5f0e5d3c-7a1b-4e8e-9b0a-fa0000000006",
+    "sdkVersion": "3",
+    "enableMultiJS": false,
+    "targetPlatforms": [
+      "emery"
+    ],
+    "capabilities": [
+      "configurable",
+      "location"
+    ],
+    "watchapp": {
+      "watchface": true
+    },
+    "messageKeys": [
+      "Request",
+      "Temp",
+      "TempLow",
+      "TempHigh",
+      "TempC",
+      "Cond",
+      "Wind",
+      "WindKph",
+      "WindDir",
+      "WindUnit",
+      "Humidity",
+      "Precip",
+      "HourlyStart",
+      "HourlyTemp",
+      "HourlyPrecip",
+      "City",
+      "Lat",
+      "Lon",
+      "Clock",
+      "ShowDate",
+      "DateFormat",
+      "ShowWeather",
+      "Theme",
+      "Opt1",
+      "Opt2",
+      "Opt3",
+      "TideStart",
+      "TideLevels"
+    ],
+    "resources": {
+      "media": []
+    }
+  }
+}

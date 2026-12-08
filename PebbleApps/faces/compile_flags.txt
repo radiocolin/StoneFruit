@@ -1,0 +1,12 @@
+-DPBL_COLOR
+-DPBL_RECT
+-DPBL_PLATFORM_EMERY
+-DPBL_DISPLAY_WIDTH=200
+-DPBL_DISPLAY_HEIGHT=228
+-DPBL_SDK_3
+-D_TIME_H_
+-Dtime_t=long
+-Icommon
+-I../../PebbleOS/build/sdk/emery/include
+-Isolar/build/include
+-Isolar/build/emery

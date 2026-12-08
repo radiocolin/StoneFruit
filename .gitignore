@@ -3,3 +3,4 @@
 xcuserdata/
 Frameworks/PebbleOS.xcframework/
 PebbleApps/*/build/
+PebbleApps/faces/*/build/

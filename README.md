@@ -39,6 +39,12 @@ asks for dictation, watchOS opens its own dictation, Scribble and keyboard inste
 Mode, watchfaces update once a minute rather than every second. When the iPhone is out of reach, the watch runs
 Pebble apps' JavaScript itself, over its own Wi-Fi or cellular connection.
 
+StoneFruit comes with eleven watchfaces of its own, built on the time, the weather and the sky
+where you are: Solar, Luna, Orrery, Planisphere, Forecast, Gale, Almanac, Révolution,
+Chronometrics, Eclipse and Lido. Each has settings for the clock, the date and the weather, and
+its own options. Their source is in `PebbleApps/faces`, and `PebbleApps/faces/build.py` builds
+them into the iPhone app.
+
 ## Building
 
 ```sh
