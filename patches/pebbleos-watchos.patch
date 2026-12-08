@@ -196,7 +196,7 @@ index 4c5d586..adb1a3a 100644
    return 0;
  }
 diff --git a/drivers/uart/posix/bottom.c b/drivers/uart/posix/bottom.c
-index e17df49..7ce87eb 100644
+index e17df49..e52cb49 100644
 --- a/drivers/uart/posix/bottom.c
 +++ b/drivers/uart/posix/bottom.c
 @@ -221,8 +221,8 @@ void pbl_uart_posix__bottom_start(enum pbl_uart_posix__channel id) {
@@ -210,7 +210,7 @@ index e17df49..7ce87eb 100644
    if (id == PBL_UART_POSIX__CONSOLE && (channel->port == 0 || s_console_terminal)) {
      prv_terminal_raw();
      prv_start_thread(prv_terminal_thread, nullptr);
-@@ -287,8 +287,85 @@ static void prv_page_rx_poll(void) {
+@@ -287,8 +287,132 @@ static void prv_page_rx_poll(void) {
  POSIX_HOST_HOOK(.poll = prv_page_rx_poll)
  #endif
  
@@ -220,7 +220,7 @@ index e17df49..7ce87eb 100644
 +// until the UART can take them, fed on the main loop.
 +#include <pebbleos_embed.h>
 +
-+#define APP_RX_MAX (256 * 1024)
++#define APP_RX_MAX (64 * 1024)
 +
 +struct app_rx {
 +  uint8_t data[APP_RX_MAX];
@@ -262,7 +262,57 @@ index e17df49..7ce87eb 100644
 +  return len;
 +}
 +
++// The firmware's bytes, gathered and handed to the application a chunk at a time on the main
++// loop rather than one call per byte.
++#define APP_TX_MAX 4096
++
++struct app_tx {
++  uint8_t data[APP_TX_MAX];
++  size_t len;
++};
++
++static pthread_mutex_t s_app_tx_lock = PTHREAD_MUTEX_INITIALIZER;
++// Held across the callback, so that chunks reach the application in order.
++static pthread_mutex_t s_app_tx_deliver_lock = PTHREAD_MUTEX_INITIALIZER;
++static struct app_tx s_app_tx[PBL_UART_POSIX__NUM_CHANNELS];
++
++static void prv_app_tx_flush(int id) {
++  static uint8_t chunk[APP_TX_MAX];
++  pthread_mutex_lock(&s_app_tx_deliver_lock);
++  pthread_mutex_lock(&s_app_tx_lock);
++  struct app_tx *tx = &s_app_tx[id];
++  const size_t len = tx->len;
++  memcpy(chunk, tx->data, len);
++  tx->len = 0;
++  pthread_mutex_unlock(&s_app_tx_lock);
++  pbl_embed_uart_cb cb = s_app_tx_cb;
++  if (len > 0 && cb != nullptr) {
++    cb(id, chunk, len, s_app_tx_ctx);
++  }
++  pthread_mutex_unlock(&s_app_tx_deliver_lock);
++}
++
++static void prv_app_tx_put(int id, uint8_t c) {
++  pthread_mutex_lock(&s_app_tx_lock);
++  struct app_tx *tx = &s_app_tx[id];
++  while (tx->len == APP_TX_MAX) {
++    pthread_mutex_unlock(&s_app_tx_lock);
++    prv_app_tx_flush(id);
++    pthread_mutex_lock(&s_app_tx_lock);
++  }
++  tx->data[tx->len++] = c;
++  const bool first = (tx->len == 1);
++  pthread_mutex_unlock(&s_app_tx_lock);
++  if (first) {
++    posix_host_wake();
++  }
++}
++
 +static void prv_app_rx_poll(void) {
++  for (int id = 0; id < PBL_UART_POSIX__NUM_CHANNELS; id++) {
++    prv_app_tx_flush(id);
++  }
++
 +  for (int id = 0; id < PBL_UART_POSIX__NUM_CHANNELS; id++) {
 +    struct app_rx *rx = &s_app_rx[id];
 +    for (;;) {
@@ -286,10 +336,7 @@ index e17df49..7ce87eb 100644
    struct channel *channel = &s_channels[id];
 +#ifdef POSIX_HOST_EMBEDDED
 +  if (prv_app_channel(id)) {
-+    pbl_embed_uart_cb cb = s_app_tx_cb;
-+    if (cb != nullptr) {
-+      cb(id, &c, 1, s_app_tx_ctx);
-+    }
++    prv_app_tx_put(id, c);
 +    return;
 +  }
 +#endif

@@ -56,6 +56,9 @@ final class WatchLink: NSObject, WCSessionDelegate {
     }
 
     func show(_ text: String, symbol: String = "checkmark.circle.fill") {
+        #if DEBUG
+        print("toast: \(text)")
+        #endif
         let t = Toast(text: text, symbol: symbol)
         toast = t
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.toast == t { self.toast = nil } }

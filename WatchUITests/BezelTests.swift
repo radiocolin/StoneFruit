@@ -3,7 +3,7 @@ import XCTest
 /// Taps the on-screen Pebble buttons as a finger would. The app (debug build) records the
 /// button events it sends to PebbleOS in Documents/events.txt, which the run script checks.
 final class BezelTests: XCTestCase {
-    /// Full screen: the gear in the bottom-left corner opens the settings.
+    /// Full screen: holding the bottom-left corner opens the settings.
     func testFullscreenGear() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-controlLayout", "fullscreen"]
@@ -12,11 +12,39 @@ final class BezelTests: XCTestCase {
         let w = app.windows.firstMatch
         let before = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         before.name = "fullscreen"; before.lifetime = .keepAlways; add(before)
-        w.coordinate(withNormalizedOffset: CGVector(dx: 0.07, dy: 0.95)).tap()
+        w.coordinate(withNormalizedOffset: CGVector(dx: 0.07, dy: 0.95)).press(forDuration: 1.2)
         sleep(2)
         let after = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         after.name = "fullscreen-gear-tapped"; after.lifetime = .keepAlways; add(after)
         XCTAssertTrue(app.staticTexts["Sunlight colors"].waitForExistence(timeout: 3), "settings did not open")
+    }
+
+    /// Bezel: the gear sits clear of the rounded corner and opens the settings.
+    func testBezelGear() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-controlLayout", "bezel"]
+        app.launch()
+        sleep(6)
+        let gear = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        gear.name = "bezel"; gear.lifetime = .keepAlways; add(gear)
+        app.buttons["Settings"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Sunlight colors"].waitForExistence(timeout: 3), "settings did not open")
+    }
+
+    /// The Digital Crown scrolls, across the wrap of its range too.
+    func testCrown() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-controlLayout", "bezel"]
+        app.launch()
+        sleep(6)
+        for _ in 0 ..< 6 {
+            XCUIDevice.shared.rotateDigitalCrown(delta: 0.5)
+            sleep(1)
+        }
+        XCUIDevice.shared.rotateDigitalCrown(delta: -1)
+        sleep(1)
+        let after = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        after.name = "crown"; after.lifetime = .keepAlways; add(after)
     }
 
     func testBezelButtons() throws {

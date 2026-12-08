@@ -127,11 +127,65 @@ final class SensorBridge: @unchecked Sendable {
     /// Asks for Health access (from Settings) and starts feeding Pebble Health.
     func startHealth() {
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        let types: Set = [HKQuantityType(.stepCount), HKQuantityType(.distanceWalkingRunning),
-                          HKQuantityType(.activeEnergyBurned), HKQuantityType(.basalEnergyBurned),
-                          HKQuantityType(.heartRate)]
-        health.requestAuthorization(toShare: nil, read: types) { [weak self] ok, _ in
-            if ok { self?.queue.async { self?.queryHealth() } }
+        let types: Set<HKObjectType> = [
+            HKQuantityType(.stepCount), HKQuantityType(.distanceWalkingRunning),
+            HKQuantityType(.activeEnergyBurned), HKQuantityType(.basalEnergyBurned),
+            HKQuantityType(.heartRate), HKQuantityType(.height), HKQuantityType(.bodyMass),
+            HKCharacteristicType(.dateOfBirth), HKCharacteristicType(.biologicalSex),
+        ]
+        health.requestAuthorization(toShare: nil, read: types) { [weak self] _, _ in
+            // Pebble Health is on whatever the answer: without Apple Health it counts steps
+            // from the watch's accelerometer itself.
+            self?.queue.async {
+                self?.sendActivityPreferences()
+                self?.queryHealth()
+            }
+        }
+    }
+
+    /// Turns Pebble Health off, as its switch in the Pebble app does.
+    func stopHealth() {
+        queue.async { self.sendActivityPreferences() }
+    }
+
+    /// PebbleOS's activity preferences (ActivitySettings in prefs "activityPreferences"):
+    /// tracking on or off as the Health setting says, and the body measurements its step,
+    /// distance and calorie estimates use, from Apple Health when it shares them. A Pebble gets
+    /// these from the Pebble app; without them its Health app asks to be enabled there.
+    func sendActivityPreferences() {
+        let enabled = UserDefaults.standard.bool(forKey: "healthEnabled")
+        var heightMM: Int16 = 1620, weightDag: Int16 = 7539, age: Int8 = 30, sex: Int8 = 0
+        if let dob = try? health.dateOfBirthComponents().date {
+            age = Int8(clamping: Calendar.current.dateComponents([.year], from: dob, to: Date()).year ?? 30)
+        }
+        if let s = try? health.biologicalSex().biologicalSex {
+            sex = s == .male ? 1 : s == .female ? 0 : 2
+        }
+        let group = DispatchGroup()
+        for (type, unit) in [(HKQuantityType(.height), HKUnit.meterUnit(with: .milli)),
+                             (HKQuantityType(.bodyMass), HKUnit.gramUnit(with: .deca))] {
+            group.enter()
+            let q = HKSampleQuery(sampleType: type, predicate: nil, limit: 1,
+                                  sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]) { _, samples, _ in
+                if let v = (samples?.first as? HKQuantitySample)?.quantity.doubleValue(for: unit) {
+                    if type == HKQuantityType(.height) { heightMM = Int16(clamping: Int(v)) } else { weightDag = Int16(clamping: Int(v)) }
+                }
+                group.leave()
+            }
+            health.execute(q)
+        }
+        group.notify(queue: queue) { [weak self] in
+            var prefs = Data()
+            prefs.appendLE(heightMM)
+            prefs.appendLE(weightDag)
+            prefs.append(contentsOf: [enabled ? 1 : 0, enabled ? 1 : 0, enabled ? 1 : 0])
+            prefs.append(UInt8(bitPattern: age))
+            prefs.append(UInt8(bitPattern: sex))
+            guard self != nil else { return }
+            Task { @MainActor in
+                Notifications.blobInsert(on: PebbleEngine.shared.phone, db: 7,
+                                         key: Data("activityPreferences".utf8), value: prefs)
+            }
         }
     }
 

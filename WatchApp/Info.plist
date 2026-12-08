@@ -24,12 +24,18 @@
 	<false/>
 	<key>NSHealthShareUsageDescription</key>
 	<string>PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>PebbleOS shows the weather where you are.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>PebbleOS uses the accelerometer for wrist flicks and apps that read motion.</string>
 	<key>WKApplication</key>
 	<true/>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>self-care</string>
+	</array>
 	<key>WKCompanionAppBundleIdentifier</key>
 	<string>com.colinsentme.stonefruit</string>
 </dict>

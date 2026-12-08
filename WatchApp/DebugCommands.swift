@@ -110,6 +110,9 @@ enum DebugCommands {
             Notifications.pin(on: engine.phone, id: UUID(), title: "Debug pin", location: "Here",
                               body: "A pin from the debug channel", start: Date().addingTimeInterval(1800),
                               minutes: 30, allDay: false)
+        case "health":
+            UserDefaults.standard.set(parts.count < 2 || parts[1] != "off", forKey: "healthEnabled")
+            engine.sensors.sendActivityPreferences()
         case "weather":
             WeatherService.shared.refresh(force: true)
         case "layout":

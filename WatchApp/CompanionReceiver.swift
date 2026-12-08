@@ -11,7 +11,8 @@ final class CompanionReceiver: NSObject {
 
     private(set) var isReachable = false
     private(set) var lastEvent: String?
-    private var chunks: (transfer: String, parts: [Data])?
+    /// The app arriving in chunks: its transfer, the bytes so far, and how many chunks came.
+    private var chunks: (transfer: String, data: Data, received: Int)?
 
     func activate() {
         guard WCSession.isSupported() else { return }
@@ -95,14 +96,23 @@ final class CompanionReceiver: NSObject {
             guard let transfer = message[CompanionKeys.transfer] as? String,
                   let index = message[CompanionKeys.index] as? Int, let count = message[CompanionKeys.count] as? Int,
                   let part = message[CompanionKeys.data] as? Data else { return ["ok": false] }
-            if index == 0 || chunks?.transfer != transfer { chunks = (transfer, []) }
-            guard chunks?.parts.count == index else { return ["ok": false] }
-            chunks?.parts.append(part)
-            if index + 1 == count, let parts = chunks?.parts {
+            // Stay running if the screen dims mid-transfer; each chunk extends it.
+            KeepAwake.shared.hold()
+            if index == 0 || chunks?.transfer != transfer {
+                var buffer = Data()
+                buffer.reserveCapacity(count * part.count)
+                chunks = (transfer, buffer, 0)
+            }
+            guard chunks?.received == index else { return ["ok": false] }
+            chunks?.data.append(part)
+            chunks?.received += 1
+            if index + 1 == count, let data = chunks?.data {
                 chunks = nil
                 let name = message[CompanionKeys.name] as? String ?? "app"
-                let ok = PebbleEngine.shared.install(pbw: parts.reduce(Data(), +))
+                let ok = PebbleEngine.shared.install(pbw: data)
                 lastEvent = ok ? "Installing \(name)" : "Busy: \(name) not installed"
+                // PebbleOS installs it in a few seconds; then the screen may dim.
+                KeepAwake.shared.hold(for: 10)
                 #if DEBUG
                 print("companion: \(lastEvent ?? "")")
                 #endif

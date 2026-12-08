@@ -22,14 +22,14 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    Toggle("Apple Health", isOn: $healthEnabled)
+                    Toggle("Pebble Health", isOn: $healthEnabled)
                         .onChange(of: healthEnabled) { _, on in
-                            if on { engine.sensors.startHealth() }
+                            if on { engine.sensors.startHealth() } else { engine.sensors.stopHealth() }
                         }
                 } header: {
-                    Text("Pebble Health")
+                    Text("Health")
                 } footer: {
-                    Text("Shows today's steps, calories, distance and heart rate in Pebble Health.")
+                    Text("Tracks activity and sleep on the Pebble, with today's steps, calories, distance and heart rate from Apple Health.")
                 }
                 Section {
                     Toggle("Weather", isOn: $weatherEnabled)

@@ -59,6 +59,10 @@
 	<string>The Pebble's Music app shows and controls what plays in Music.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>StoneFruit puts your calendar events on the PebbleOS timeline.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Pebble apps and watchfaces use your location, for example for weather.</string>
 	<key>UIBackgroundModes</key>

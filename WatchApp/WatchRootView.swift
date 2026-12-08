@@ -41,6 +41,8 @@ struct WatchRootView: View {
 
 /// The Pebble's screen and its four buttons.
 struct PebbleWatchView: View {
+    static let crownDetents = 100.0
+
     let engine: PebbleEngine
     let layout: ControlLayout
     @Binding var showSettings: Bool
@@ -73,13 +75,17 @@ struct PebbleWatchView: View {
         }
         .focusable()
         .focused($focused)
-        .digitalCrownRotation($crown, from: -1_000_000, through: 1_000_000, by: 1,
+        // watchOS keeps an entry per detent of the range: a small range that wraps around, not a
+        // huge one (two million detents took over 100 MB).
+        .digitalCrownRotation($crown, from: 0, through: Self.crownDetents - 1, by: 1,
                               sensitivity: .low, isContinuous: true, isHapticFeedbackEnabled: true)
         .onChange(of: crown) { _, value in
-            // Each detent is a press of Up or Down.
-            let steps = Int(value.rounded()) - Int(crownLast.rounded())
-            guard steps != 0 else { return }
+            // Each detent is a press of Up or Down; the value wraps at the ends of the range.
+            var steps = Int(value.rounded()) - Int(crownLast.rounded())
+            let n = Int(Self.crownDetents)
+            if steps > n / 2 { steps -= n } else if steps < -n / 2 { steps += n }
             crownLast = value
+            guard steps != 0 else { return }
             for _ in 0 ..< min(abs(steps), 4) {
                 engine.click(steps > 0 ? .down : .up)
             }
@@ -205,15 +211,16 @@ struct BezelButtons: View {
                 // Back runs from the very top, where a Pebble's is, down to the gear.
                 HoldZone(engine: engine, button: .back, nubLength: 0.4, nubAlignment: .leading,
                          nubWidth: strip * 0.38)
+                // Above the watch's rounded bottom corner, which would crop it.
                 Button { showSettings = true } label: {
                     Image(systemName: "gearshape.fill").font(.system(size: 10))
                         .foregroundStyle(Color(white: 0.45))
-                        .frame(width: strip, height: strip * 1.8)
+                        .frame(width: strip + reach, height: strip * 1.8)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, size.height * 0.05)
+                .accessibilityLabel("Settings")
+                .padding(.bottom, size.height * 0.16)
             }
             .frame(width: strip + reach)
             Spacer().allowsHitTesting(false)
@@ -230,14 +237,14 @@ struct BezelButtons: View {
     }
 }
 
-/// Full screen: the Crown scrolls, and invisible edges are the buttons. The settings gear
-/// sits in the bottom-left corner, which the watch's rounded screen mostly hides anyway.
+/// Full screen: the Crown scrolls, and invisible edges are the buttons. Nothing else is drawn:
+/// holding the bottom-left corner for a moment opens the settings.
 struct FullscreenControls: View {
     let engine: PebbleEngine
     let size: CGSize
     @Binding var showSettings: Bool
 
-    private let gear: CGFloat = 32
+    private let corner: CGFloat = 36
 
     var body: some View {
         let edge = size.width * 0.12
@@ -245,7 +252,7 @@ struct FullscreenControls: View {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     HoldZone(engine: engine, button: .back, showsNub: false)
-                    Color.clear.frame(height: gear + 4).allowsHitTesting(false)
+                    Color.clear.frame(height: corner).allowsHitTesting(false)
                 }
                 .frame(width: edge)
                 Spacer().allowsHitTesting(false)
@@ -257,18 +264,16 @@ struct FullscreenControls: View {
                 }
                 .frame(width: edge)
             }
-            Button { showSettings = true } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.75))
-                    .frame(width: 22, height: 22)
-                    .background(.black.opacity(0.55), in: Circle())
-                    .frame(width: gear, height: gear)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.leading, 2)
-            .padding(.bottom, 2)
+            Color.black.opacity(0.001)
+                .frame(width: corner, height: corner)
+                .contentShape(Rectangle())
+                .onLongPressGesture(minimumDuration: 0.8) {
+                    WKInterfaceDevice.current().play(.click)
+                    showSettings = true
+                }
+                .accessibilityLabel("Settings")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { showSettings = true }
         }
         .frame(width: size.width, height: size.height)
     }

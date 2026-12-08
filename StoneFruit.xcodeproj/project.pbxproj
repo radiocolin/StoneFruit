@@ -30,6 +30,7 @@
 		75973A0C0C5EDAFDDF124A9E /* ScreenRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C761374C37EDA9D9DAF9B8B8 /* ScreenRenderer.swift */; };
 		7E7563A163F9C3BCA8E4D1F3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E0513DDCD59515565F02A7E7 /* Assets.xcassets */; };
 		87A21CCA4CECEB0C6F2D0754 /* StoreViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F12983405FC23938B24A0 /* StoreViews.swift */; };
+		9590B553B756F8B266E1F6D6 /* KeepAwake.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE876553A972B91CA1A7AE3F /* KeepAwake.swift */; };
 		A1B937830ABE542F484B7647 /* CompanionKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 163542FE6C3FAC86BD9F855D /* CompanionKeys.swift */; };
 		A3B1DB572650D2EA3FDEE863 /* CompanionApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 879747069CD666AAFFC9E2BB /* CompanionApp.swift */; };
 		A6763A5630C609A24B73314F /* PKJSBootstrap.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DF73D04A54080490481D /* PKJSBootstrap.swift */; };
@@ -122,6 +123,7 @@
 		A4BAD87B1E092447C8D96DB7 /* CompanionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionView.swift; sourceTree = "<group>"; };
 		A92ABB514A50DC1F02959E0E /* StoneFruit.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = StoneFruit.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AD27DF73D04A54080490481D /* PKJSBootstrap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PKJSBootstrap.swift; sourceTree = "<group>"; };
+		AE876553A972B91CA1A7AE3F /* KeepAwake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeepAwake.swift; sourceTree = "<group>"; };
 		AE94DB029DE3374E633996B7 /* Notifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications.swift; sourceTree = "<group>"; };
 		C761374C37EDA9D9DAF9B8B8 /* ScreenRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRenderer.swift; sourceTree = "<group>"; };
 		C8F0777968A39E987D43E35C /* TimelineEmulator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineEmulator.swift; sourceTree = "<group>"; };
@@ -258,6 +260,7 @@
 				61E0D7E01C3AE5E11E52D3B7 /* CompanionReceiver.swift */,
 				F8471E5CF6FB3F38C6F99BEE /* DebugCommands.swift */,
 				223C4595215C59C279D18DAD /* Info.plist */,
+				AE876553A972B91CA1A7AE3F /* KeepAwake.swift */,
 				AE94DB029DE3374E633996B7 /* Notifications.swift */,
 				E955CC0D99F8D2BAB853A0A9 /* PebbleEngine.swift */,
 				04F9CC679143CC9D515DABD5 /* PhoneLink.swift */,
@@ -383,20 +386,20 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					8C85DC47DC07FFFC298E902C = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = 8N5324BXCH;
 						ProvisioningStyle = Automatic;
 					};
 					A56B92B304D5E541782702DA = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = 8N5324BXCH;
 						ProvisioningStyle = Automatic;
 					};
 					D50953380DCF3A0F76BB10FF = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = 8N5324BXCH;
 						ProvisioningStyle = Automatic;
 						TestTargetID = A56B92B304D5E541782702DA;
 					};
 					FEEE10072839580D7640AA64 = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = 8N5324BXCH;
 						ProvisioningStyle = Automatic;
 						TestTargetID = 8C85DC47DC07FFFC298E902C;
 					};
@@ -476,6 +479,7 @@
 				A1B937830ABE542F484B7647 /* CompanionKeys.swift in Sources */,
 				258BF54A17AEF00C3C623E81 /* CompanionReceiver.swift in Sources */,
 				ED8EA618E119422A52358F22 /* DebugCommands.swift in Sources */,
+				9590B553B756F8B266E1F6D6 /* KeepAwake.swift in Sources */,
 				C580D4D165128BAF3C4EF693 /* Notifications.swift in Sources */,
 				1A123EF8CFBD5F178D3DFD9D /* PebbleEngine.swift in Sources */,
 				B2FCB012461378761D4E0268 /* PhoneLink.swift in Sources */,
@@ -588,7 +592,7 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = "$(CI_BUILD_NUMBER:default=1)";
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 8N5324BXCH;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -623,6 +627,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = StoneFruit.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -706,6 +711,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = StoneFruit.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -759,7 +765,7 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = "$(CI_BUILD_NUMBER:default=1)";
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 8N5324BXCH;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
