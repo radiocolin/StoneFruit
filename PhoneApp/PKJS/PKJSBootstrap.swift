@@ -316,6 +316,134 @@ var window = this, self = this, global = this;
     deleteTimelinePin: function(id) { _native.timelinePin(String(id), true); },
     appGlanceReload: function(slices, ok, err) { setTimeout(function() { if (ok) ok(slices); }, 0); }
   };
+
+  // Plugins: the phone-side sources and actions of installed plugins and of the phone itself.
+  var P = window.Pebble, subs = {}, nextSub = 1, actions = {}, nextAction = 1;
+  P.enumeratePlugins = function() {
+    try { return JSON.parse(_native.plugins()); } catch (e) { return []; }
+  };
+  P.subscribeToSource = function(opts) {
+    opts = opts || {};
+    var id = nextSub++, request = {};
+    subs[id] = opts;
+    ['category', 'item', 'plugin', 'properties', 'iconPixelSize', 'limit', 'maxStalenessMs'].forEach(function(k) {
+      if (opts[k] !== undefined && opts[k] !== null) request[k] = opts[k];
+    });
+    _native.subscribe(id, JSON.stringify(request));
+    return { unsubscribe: function() { if (subs[id]) { delete subs[id]; _native.unsubscribe(id); } } };
+  };
+  P.subscribeSource = P.subscribeToSource;
+  P.readSource = function(opts) {
+    return new Promise(function(resolve, reject) {
+      var o = {}, sub;
+      for (var k in opts || {}) o[k] = opts[k];
+      o.onData = function(envelope) { sub.unsubscribe(); resolve(envelope); };
+      o.onError = function(error) { sub.unsubscribe(); reject(error); };
+      sub = P.subscribeToSource(o);
+    });
+  };
+  window._pkjsSource = function(id, ok, json) {
+    var s = subs[id]; if (!s) return;
+    var value = JSON.parse(json);
+    try { if (ok) { if (s.onData) s.onData(value); } else if (s.onError) s.onError(value); }
+    catch (e) { console.error('subscribeToSource ' + (ok ? 'onData' : 'onError') + ': ' + e + (e.stack ? '\n' + e.stack : '')); }
+  };
+  P.invokeAction = function(opts) {
+    opts = opts || {};
+    return new Promise(function(resolve) {
+      var id = nextAction++;
+      actions[id] = resolve;
+      try {
+        _native.invokeAction(id, JSON.stringify({ plugin: opts.plugin, action: opts.action, args: opts.args || {}, timeoutMs: opts.timeoutMs }));
+      } catch (e) {
+        delete actions[id];
+        resolve({ ok: false, code: 'UNKNOWN', message: String(e) });
+      }
+    });
+  };
+  window._pkjsActionResult = function(id, json) {
+    var resolve = actions[id]; if (!resolve) return; delete actions[id];
+    resolve(JSON.parse(json));
+  };
+  // The app's settings page, while it is open.
+  P.sendConfigMessage = function(message) {
+    _native.configMessage(JSON.stringify(message === undefined ? null : message));
+  };
+  window._pkjsConfigMessage = function(id, kind, json) {
+    var done = false;
+    function respond(reply) {
+      if (done) return; done = true;
+      _native.respond(id, JSON.stringify(reply === undefined ? null : reply));
+    }
+    if (!(listeners.configmessage || []).length) { respond({ error: 'no configmessage listener registered' }); return; }
+    dispatch('configmessage', { data: JSON.parse(json), respond: respond });
+  };
+})();
+"""#
+}
+
+/// What a plugin's script writes against, evaluated after PKJSBootstrap (whose fetch,
+/// WebSocket, localStorage and timers plugins share) and before the script. The host asks the
+/// script through `_pluginRequest`, and the script answers once through `_native.respond`.
+enum PluginBootstrap {
+    static let source = #"""
+(function() {
+  var P = window.Pebble, handlers = {};
+  P.registerSourceHandler = function(fn) { handlers.source = fn; };
+  P.registerActionHandler = function(fn) { handlers.action = fn; };
+  P.registerConfigHandler = function(fn) { handlers.config = fn; };
+  P.refreshSources = function(keys) { _native.refreshSources(JSON.stringify(keys || [])); };
+  P.showNotification = function(n) { _native.showNotification(typeof n === 'string' ? n : JSON.stringify(n || {})); };
+  P.secureStorage = {
+    getItem: function(k) { var v = _native.secureGet(String(k)); return Promise.resolve(v === undefined ? null : v); },
+    setItem: function(k, v) { _native.secureSet(String(k), String(v)); return Promise.resolve(); },
+    removeItem: function(k) { _native.secureRemove(String(k)); return Promise.resolve(); }
+  };
+  // Everything a plugin declares is allowed: StoneFruit shows it when installing.
+  P.permissions = {
+    query: function() { return Promise.resolve('granted'); },
+    request: function() { return Promise.resolve('granted'); }
+  };
+  function noAccounts() { var e = new Error('Sign-in through Pebble accounts is not available in StoneFruit'); e.code = 'AUTH_REQUIRED'; return Promise.reject(e); }
+  P.oauth = { authorize: noAccounts, getToken: noAccounts, getAccessToken: noAccounts, signOut: function() { return Promise.resolve(); } };
+
+  function settle(handler, args, fail) {
+    try {
+      var result = handler.apply(null, args);
+      if (result && typeof result.then === 'function') result.then(null, fail);
+    } catch (e) { fail(e); }
+  }
+
+  window._pluginRequest = function(id, kind, json) {
+    var done = false, request = JSON.parse(json);
+    function reply(value) {
+      if (done) return; done = true;
+      _native.respond(id, JSON.stringify(value === undefined ? null : value));
+    }
+    if (kind === 'config') {
+      if (!handlers.config) { reply({ error: 'no config handler registered' }); return; }
+      settle(handlers.config, [request, reply], function(e) { reply({ error: String(e) }); });
+      return;
+    }
+    var action = kind === 'action';
+    var respond = {
+      data: function(envelope) { reply(envelope || { instances: [] }); },
+      ok: function(result) {
+        result = result || {};
+        reply({ ok: true, text: result.text == null ? null : String(result.text), refreshed: result.refreshed || [] });
+      },
+      error: function(code, message) {
+        var error = { code: code || 'UNKNOWN', message: message == null ? '' : String(message) };
+        reply(action ? { ok: false, code: error.code, message: error.message } : { error: error });
+      }
+    };
+    var handler = handlers[kind];
+    if (!handler) { respond.error('PLUGIN_UNAVAILABLE', 'The plugin has no ' + kind + ' handler'); return; }
+    settle(handler, [request, respond], function(e) {
+      console.error(kind + ' handler: ' + e + (e && e.stack ? '\n' + e.stack : ''));
+      respond.error('UNKNOWN', String(e));
+    });
+  };
 })();
 """#
 }

@@ -9,10 +9,16 @@ struct ConfigPageView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var finished = false
     @State private var state = ConfigWebView.LoadState.loading
+    @State private var bridge: ConfigPageBridge?
+
+    init(request: PKJSManager.ConfigRequest) {
+        self.request = request
+        _bridge = State(initialValue: request.bundle != nil ? ConfigPageBridge(app: request.app) : nil)
+    }
 
     var body: some View {
         NavigationStack {
-            ConfigWebView(url: request.url, state: $state) { response in
+            ConfigWebView(url: request.url, readAccess: request.bundle, bridge: bridge, state: $state) { response in
                 close(response)
             }
             .ignoresSafeArea(edges: .bottom)
@@ -36,13 +42,28 @@ struct ConfigPageView: View {
             .navigationTitle(request.app.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { close(nil) }
+                if bridge == nil {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { close(nil) }
+                    }
+                } else {
+                    // A bundled page saves as it goes.
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { close(nil) }
+                    }
                 }
             }
         }
+        .onAppear {
+            guard let bridge else { return }
+            bridge.onClose = { close(nil) }
+            PluginHost.shared.pageOpened(bridge)
+        }
         // Swiping it away is a cancel too.
-        .onDisappear { close(nil) }
+        .onDisappear {
+            if let bridge { PluginHost.shared.pageClosed(bridge) }
+            close(nil)
+        }
     }
 
     private func close(_ response: String?) {
@@ -59,28 +80,44 @@ struct ConfigWebView: UIViewRepresentable {
     }
 
     let url: URL
+    /// The unpacked .pbw a bundled page may read from.
+    var readAccess: URL? = nil
+    var bridge: ConfigPageBridge? = nil
     @Binding var state: LoadState
     let onClose: (String?) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(state: $state, onClose: onClose) }
+    func makeCoordinator() -> Coordinator { Coordinator(state: $state, bridge: bridge, onClose: onClose) }
 
     func makeUIView(context: Context) -> WKWebView {
-        let web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let configuration = WKWebViewConfiguration()
+        bridge?.install(in: configuration.userContentController)
+        let web = WKWebView(frame: .zero, configuration: configuration)
+        bridge?.webView = web
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
         if #available(iOS 16.4, *) { web.isInspectable = true }
-        web.load(URLRequest(url: url, timeoutInterval: 20))
+        if url.isFileURL, let readAccess {
+            web.loadFileURL(url, allowingReadAccessTo: readAccess)
+        } else {
+            web.load(URLRequest(url: url, timeoutInterval: 20))
+        }
         return web
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {}
 
+    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+        view.configuration.userContentController.removeAllScriptMessageHandlers()
+    }
+
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         @Binding var state: LoadState
+        let bridge: ConfigPageBridge?
         let onClose: (String?) -> Void
 
-        init(state: Binding<LoadState>, onClose: @escaping (String?) -> Void) {
+        init(state: Binding<LoadState>, bridge: ConfigPageBridge?, onClose: @escaping (String?) -> Void) {
             _state = state
+            self.bridge = bridge
             self.onClose = onClose
         }
 
@@ -118,6 +155,7 @@ struct ConfigWebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             if state == .loading { state = .loaded }
+            bridge?.loaded()
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

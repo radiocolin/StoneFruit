@@ -43,4 +43,27 @@ final class StoreTests: XCTestCase {
         app.buttons["Apps"].firstMatch.tap()
         shot("5-apps-search")
     }
+
+    /// The Plugins tab lists the store's plugins; an installed plugin is under Plugins in My
+    /// Apps, with what it serves.
+    func testPlugins() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Store"].firstMatch.tap()
+        let plugins = app.buttons["Plugins"].firstMatch
+        XCTAssertTrue(plugins.waitForExistence(timeout: 15))
+        plugins.tap()
+        let listed = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'All Plugins'")).firstMatch
+        let found = listed.waitForExistence(timeout: 15)
+        shot("6-plugins")
+        XCTAssertTrue(found, "no plugins listed")
+        app.buttons["My Apps"].firstMatch.tap()
+        let crypto = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Crypto Prices'")).firstMatch
+        guard crypto.waitForExistence(timeout: 5) else { return }  // only if installed
+        XCTAssertTrue(app.staticTexts["PLUGINS"].exists || app.staticTexts["Plugins"].exists)
+        crypto.tap()
+        XCTAssertTrue(app.staticTexts["finance/crypto"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Open on watch"].exists)
+        shot("7-plugin-page")
+    }
 }

@@ -12,9 +12,14 @@ final class PKJSManager {
         let id = UUID()
         let url: URL
         let app: PebbleApp
+        /// For a page bundled in the .pbw: the unpacked .pbw, which the page may read.
+        var bundle: URL? = nil
     }
 
     private(set) var runningApp: UUID?
+    /// The app open on the watch before this one, for the Watch State plugin.
+    private(set) var previousApp: UUID?
+    private var lastStarted: UUID?
     private(set) var logs: [String] = []
     var configRequest: ConfigRequest?
 
@@ -36,6 +41,8 @@ final class PKJSManager {
             guard data.count >= 17 else { return }
             let uuid = Self.uuid(data, at: 1)
             if data[data.startIndex] == 0x01 {
+                if let last = lastStarted, last != uuid { previousApp = last }
+                lastStarted = uuid
                 runningApp = uuid
                 // One app runs at a time: its JS starts, the others stop.
                 for (id, runtime) in runtimes where id != uuid && configRequest?.app.uuid != id {
@@ -116,8 +123,20 @@ final class PKJSManager {
 
     // MARK: Configuration
 
-    /// The app's settings: launches it on the watch, then asks its JS for the page.
+    /// Whether an app has settings: its own page, or a page its JS opens.
+    static func hasSettings(_ app: PebbleApp) -> Bool { app.configPage != nil || app.configurable }
+
+    /// The app's settings: its bundled page if it has one, else launches it on the watch and
+    /// asks its JS for the page.
     func showConfiguration(for app: PebbleApp) {
+        if let page = app.configPage {
+            if page.lowercased().hasPrefix("http"), let url = URL(string: page) {
+                configRequest = ConfigRequest(url: url, app: app, bundle: AppLibrary.shared.unpacked(app.uuid))
+            } else if let dir = AppLibrary.shared.unpacked(app.uuid) {
+                configRequest = ConfigRequest(url: dir.appendingPathComponent(page), app: app, bundle: dir)
+            }
+            return
+        }
         var start = Data([0x01])
         start.append(withUnsafeBytes(of: app.uuid.uuid) { Data($0) })
         WatchLink.shared.sendPP(endpoint: Self.appRunState, start)
@@ -132,6 +151,8 @@ final class PKJSManager {
     /// The settings page closed, with what it returned through pebblejs://close.
     func configurationClosed(_ request: ConfigRequest, response: String?) {
         configRequest = nil
+        // A bundled page talks to the scripts while open; there's nothing to hand back.
+        if request.bundle != nil { return }
         let event: [String: Any] = ["response": response ?? ""]
         if let json = try? JSONSerialization.data(withJSONObject: event) {
             runtime(for: request.app.uuid)?.dispatch("webviewclosed", json: String(decoding: json, as: UTF8.self))

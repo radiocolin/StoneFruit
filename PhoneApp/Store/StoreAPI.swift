@@ -25,9 +25,27 @@ struct StoreSource: Identifiable, Hashable {
 }
 
 enum StoreKind: String, CaseIterable, Identifiable {
-    case watchfaces, apps
+    case watchfaces, apps, plugins
     var id: String { rawValue }
-    var title: String { self == .watchfaces ? "Watchfaces" : "Apps" }
+    var title: String {
+        switch self {
+        case .watchfaces: return "Watchfaces"
+        case .apps: return "Apps"
+        case .plugins: return "Plugins"
+        }
+    }
+    /// The search index's tag for the kind.
+    var searchTag: String {
+        switch self {
+        case .watchfaces: return "watchface"
+        case .apps: return "watchapp"
+        case .plugins: return "plugin"
+        }
+    }
+    /// Plugins (phone-side extensions) are only in the Pebble store.
+    static func cases(for source: StoreSource) -> [StoreKind] {
+        source.id == StoreSource.pebble.id ? allCases : [.watchfaces, .apps]
+    }
 }
 
 struct StoreApp: Decodable, Identifiable, Hashable {
@@ -156,7 +174,7 @@ enum StoreAPI {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         var params = URLComponents()
         params.queryItems = [.init(name: "query", value: query), .init(name: "hitsPerPage", value: "40"),
-                             .init(name: "tagFilters", value: "\(kind == .watchfaces ? "watchface" : "watchapp"),emery")]
+                             .init(name: "tagFilters", value: "\(kind.searchTag),emery")]
         req.httpBody = try JSONSerialization.data(withJSONObject: ["params": params.percentEncodedQuery ?? ""])
         let (data, _) = try await URLSession.shared.data(for: req)
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],

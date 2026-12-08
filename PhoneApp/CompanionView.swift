@@ -78,10 +78,10 @@ struct MyAppsView: View {
                         }
                     }
                 }
-                ForEach([true, false], id: \.self) { faces in
-                    let apps = library.apps.filter { $0.isWatchface == faces }
+                ForEach(LibraryKind.allCases, id: \.self) { kind in
+                    let apps = library.apps.filter { kind.contains($0) }
                     if !apps.isEmpty {
-                        Section(faces ? "Watchfaces" : "Apps") {
+                        Section(kind.rawValue) {
                             ForEach(apps) { app in
                                 NavigationLink(value: app) { LibraryRow(app: app) }
                             }
@@ -119,6 +119,18 @@ struct MyAppsView: View {
     }
 }
 
+enum LibraryKind: String, CaseIterable {
+    case watchfaces = "Watchfaces", apps = "Apps", plugins = "Plugins"
+
+    func contains(_ app: PebbleApp) -> Bool {
+        switch self {
+        case .watchfaces: return app.isWatchface && !app.isPluginOnly
+        case .apps: return !app.isWatchface && !app.isPluginOnly
+        case .plugins: return app.isPluginOnly
+        }
+    }
+}
+
 struct LibraryRow: View {
     let app: PebbleApp
     @State private var link = WatchLink.shared
@@ -148,7 +160,7 @@ struct LibraryIcon: View {
         if let url = app.iconURL {
             AppIcon(url: url, size: size)
         } else {
-            Image(systemName: app.isWatchface ? "clock" : "app")
+            Image(systemName: app.isPluginOnly ? "puzzlepiece.extension" : app.isWatchface ? "clock" : "app")
                 .font(.system(size: size * 0.45))
                 .foregroundStyle(.secondary)
                 .frame(width: size, height: size)
@@ -172,7 +184,7 @@ struct LibraryAppView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(app.name).font(.title3.bold())
                         if !app.author.isEmpty { Text(app.author).foregroundStyle(.secondary) }
-                        Text([app.isWatchface ? "Watchface" : "App", app.version.map { "v\($0)" }]
+                        Text([app.isPluginOnly ? "Plugin" : app.isWatchface ? "Watchface" : "App", app.version.map { "v\($0)" }]
                             .compactMap { $0 }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -186,33 +198,45 @@ struct LibraryAppView: View {
                 }
             }
             Section {
-                Button {
-                    link.launch(app)
-                } label: {
-                    Label(app.isWatchface ? "Use on watch" : "Open on watch", systemImage: "applewatch")
+                if !app.isPluginOnly {
+                    Button {
+                        link.launch(app)
+                    } label: {
+                        Label(app.isWatchface ? "Use on watch" : "Open on watch", systemImage: "applewatch")
+                    }
                 }
-                if app.configurable {
+                if PKJSManager.hasSettings(app) {
                     Button {
                         PKJSManager.shared.showConfiguration(for: app)
                     } label: {
                         Label("Settings", systemImage: "gearshape")
                     }
                 }
-                Button {
-                    link.send(app)
-                } label: {
-                    Label("Reinstall on watch", systemImage: "arrow.clockwise")
+                if !app.isPluginOnly {
+                    Button {
+                        link.send(app)
+                    } label: {
+                        Label("Reinstall on watch", systemImage: "arrow.clockwise")
+                    }
                 }
             } footer: {
-                if app.hasJS { Text("This app gets its data through your iPhone.") }
+                if app.isPluginOnly {
+                    Text("A plugin runs on your iPhone, serving data and actions to the watchapps that use them.")
+                } else if app.hasJS {
+                    Text("This app gets its data through your iPhone.")
+                }
+            }
+            ForEach(PluginHost.shared.plugins(of: app.uuid), id: \.uuid) { plugin in
+                PluginDetails(plugin: plugin, permissions: app.permissions ?? [])
             }
             Section {
-                Button("Remove from watch", role: .destructive) { confirmRemove = true }
+                Button(app.isPluginOnly ? "Remove plugin" : "Remove from watch", role: .destructive) { confirmRemove = true }
             }
         }
         .navigationTitle(app.name)
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Remove \(app.name) from your watch?", isPresented: $confirmRemove, titleVisibility: .visible) {
+        .confirmationDialog(app.isPluginOnly ? "Remove \(app.name)?" : "Remove \(app.name) from your watch?",
+                            isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove", role: .destructive) {
                 link.remove(app)
                 dismiss()
@@ -411,5 +435,40 @@ struct DeveloperConnectionView: View {
         }
         .navigationTitle("Developer Connection")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// What a plugin serves and does, and what it asked to use.
+struct PluginDetails: View {
+    let plugin: PluginInfo
+    let permissions: [String]
+
+    var body: some View {
+        Section {
+            if !plugin.description.isEmpty { Text(plugin.description).font(.callout) }
+            ForEach(sources, id: \.self) { source in
+                Label(source, systemImage: "antenna.radiowaves.left.and.right")
+            }
+            ForEach(actions, id: \.self) { action in
+                Label(action, systemImage: "bolt")
+            }
+            ForEach(permissions, id: \.self) { permission in
+                Label(permission, systemImage: "lock.open")
+            }
+        } header: {
+            Text("Plugin")
+        } footer: {
+            if !permissions.isEmpty { Text("StoneFruit allows what a plugin asks for.") }
+        }
+    }
+
+    private var sources: [String] {
+        plugin.sources.flatMap { s in
+            (s["items"] as? [String] ?? []).map { "\(s["category"] as? String ?? "")/\($0)" }
+        }
+    }
+
+    private var actions: [String] {
+        plugin.actions.compactMap { $0["name"] as? String }.map { $0.replacingOccurrences(of: "_", with: " ") }
     }
 }

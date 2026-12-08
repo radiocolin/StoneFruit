@@ -75,6 +75,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
         #endif
         pendingInstalls = (UserDefaults.standard.stringArray(forKey: "pendingInstalls") ?? []).compactMap(UUID.init(uuidString:))
         AppLibrary.shared.addIncludedApps()
+        _ = PluginHost.shared
         MusicBridge.shared.resume()
         DeveloperConnection.shared.resume()
         guard WCSession.isSupported() else {
@@ -97,8 +98,9 @@ final class WatchLink: NSObject, WCSessionDelegate {
         }
         // Runs a file as an app's PebbleKit JS, for testing the runtime.
         if let path = arg("-StoneFruitRunJS"), let js = try? String(contentsOfFile: path, encoding: .utf8) {
-            let app = PebbleApp(uuid: UUID(), name: "JSTest", author: "", isWatchface: false, configurable: false,
+            var app = PebbleApp(uuid: UUID(), name: "JSTest", author: "", isWatchface: false, configurable: false,
                                 hasJS: true, messageKeys: [:])
+            app.manifestVersion = 2
             let runtime = PKJSRuntime(app: app, manager: PKJSManager.shared)
             runtime.start(javascript: js)
             Self.testRuntime = runtime
@@ -166,6 +168,12 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
     /// Installs an app on the watch now, or as soon as StoneFruit is open there.
     func send(_ app: PebbleApp, completion: ((Bool) -> Void)? = nil) {
+        // A plugin runs on the phone: there's nothing for the watch.
+        if app.isPluginOnly {
+            show("\(app.name) added to your iPhone", symbol: "puzzlepiece.extension.fill")
+            completion?(true)
+            return
+        }
         guard connection == .connected,
               let data = try? Data(contentsOf: AppLibrary.shared.pbwURL(for: app.uuid)) else {
             queue(app)
@@ -231,7 +239,9 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
     /// Takes an app off the watch and out of the library.
     func remove(_ app: PebbleApp) {
-        deliver([CompanionKeys.kind: CompanionKeys.appDelete, CompanionKeys.identifier: app.uuid.uuidString])
+        if !app.isPluginOnly {
+            deliver([CompanionKeys.kind: CompanionKeys.appDelete, CompanionKeys.identifier: app.uuid.uuidString])
+        }
         pendingInstalls.removeAll { $0 == app.uuid }
         savePending()
         AppLibrary.shared.remove(app)

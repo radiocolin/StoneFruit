@@ -2,20 +2,48 @@ import CoreLocation
 import Foundation
 import JavaScriptCore
 
-/// Persisted localStorage of each app.
+/// Persisted localStorage of each app, shared by its PebbleKit JS and its plugin, which may run
+/// at the same time on different queues.
 enum PKJSStorage {
     private static func key(_ uuid: UUID) -> String { "pkjs.storage.\(uuid.uuidString)" }
+    nonisolated(unsafe) private static var cache: [UUID: [String: String]] = [:]
+    private static let lock = NSLock()
 
     static func load(_ uuid: UUID) -> [String: String] {
-        UserDefaults.standard.dictionary(forKey: key(uuid)) as? [String: String] ?? [:]
+        lock.withLock { values(uuid) }
+    }
+
+    /// Under the lock.
+    private static func values(_ uuid: UUID) -> [String: String] {
+        if let v = cache[uuid] { return v }
+        let v = UserDefaults.standard.dictionary(forKey: key(uuid)) as? [String: String] ?? [:]
+        cache[uuid] = v
+        return v
+    }
+
+    static func get(_ uuid: UUID, _ k: String) -> String? { lock.withLock { values(uuid)[k] } }
+
+    static func set(_ uuid: UUID, _ k: String, _ v: String?) {
+        lock.withLock {
+            var all = values(uuid)
+            all[k] = v
+            cache[uuid] = all
+            UserDefaults.standard.set(all, forKey: key(uuid))
+        }
     }
 
     static func save(_ uuid: UUID, _ values: [String: String]) {
-        UserDefaults.standard.set(values, forKey: key(uuid))
+        lock.withLock {
+            cache[uuid] = values
+            UserDefaults.standard.set(values, forKey: key(uuid))
+        }
     }
 
     static func clear(_ uuid: UUID) {
-        UserDefaults.standard.removeObject(forKey: key(uuid))
+        lock.withLock {
+            cache[uuid] = nil
+            UserDefaults.standard.removeObject(forKey: key(uuid))
+        }
     }
 }
 
@@ -27,24 +55,30 @@ final class PKJSRuntime: @unchecked Sendable {
     private var timers: [Int: DispatchSourceTimer] = [:]
     private var sockets: [Int: URLSessionWebSocketTask] = [:]
     private lazy var socketSession = URLSession(configuration: .default)
-    private var storage: [String: String]
     private var nextTransaction: UInt8 = 0
     private var ready = false
     private var queuedEvents: [(String, String?)] = []
     private let locator = PKJSLocator()
     private weak var manager: PKJSManager?
+    /// The plugin this runtime runs, rather than the app's PebbleKit JS.
+    let plugin: String?
+    /// Requests waiting for the script's answer, by id. On `queue`.
+    private var responders: [Int: (String) -> Void] = [:]
+    private var nextResponder = 1
 
-    init(app: PebbleApp, manager: PKJSManager) {
+    init(app: PebbleApp, manager: PKJSManager, plugin: String? = nil) {
         self.app = app
         self.manager = manager
-        self.queue = DispatchQueue(label: "pkjs.\(app.uuid.uuidString)")
-        self.storage = PKJSStorage.load(app.uuid)
+        self.plugin = plugin
+        self.queue = DispatchQueue(label: "\(plugin == nil ? "pkjs" : "plugin").\(app.uuid.uuidString)")
     }
+
+    var isPlugin: Bool { plugin != nil }
 
     func start(javascript: String) {
         queue.async { [self] in
             context = JSContext()!
-            context.name = "PKJS: \(app.name)"
+            context.name = "\(isPlugin ? "Plugin" : "PKJS"): \(app.name)"
             if #available(iOS 16.4, *) { context.isInspectable = true }
             context.exceptionHandler = { [weak self] _, exception in
                 let stack = exception?.objectForKeyedSubscript("stack")?.toString() ?? ""
@@ -52,7 +86,11 @@ final class PKJSRuntime: @unchecked Sendable {
             }
             installNative()
             context.evaluateScript(PKJSBootstrap.source, withSourceURL: URL(string: "pkjs://bootstrap.js"))
-            context.evaluateScript(javascript, withSourceURL: URL(string: "pkjs://\(app.uuid.uuidString)/pebble-js-app.js"))
+            if isPlugin {
+                context.evaluateScript(PluginBootstrap.source, withSourceURL: URL(string: "pkjs://plugin-bootstrap.js"))
+            }
+            let file = isPlugin ? "plugin.js" : "pebble-js-app.js"
+            context.evaluateScript(javascript, withSourceURL: URL(string: "pkjs://\(app.uuid.uuidString)/\(file)"))
             ready = true
             dispatchNow("ready", nil)
             for (type, json) in queuedEvents { dispatchNow(type, json) }
@@ -68,7 +106,43 @@ final class PKJSRuntime: @unchecked Sendable {
             sockets.removeAll()
             context = nil
             ready = false
+            let waiting = responders.values
+            responders.removeAll()
+            waiting.forEach { $0(#"{"error":{"code":"PLUGIN_UNAVAILABLE","message":"stopped"}}"#) }
         }
+        Task { @MainActor in PluginHost.shared.consumerStopped(self) }
+    }
+
+    // MARK: Plugins
+
+    /// Asks the script and waits for its answer: a plugin's source, action or config handler
+    /// ("source", "action", "config"), or an app's configmessage listener ("configmessage").
+    func ask(_ kind: String, json: String, timeout: TimeInterval = 30) async -> String {
+        await withCheckedContinuation { (c: CheckedContinuation<String, Never>) in
+            queue.async { [self] in
+                let id = nextResponder
+                nextResponder += 1
+                responders[id] = { c.resume(returning: $0) }
+                queue.asyncAfter(deadline: .now() + timeout) { [self] in
+                    responders.removeValue(forKey: id)?(#"{"error":{"code":"TIMEOUT","message":"no answer"}}"#)
+                }
+                guard let context else {
+                    responders.removeValue(forKey: id)?(#"{"error":{"code":"PLUGIN_UNAVAILABLE","message":"not running"}}"#)
+                    return
+                }
+                let fn = kind == "configmessage" ? "_pkjsConfigMessage" : "_pluginRequest"
+                context.objectForKeyedSubscript(fn)?.call(withArguments: [id, kind, json])
+            }
+        }
+    }
+
+    /// A subscription's data or error, for its onData or onError.
+    func sourceEvent(_ subscription: Int, ok: Bool, json: String) {
+        call("_pkjsSource", [subscription, ok, json])
+    }
+
+    func actionResult(_ request: Int, json: String) {
+        call("_pkjsActionResult", [request, json])
     }
 
     /// Fires a Pebble event (appmessage, showConfiguration, webviewclosed) with a JSON event.
@@ -150,22 +224,20 @@ final class PKJSRuntime: @unchecked Sendable {
             self?.timers[id]?.cancel(); self?.timers[id] = nil
         } as @convention(block) (Int) -> Void)
 
-        set("storageGet", { [weak self] (k: String) -> Any in
-            self?.storage[k] ?? NSNull()
+        let uuid = app.uuid
+        set("storageGet", { (k: String) -> Any in
+            PKJSStorage.get(uuid, k) ?? NSNull()
         } as @convention(block) (String) -> Any)
-        set("storageSet", { [weak self] (k: String, v: String) in
-            guard let self else { return }
-            self.storage[k] = v; PKJSStorage.save(self.app.uuid, self.storage)
+        set("storageSet", { (k: String, v: String) in
+            PKJSStorage.set(uuid, k, v)
         } as @convention(block) (String, String) -> Void)
-        set("storageRemove", { [weak self] (k: String) in
-            guard let self else { return }
-            self.storage[k] = nil; PKJSStorage.save(self.app.uuid, self.storage)
+        set("storageRemove", { (k: String) in
+            PKJSStorage.set(uuid, k, nil)
         } as @convention(block) (String) -> Void)
-        set("storageClear", { [weak self] in
-            guard let self else { return }
-            self.storage = [:]; PKJSStorage.save(self.app.uuid, self.storage)
+        set("storageClear", {
+            PKJSStorage.save(uuid, [:])
         } as @convention(block) () -> Void)
-        set("storageKeys", { [weak self] in Array(self?.storage.keys ?? [:].keys) } as @convention(block) () -> [String])
+        set("storageKeys", { Array(PKJSStorage.load(uuid).keys) } as @convention(block) () -> [String])
 
         set("xhr", { [weak self] (id: Int, method: String, url: String, headers: String, body: JSValue, bodyB64: JSValue, timeout: Double) in
             self?.performXHR(id: id, method: method, url: url, headersJSON: headers,
@@ -226,9 +298,57 @@ final class PKJSRuntime: @unchecked Sendable {
             }
         } as @convention(block) (String, Bool) -> Void)
 
+        installPluginNative(set)
+
         native.setObject(Locale.current.identifier.replacingOccurrences(of: "_", with: "-"), forKeyedSubscript: "language" as NSString)
         native.setObject(Self.infoJSON(), forKeyedSubscript: "info" as NSString)
         context.setObject(native, forKeyedSubscript: "_native" as NSString)
+    }
+
+    private func installPluginNative(_ set: (String, Any) -> Void) {
+        set("respond", { [weak self] (id: Int, json: String) in
+            self?.responders.removeValue(forKey: id)?(json)
+        } as @convention(block) (Int, String) -> Void)
+
+        // Using plugins: any app or plugin made for them (manifestVersion 2).
+        let usesPlugins = (app.manifestVersion ?? 0) >= 2
+        set("plugins", { usesPlugins ? PluginHost.summariesJSON() : "[]" } as @convention(block) () -> String)
+        set("subscribe", { [weak self] (id: Int, json: String) in
+            guard let self else { return }
+            Task { @MainActor in PluginHost.shared.subscribe(from: self, id: id, json: json) }
+        } as @convention(block) (Int, String) -> Void)
+        set("unsubscribe", { [weak self] (id: Int) in
+            guard let self else { return }
+            Task { @MainActor in PluginHost.shared.unsubscribe(from: self, id: id) }
+        } as @convention(block) (Int) -> Void)
+        set("invokeAction", { [weak self] (id: Int, json: String) in
+            guard let self else { return }
+            Task { @MainActor in
+                let result = await PluginHost.shared.invokeAction(json: json, from: self.app.name)
+                self.actionResult(id, json: result)
+            }
+        } as @convention(block) (Int, String) -> Void)
+        set("configMessage", { [weak self] (json: String) in
+            guard let self else { return }
+            Task { @MainActor in PluginHost.shared.pushToConfigPage(from: self, json: json) }
+        } as @convention(block) (String) -> Void)
+
+        guard let plugin else { return }
+        set("refreshSources", { (json: String) in
+            let keys = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String] ?? []
+            Task { @MainActor in PluginHost.shared.refresh(plugin: plugin, keys: keys) }
+        } as @convention(block) (String) -> Void)
+        set("showNotification", { (json: String) in
+            let n = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
+            let layout = n["layout"] as? [String: Any] ?? n
+            let title = layout["title"] as? String ?? ""
+            let body = layout["body"] as? String ?? layout["subtitle"] as? String ?? ""
+            Task { @MainActor in WatchLink.shared.sendNotification(title: title, body: body, subtitle: layout["subtitle"] as? String) }
+        } as @convention(block) (String) -> Void)
+        let uuid = app.uuid
+        set("secureGet", { (k: String) -> Any in PluginSecureStorage.get(uuid, k) ?? NSNull() } as @convention(block) (String) -> Any)
+        set("secureSet", { (k: String, v: String) in PluginSecureStorage.set(uuid, k, v) } as @convention(block) (String, String) -> Void)
+        set("secureRemove", { (k: String) in PluginSecureStorage.set(uuid, k, nil) } as @convention(block) (String) -> Void)
     }
 
     private static func infoJSON() -> String {

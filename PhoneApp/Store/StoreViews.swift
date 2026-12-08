@@ -132,7 +132,11 @@ struct StoreView: View {
                 .task(id: "\(query)-\(kind.rawValue)-\(sourceID)") { await search() }
                 .refreshable { await load() }
                 .onChange(of: kind) { _, _ in filter.category = nil }
-                .onChange(of: sourceID) { _, _ in filter.category = nil; path = [] }
+                .onChange(of: sourceID) { _, _ in
+                    filter.category = nil
+                    path = []
+                    if !StoreKind.cases(for: source).contains(kind) { kind = .watchfaces }
+                }
         }
         // On the stack, so that pushed pages (See all, categories) get it too.
         .environment(\.storeNavigate) { path.append($0) }
@@ -143,7 +147,7 @@ struct StoreView: View {
         List {
             Section {
                 Picker("Kind", selection: $kind) {
-                    ForEach(StoreKind.allCases) { Text($0.title).tag($0) }
+                    ForEach(StoreKind.cases(for: source)) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .listRowBackground(Color.clear)
@@ -457,7 +461,7 @@ struct StoreAppView: View {
                     }
                 }
                 installButton
-                if let installed, installed.configurable {
+                if let installed, PKJSManager.hasSettings(installed) {
                     Button {
                         PKJSManager.shared.showConfiguration(for: installed)
                     } label: {
