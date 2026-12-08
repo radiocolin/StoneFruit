@@ -18,6 +18,7 @@
 		2A4851175C8F7150E6ACCDF6 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 073DDA281DB69AD3DF1A08A6 /* SettingsView.swift */; };
 		34BC3BF69C6E4DDD26A84AE5 /* TimelineTables.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5389FCC531877CB242861D43 /* TimelineTables.swift */; };
 		37574DE76D0F5B10B9DCBFF1 /* StoneFruitWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = E90CEDAC4330473D67537C39 /* StoneFruitWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		398904AE50FFF4D114264490 /* StoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40E7942F47B56F3CFE465BAE /* StoreTests.swift */; };
 		3A52708BDB14C245C3FFF8AD /* PKJSRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE075F3C88DBFFAD4DF9E97E /* PKJSRuntime.swift */; };
 		3C53A8714874A652DE1152D4 /* TimelineEmulator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F0777968A39E987D43E35C /* TimelineEmulator.swift */; };
 		3DBF3E73132BBD60E8F0DC04 /* BezelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF5D17892FF54BAC40EBF119 /* BezelTests.swift */; };
@@ -113,6 +114,7 @@
 		336A1669E86CE4CA679EDAE7 /* PebbleSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PebbleSettingsView.swift; sourceTree = "<group>"; };
 		396BDFA1AD7EE6B308F0559D /* StoreAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreAPI.swift; sourceTree = "<group>"; };
 		3D96B6F57A6D2DFAF520B3DF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		40E7942F47B56F3CFE465BAE /* StoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreTests.swift; sourceTree = "<group>"; };
 		439B8503DD4A8D212CC1230F /* SettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTests.swift; sourceTree = "<group>"; };
 		460169B738035D1A4D5FC6A4 /* StoneFruitUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = StoneFruitUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		512D1A51E8045E33D79B3959 /* PebbleOS.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = PebbleOS.xcframework; path = Frameworks/PebbleOS.xcframework; sourceTree = "<group>"; };
@@ -267,6 +269,7 @@
 			isa = PBXGroup;
 			children = (
 				439B8503DD4A8D212CC1230F /* SettingsTests.swift */,
+				40E7942F47B56F3CFE465BAE /* StoreTests.swift */,
 				820411545277F078AD1A0A0D /* TourTests.swift */,
 			);
 			path = PhoneUITests;
@@ -520,6 +523,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4558AA51F39801D57D9A8C5A /* SettingsTests.swift in Sources */,
+				398904AE50FFF4D114264490 /* StoreTests.swift in Sources */,
 				448267BBEF5B0DF3C8ED5268 /* TourTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

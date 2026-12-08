@@ -125,6 +125,8 @@ struct StoreView: View {
                 .onChange(of: kind) { _, _ in filter.category = nil }
                 .onChange(of: sourceID) { _, _ in filter.category = nil; path = [] }
         }
+        // On the stack, so that pushed pages (See all, categories) get it too.
+        .environment(\.storeNavigate) { path.append($0) }
     }
 
     @ViewBuilder
@@ -146,7 +148,7 @@ struct StoreView: View {
                     } else if shown.isEmpty {
                         Text("No results").foregroundStyle(.secondary)
                     }
-                    ForEach(shown) { app in StoreRow(app: app) }
+                    StoreResults(apps: shown, kind: kind)
                 } header: {
                     Text(filter.category.map { "Results in \($0.name)" } ?? "Results")
                 }
@@ -238,7 +240,7 @@ private struct CategoryPage: View {
 
     var body: some View {
         Section(category.name) {
-            ForEach(filter.apply(apps)) { app in StoreRow(app: app) }
+            StoreResults(apps: filter.apply(apps), kind: kind)
             if !done {
                 ProgressView().frame(maxWidth: .infinity).task(id: apps.count) { await more() }
             }
@@ -270,58 +272,135 @@ struct AppIcon: View {
     }
 }
 
+/// A store app as a card: its screenshot, as a watch shows it, then its name and author.
 struct StoreTile: View {
     let app: StoreApp
+    /// Fixed width in carousels; nil fills a grid column.
+    var width: CGFloat? = 110
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Group {
+            StoreScreenshot(app: app)
+                .frame(width: width)
+                .frame(maxWidth: width == nil ? .infinity : nil)
+            Text(app.title).font(.footnote.weight(.semibold)).lineLimit(1)
+            HStack(spacing: 4) {
+                Text(app.author ?? "").lineLimit(1)
+                Spacer(minLength: 0)
+                if let hearts = app.hearts, hearts > 0 {
+                    Image(systemName: "heart.fill").foregroundStyle(.pink).imageScale(.small)
+                    Text(hearts.formatted(.number.notation(.compactName)))
+                }
+            }
+            .font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(width: width)
+        .contentShape(Rectangle())
+    }
+}
+
+/// An app's first screenshot in a watch-shaped frame (Pebble screens are 144×168 or 200×228,
+/// both about 6:7), or its icon when it has none.
+struct StoreScreenshot: View {
+    let app: StoreApp
+
+    var body: some View {
+        Color.black
+            .aspectRatio(144.0 / 168.0, contentMode: .fit)
+            .overlay {
                 if let shot = app.screenshots.first {
                     AsyncImage(url: shot) { $0.resizable().interpolation(.none).scaledToFit() } placeholder: {
                         Color.secondary.opacity(0.12)
                     }
                 } else {
-                    AppIcon(url: app.iconURL, size: 80)
+                    AppIcon(url: app.iconURL, size: 56)
                 }
             }
-            .frame(width: 110, height: 126)
-            .background(Color.black)
             .clipShape(RoundedRectangle(cornerRadius: 10))
-            Text(app.title).font(.footnote.weight(.semibold)).lineLimit(1)
-            Text(app.author ?? "").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-        }
-        .frame(width: 110)
+            .overlay(alignment: .topTrailing) {
+                if app.uuid.flatMap(UUID.init(uuidString:)).flatMap({ AppLibrary.shared.app($0) }) != nil {
+                    Image(systemName: "checkmark.circle.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .green)
+                        .padding(5)
+                        .accessibilityLabel("Installed")
+                }
+            }
     }
 }
 
+/// List rows of results: watchfaces as a grid of screenshots, apps as rows.
+struct StoreResults: View {
+    let apps: [StoreApp]
+    let kind: StoreKind
+
+    var body: some View {
+        if kind == .watchfaces {
+            if !apps.isEmpty {
+                StoreGrid(apps: apps)
+                    .padding(.vertical, 8)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+            }
+        } else {
+            ForEach(apps) { app in StoreRow(app: app) }
+        }
+    }
+}
+
+/// Watchfaces several to a row, by their screenshots. The grid sits in a single List row, where
+/// NavigationLinks would all fire together on a tap: each card is its own borderless button that
+/// pushes just its app.
+struct StoreGrid: View {
+    let apps: [StoreApp]
+    @Environment(\.storeNavigate) private var navigate
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 160), spacing: 14, alignment: .top)],
+                  spacing: 18) {
+            ForEach(apps) { app in
+                Button { navigate(.app(app)) } label: { StoreTile(app: app, width: nil) }
+                    .buttonStyle(.borderless)
+                    .tint(.primary)
+            }
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Pushes a store page, from views that cannot use NavigationLink.
+    @Entry var storeNavigate: (StoreRoute) -> Void = { _ in }
+}
+
+/// An app as a row: its icon, name, author and category, hearts, and a small screenshot.
 struct StoreRow: View {
     let app: StoreApp
 
     var body: some View {
         NavigationLink(value: StoreRoute.app(app)) {
             HStack(spacing: 12) {
-                AppIcon(url: app.iconURL)
-                VStack(alignment: .leading) {
+                AppIcon(url: app.iconURL, size: 44)
+                VStack(alignment: .leading, spacing: 2) {
                     Text(app.title).font(.body.weight(.medium)).lineLimit(1)
-                    HStack(spacing: 6) {
-                        Text(app.author ?? "")
-                        if let c = app.category { Text("· \(c)") }
+                    Text([app.author, app.category].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if let hearts = app.hearts, hearts > 0 {
+                        Label(hearts.formatted(), systemImage: "heart.fill")
+                            .font(.caption2).foregroundStyle(.pink)
                     }
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Spacer()
-                if app.uuid.flatMap(UUID.init(uuidString:)).flatMap({ AppLibrary.shared.app($0) }) != nil {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        .accessibilityLabel("Installed")
-                } else if let hearts = app.hearts {
-                    Label("\(hearts)", systemImage: "heart.fill").font(.caption).foregroundStyle(.pink)
+                Spacer(minLength: 8)
+                if !app.screenshots.isEmpty {
+                    StoreScreenshot(app: app).frame(width: 48)
                 }
             }
+            .padding(.vertical, 2)
         }
     }
 }
 
-/// A whole collection or category, a page at a time, with its own search and filters.
+/// A whole collection or category, a page at a time, with its own search and filters:
+/// watchfaces as a scrolling grid of screenshots, apps as a list.
 struct StoreListView: View {
     let title: String
     let source: StoreSource
@@ -334,11 +413,22 @@ struct StoreListView: View {
     @State private var query = ""
     @State private var filter = StoreFilter()
 
+    private var shown: [StoreApp] { filter.apply(apps, query: query) }
+
     var body: some View {
-        List {
-            ForEach(filter.apply(apps, query: query)) { app in StoreRow(app: app) }
-            if !done {
-                ProgressView().frame(maxWidth: .infinity).task(id: apps.count) { await more() }
+        Group {
+            if kind == .watchfaces {
+                ScrollView {
+                    StoreGrid(apps: shown)
+                        .padding(.horizontal)
+                        .padding(.top, 8)
+                    loader.padding(.vertical, 24)
+                }
+            } else {
+                List {
+                    ForEach(shown) { app in StoreRow(app: app) }
+                    loader
+                }
             }
         }
         .navigationTitle(title)
@@ -347,6 +437,13 @@ struct StoreListView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 StoreFilterMenu(filter: $filter, categories: categories)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var loader: some View {
+        if !done {
+            ProgressView().frame(maxWidth: .infinity).task(id: apps.count) { await more() }
         }
     }
 

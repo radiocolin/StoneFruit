@@ -165,11 +165,21 @@ enum StoreAPI {
         return hits.compactMap { h in
             guard let id = h["id"] as? String ?? h["objectID"] as? String, let title = h["title"] as? String else { return nil }
             let icon = (h["list_image"] as? String) ?? (h["icon_image"] as? String)
+            // Screenshots of the Pebble Time 2 if the hit has them, else of another colour Pebble.
+            var shots = h["screenshot_images"] as? [String] ?? []
+            let collections = h["asset_collections"] as? [[String: Any]] ?? []
+            for platform in ["emery", "basalt", "chalk"] {
+                if let c = collections.first(where: { $0["hardware_platform"] as? String == platform }),
+                   let urls = c["screenshots"] as? [String], !urls.isEmpty {
+                    shots = urls
+                    break
+                }
+            }
             return StoreApp(id: id, title: title, author: h["author"] as? String, type: h["type"] as? String,
                             uuid: h["uuid"] as? String, description: h["description"] as? String,
                             hearts: Int("\(h["hearts"] ?? "")"), category: h["category"] as? String,
                             capabilities: nil, list_image: icon.map { ["144x144": $0] }, icon_image: nil,
-                            screenshot_images: nil, latest_release: nil, compatibility: nil, source: nil, website: nil,
+                            screenshot_images: shots.map { ["144x168": $0] }, latest_release: nil, compatibility: nil, source: nil, website: nil,
                             created_at: h["created_at"] as? String, published_date: h["published_date"] as? String)
         }
     }
