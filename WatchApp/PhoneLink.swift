@@ -312,8 +312,8 @@ final class PhoneLink: @unchecked Sendable {
         r.append(2)                               // response version
         r.append(contentsOf: [4, 4, 0])           // app version 4.4.0
         // Run state, infinite log dumping, extended music, extended notifications, 8K app
-        // messages, weather app, reminders app.
-        let caps: UInt32 = 1 << 0 | 1 << 1 | 1 << 2 | 1 << 3 | 1 << 5 | 1 << 11 | 1 << 12
+        // messages, weather app, reminders app, settings sync (WatchSettings).
+        let caps: UInt32 = 1 << 0 | 1 << 1 | 1 << 2 | 1 << 3 | 1 << 5 | 1 << 11 | 1 << 12 | 1 << 23
         r.appendLE(caps)
         send(.phoneVersion, r)
     }

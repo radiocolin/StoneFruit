@@ -230,6 +230,15 @@ struct WatchView: View {
                     StatusCard(connection: link.connection, pending: link.pendingInstalls.count)
                 }
                 Section {
+                    NavigationLink {
+                        PebbleSettingsView()
+                    } label: {
+                        Label("Pebble Settings", systemImage: "gearshape.2")
+                    }
+                } footer: {
+                    Text("Time, display, notifications, vibrations, Quiet Time, timeline, music and Quick Launch.")
+                }
+                Section {
                     Toggle(isOn: Binding(get: { calendar }, set: { on in
                         calendar = on
                         Task {

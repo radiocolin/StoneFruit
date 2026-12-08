@@ -115,6 +115,13 @@ fills the Weather app, the launcher glance and weather-aware faces.
 - **My Apps:** the library, with available updates at the top. The phone keeps each `.pbw`
   (keyed by UUID), because it runs the app's JavaScript. Each app has a page: use or open it
   on the watch, its settings, reinstall, and remove (which uninstalls it from the watch).
+- **Pebble Settings** (Watch tab) edits PebbleOS's own settings from the phone:
+  - time and units, text size, dark mode and accent colour, menus;
+  - notifications, vibration strength and patterns, Quiet Time and its schedules;
+  - timeline peek, music, and Quick Launch.
+  The watch app reads them with BlobDB v2 settings sync (endpoint 0xB2DB) and publishes them
+  to the iPhone as the WatchConnectivity application context. Changes go back as Settings
+  BlobDB (0x0C) inserts.
 - **Watch:** connection status, and three toggles:
   - **Calendar on timeline:** keeps the next three days in sync automatically.
   - **Music controls:** the Pebble's Music app controls Apple Music.

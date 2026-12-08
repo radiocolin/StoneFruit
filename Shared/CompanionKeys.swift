@@ -33,6 +33,12 @@ enum CompanionKeys {
     /// A raw Pebble Protocol message, either way: endpoint and data.
     static let pp = "pp"
     static let weatherRefresh = "weatherRefresh"
+    /// PebbleOS's settings: `settings` in the application context (name to raw value), and
+    /// `settingsSet` with `key` and `value` to change one.
+    static let settings = "settings"
+    static let settingsSet = "settingsSet"
+    static let key = "key"
+    static let value = "value"
     /// Part of a .pbw sent live: transfer id, index, count, data.
     static let pbwChunk = "pbwChunk"
     static let transfer = "transfer"

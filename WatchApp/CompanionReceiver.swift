@@ -123,6 +123,11 @@ final class CompanionReceiver: NSObject {
                   let data = message[CompanionKeys.data] as? Data else { return ["ok": false] }
             PebbleEngine.shared.phone.send(rawEndpoint: UInt16(endpoint), data)
             return ["ok": true]
+        case CompanionKeys.settingsSet:
+            guard let key = message[CompanionKeys.key] as? String,
+                  let value = message[CompanionKeys.value] as? Data else { return ["ok": false] }
+            WatchSettings.shared.set(key, value: value)
+            return ["ok": true]
         case CompanionKeys.weatherRefresh:
             WeatherService.shared.refresh(force: true)
             return ["ok": true]

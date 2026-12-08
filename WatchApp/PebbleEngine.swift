@@ -117,8 +117,12 @@ final class PebbleEngine {
         thread.start()
 
         sensors.start()
+        WatchSettings.shared.start()
         phone.onSessionOpened = { [sensors] in
-            Task { @MainActor in WeatherService.shared.refresh() }
+            Task { @MainActor in
+                WeatherService.shared.refresh()
+                WatchSettings.shared.refresh()
+            }
             // After an erase, PebbleOS forgets that Pebble Health is on.
             if UserDefaults.standard.bool(forKey: "healthEnabled") { sensors.sendActivityPreferences() }
         }

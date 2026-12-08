@@ -272,7 +272,17 @@ final class WatchLink: NSObject, WCSessionDelegate {
     // MARK: WCSessionDelegate
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
-        Task { @MainActor in self.updateState(session) }
+        let context = UncheckedSendable(session.receivedApplicationContext)
+        Task { @MainActor in
+            self.updateState(session)
+            PebbleSettings.shared.update(from: context.value)
+        }
+    }
+
+    /// The watch's latest PebbleOS settings.
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        let context = UncheckedSendable(applicationContext)
+        Task { @MainActor in PebbleSettings.shared.update(from: context.value) }
     }
 
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
@@ -296,6 +306,11 @@ final class WatchLink: NSObject, WCSessionDelegate {
               let data = message[CompanionKeys.data] as? Data else { return }
         Task { @MainActor in PKJSManager.shared.handle(endpoint: UInt16(endpoint), data: data) }
     }
+}
+
+struct UncheckedSendable<T>: @unchecked Sendable {
+    let value: T
+    init(_ value: T) { self.value = value }
 }
 
 extension UUID {

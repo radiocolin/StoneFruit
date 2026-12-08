@@ -83,6 +83,9 @@ final class SensorBridge: @unchecked Sendable {
     }
 
     private func sendTimeFormat() {
+        // Seeded from the watch's locale once; after that it is a Pebble setting.
+        guard !UserDefaults.standard.bool(forKey: "timeFormatSeeded") else { return }
+        UserDefaults.standard.set(true, forKey: "timeFormatSeeded")
         let format = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "h"
         send(.timeFormat, Data([format.contains("H") || format.contains("k") ? 1 : 0]))
     }
