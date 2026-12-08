@@ -25,6 +25,8 @@ final class PKJSRuntime: @unchecked Sendable {
     private let queue: DispatchQueue
     private var context: JSContext!
     private var timers: [Int: DispatchSourceTimer] = [:]
+    private var sockets: [Int: URLSessionWebSocketTask] = [:]
+    private lazy var socketSession = URLSession(configuration: .default)
     private var storage: [String: String]
     private var nextTransaction: UInt8 = 0
     private var ready = false
@@ -62,6 +64,8 @@ final class PKJSRuntime: @unchecked Sendable {
         queue.async { [self] in
             timers.values.forEach { $0.cancel() }
             timers.removeAll()
+            sockets.values.forEach { $0.cancel(with: .goingAway, reason: nil) }
+            sockets.removeAll()
             context = nil
             ready = false
         }
@@ -118,6 +122,29 @@ final class PKJSRuntime: @unchecked Sendable {
             self.timers[id] = t
             t.resume()
         } as @convention(block) (Int, Double, Bool) -> Void)
+
+        set("wsOpen", { [weak self] (id: Int, url: String, protocolsJSON: String) in
+            self?.openSocket(id: id, url: url, protocolsJSON: protocolsJSON)
+        } as @convention(block) (Int, String, String) -> Void)
+        set("wsSend", { [weak self] (id: Int, text: JSValue, base64: JSValue) in
+            guard let self, let task = self.sockets[id] else { return }
+            let message: URLSessionWebSocketTask.Message
+            if base64.isString, let data = Data(base64Encoded: base64.toString()) {
+                message = .data(data)
+            } else {
+                message = .string(text.toString())
+            }
+            task.send(message) { [weak self] error in
+                guard let self, let error else { return }
+                self.queue.async { self.call("_pkjsWs", [id, "error", error.localizedDescription]) }
+            }
+        } as @convention(block) (Int, JSValue, JSValue) -> Void)
+        set("wsClose", { [weak self] (id: Int, code: Int, reason: String) in
+            guard let self, let task = self.sockets[id] else { return }
+            let closeCode = URLSessionWebSocketTask.CloseCode(rawValue: code) ?? .normalClosure
+            task.cancel(with: closeCode, reason: reason.isEmpty ? nil : Data(reason.utf8))
+            self.finishSocket(id, clean: true, code: code, reason: reason)
+        } as @convention(block) (Int, Int, String) -> Void)
 
         set("clearTimer", { [weak self] (id: Int) in
             self?.timers[id]?.cancel(); self?.timers[id] = nil
@@ -209,6 +236,72 @@ final class PKJSRuntime: @unchecked Sendable {
         ]
         let data = try! JSONSerialization.data(withJSONObject: info)
         return String(decoding: data, as: UTF8.self)
+    }
+
+    // MARK: WebSocket
+
+    /// On `queue`.
+    private func openSocket(id: Int, url: String, protocolsJSON: String) {
+        guard let u = URL(string: url) else {
+            call("_pkjsWs", [id, "error", "Invalid URL"])
+            finishSocket(id, clean: false, code: 1006, reason: "")
+            return
+        }
+        let protocols = (try? JSONSerialization.jsonObject(with: Data(protocolsJSON.utf8))) as? [String] ?? []
+        var req = URLRequest(url: u)
+        if !protocols.isEmpty { req.setValue(protocols.joined(separator: ", "), forHTTPHeaderField: "Sec-WebSocket-Protocol") }
+        let task = socketSession.webSocketTask(with: req)
+        sockets[id] = task
+        task.resume()
+        // URLSession has no open event without a delegate: the first successful ping is one.
+        task.sendPing { [weak self] error in
+            guard let self else { return }
+            self.queue.async {
+                guard self.sockets[id] === task else { return }
+                if let error {
+                    self.call("_pkjsWs", [id, "error", error.localizedDescription])
+                    self.finishSocket(id, clean: false, code: 1006, reason: "")
+                    return
+                }
+                let accepted = (task.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Sec-WebSocket-Protocol") ?? ""
+                self.call("_pkjsWs", [id, "open", accepted])
+                self.receive(id, task)
+            }
+        }
+    }
+
+    private func receive(_ id: Int, _ task: URLSessionWebSocketTask) {
+        task.receive { [weak self] result in
+            guard let self else { return }
+            self.queue.async {
+                guard self.sockets[id] === task else { return }
+                switch result {
+                case .success(.string(let text)):
+                    self.call("_pkjsWs", [id, "text", text])
+                    self.receive(id, task)
+                case .success(.data(let data)):
+                    self.call("_pkjsWs", [id, "binary", data.base64EncodedString()])
+                    self.receive(id, task)
+                case .success:
+                    self.receive(id, task)
+                case .failure(let error):
+                    let code = task.closeCode.rawValue
+                    let reason = task.closeReason.map { String(decoding: $0, as: UTF8.self) } ?? ""
+                    if code == URLSessionWebSocketTask.CloseCode.invalid.rawValue {
+                        self.call("_pkjsWs", [id, "error", error.localizedDescription])
+                        self.finishSocket(id, clean: false, code: 1006, reason: "")
+                    } else {
+                        self.finishSocket(id, clean: true, code: code, reason: reason)
+                    }
+                }
+            }
+        }
+    }
+
+    /// On `queue`: the close event, once.
+    private func finishSocket(_ id: Int, clean: Bool, code: Int, reason: String) {
+        sockets[id] = nil
+        call("_pkjsWs", [id, "close", clean, code, reason])
     }
 
     // MARK: XMLHttpRequest

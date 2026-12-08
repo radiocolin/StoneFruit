@@ -146,6 +146,65 @@ var window = this, self = this, global = this;
   };
   window.XMLHttpRequest = XMLHttpRequest;
 
+  // WebSocket, on the phone's URLSession
+  var sockets = {}, nextSocket = 1;
+  function WebSocket(url, protocols) {
+    if (!(this instanceof WebSocket)) throw new TypeError("Constructor WebSocket requires 'new'");
+    this.url = String(url); this.readyState = 0; this.protocol = ''; this.extensions = '';
+    this.bufferedAmount = 0; this.binaryType = 'arraybuffer'; this._listeners = {};
+    this.onopen = null; this.onmessage = null; this.onerror = null; this.onclose = null;
+    if (!/^wss?:\/\//i.test(this.url)) throw new SyntaxError("WebSocket URL must be ws:// or wss://");
+    var list = protocols === undefined ? [] : (Array.isArray(protocols) ? protocols : [protocols]);
+    this._id = nextSocket++; sockets[this._id] = this;
+    _native.wsOpen(this._id, this.url, JSON.stringify(list.map(String)));
+  }
+  WebSocket.CONNECTING = 0; WebSocket.OPEN = 1; WebSocket.CLOSING = 2; WebSocket.CLOSED = 3;
+  WebSocket.prototype.CONNECTING = 0; WebSocket.prototype.OPEN = 1;
+  WebSocket.prototype.CLOSING = 2; WebSocket.prototype.CLOSED = 3;
+  WebSocket.prototype.addEventListener = XMLHttpRequest.prototype.addEventListener;
+  WebSocket.prototype.removeEventListener = XMLHttpRequest.prototype.removeEventListener;
+  WebSocket.prototype._fire = function(t, extra) {
+    var ev = { type: t, target: this, currentTarget: this };
+    for (var k in extra || {}) ev[k] = extra[k];
+    try { if (typeof this['on' + t] === 'function') this['on' + t](ev); } catch (e) { console.error('websocket on' + t + ': ' + e); }
+    (this._listeners[t] || []).forEach(function(fn) { try { fn.call(this, ev); } catch (e) { console.error(e); } }, this);
+  };
+  WebSocket.prototype.send = function(data) {
+    if (this.readyState === 0) throw new Error("InvalidStateError: WebSocket is still connecting");
+    if (this.readyState !== 1) return;
+    if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+      var u8 = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
+      var s = ''; for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+      _native.wsSend(this._id, null, btoa(s));
+    } else {
+      _native.wsSend(this._id, String(data), null);
+    }
+  };
+  WebSocket.prototype.close = function(code, reason) {
+    if (this.readyState >= 2) return;
+    this.readyState = 2;
+    _native.wsClose(this._id, code === undefined ? 1000 : code, reason === undefined ? '' : String(reason));
+  };
+  window._pkjsWs = function(id, kind, a, b, c) {
+    var w = sockets[id]; if (!w) return;
+    if (kind === 'open') {
+      w.readyState = 1; w.protocol = a || ''; w._fire('open');
+    } else if (kind === 'text') {
+      if (w.readyState === 1) w._fire('message', { data: a, origin: w.url });
+    } else if (kind === 'binary') {
+      if (w.readyState !== 1) return;
+      var raw = atob(a), buf = new ArrayBuffer(raw.length), u8 = new Uint8Array(buf);
+      for (var i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
+      w._fire('message', { data: buf, origin: w.url });
+    } else if (kind === 'error') {
+      w._fire('error', { message: a });
+    } else if (kind === 'close') {
+      delete sockets[id]; w.readyState = 3;
+      w._fire('close', { code: b, reason: c || '', wasClean: !!a });
+    }
+  };
+  window.WebSocket = WebSocket;
+
   // fetch, on top of XMLHttpRequest
   window.fetch = function(input, init) {
     init = init || {};

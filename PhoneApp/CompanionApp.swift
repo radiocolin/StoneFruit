@@ -37,6 +37,9 @@ struct CompanionApp: App {
 @Observable
 final class WatchLink: NSObject, WCSessionDelegate {
     static let shared = WatchLink()
+    #if DEBUG
+    static var testRuntime: PKJSRuntime?
+    #endif
 
     enum Connection: Equatable {
         case unsupported, notPaired, appNotInstalled, notReachable, connected
@@ -90,6 +93,14 @@ final class WatchLink: NSObject, WCSessionDelegate {
         }
         if let url = arg("-StoneFruitInstallStore").flatMap(URL.init(string:)) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.open(url) }
+        }
+        // Runs a file as an app's PebbleKit JS, for testing the runtime.
+        if let path = arg("-StoneFruitRunJS"), let js = try? String(contentsOfFile: path, encoding: .utf8) {
+            let app = PebbleApp(uuid: UUID(), name: "JSTest", author: "", isWatchface: false, configurable: false,
+                                hasJS: true, messageKeys: [:])
+            let runtime = PKJSRuntime(app: app, manager: PKJSManager.shared)
+            runtime.start(javascript: js)
+            Self.testRuntime = runtime
         }
         if let uuid = arg("-StoneFruitShowConfig").flatMap(UUID.init(uuidString:)) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
