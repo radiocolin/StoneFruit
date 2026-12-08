@@ -327,7 +327,7 @@ static void tick(struct tm *t, TimeUnits units) {
 
 static void tap(AccelAxisType axis, int32_t dir) {
   (void)axis; (void)dir;
-  if (mood != JUMP) set_mood(JUMP);  // Startled awake, even at night.
+  if (mood != JUMP) set_mood(JUMP);  // A wrist flick startles Poe, even out of sleep.
 }
 
 static void init(void) {
