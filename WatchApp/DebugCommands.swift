@@ -105,12 +105,18 @@ enum DebugCommands {
                 print("debug: install \(path) -> \(engine.install(pbw: data))")
             }
         case "notify":
-            let rest = line.dropFirst("notify ".count).split(separator: "|", maxSplits: 1).map(String.init)
+            // notify title|body, or title|subtitle|body
+            let rest = line.dropFirst("notify ".count).split(separator: "|", maxSplits: 2).map(String.init)
             Notifications.post(on: engine.phone, title: rest.first ?? "Test",
-                               subtitle: "Debug", body: rest.count > 1 ? rest[1] : "")
+                               subtitle: rest.count > 2 ? rest[1] : "Debug", body: rest.count > 1 ? rest[rest.count - 1] : "")
         case "pin":
-            Notifications.pin(on: engine.phone, id: UUID(), title: "Debug pin", location: "Here",
-                              body: "A pin from the debug channel", start: Date().addingTimeInterval(1800),
+            // pin [title|location|body|minutes from now]
+            let f = line.dropFirst("pin".count).trimmingCharacters(in: .whitespaces)
+                .split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            func field(_ i: Int, _ fallback: String) -> String { f.count > i && !f[i].isEmpty ? f[i] : fallback }
+            Notifications.pin(on: engine.phone, id: UUID(), title: field(0, "Debug pin"), location: field(1, "Here"),
+                              body: field(2, "A pin from the debug channel"),
+                              start: Date().addingTimeInterval(60 * (Double(field(3, "30")) ?? 30)),
                               minutes: 30, allDay: false)
         case "todo":
             // A to-do pin due in a minute, reminding when due.

@@ -7,6 +7,42 @@ threads on pthreads. Third-party `.pbw` apps, which are ARM Thumb code, run in
 the firmware's own Samsa interpreter. An iPhone companion app installs apps and
 sends notifications and calendar pins.
 
+## Screenshots
+
+On the watch, with Mario Time from the Pebble store. The bars at the edges are the
+Pebble's buttons; the gear opens the watch app's settings.
+
+<p>
+<img src="docs/screenshots/watch-mario.png" width="200" alt="Mario Time watchface">
+<img src="docs/screenshots/watch-timeline.png" width="200" alt="Timeline pins">
+<img src="docs/screenshots/watch-notification.png" width="200" alt="A notification">
+<img src="docs/screenshots/watch-launcher.png" width="200" alt="The app launcher">
+</p>
+<p>
+<img src="docs/screenshots/watch-weather.png" width="200" alt="Weather, from WeatherKit">
+<img src="docs/screenshots/watch-health.png" width="200" alt="Health, from Apple Health">
+<img src="docs/screenshots/watch-home.png" width="200" alt="The Home app switching on a lamp">
+<img src="docs/screenshots/watch-home-brightness.png" width="200" alt="Setting a light's brightness in Home">
+</p>
+
+Mario Time again with **Fill screen** on and **Screen** set to **Pebble LCD**:
+
+<img src="docs/screenshots/watch-mario-lcd.png" width="200" alt="Mario Time, filling the screen with the Pebble LCD look">
+
+On the iPhone: the **Store**, an app's page, **My Apps**, the **Watch** tab and **Apple Watch**
+settings.
+
+<p>
+<img src="docs/screenshots/phone-store.png" width="160" alt="Store">
+<img src="docs/screenshots/phone-store-app.png" width="160" alt="An app in the store">
+<img src="docs/screenshots/phone-my-apps.png" width="160" alt="My Apps">
+<img src="docs/screenshots/phone-watch.png" width="160" alt="The Watch tab">
+<img src="docs/screenshots/phone-apple-watch.png" width="160" alt="Apple Watch settings">
+</p>
+
+The weather is live; the notification, pins, health data and the Home app's accessories are
+made up. The iPhone screenshots come from `PhoneUITests/ReadmeScreenshotTests.swift`.
+
 ## Layout
 
 | Path | What |

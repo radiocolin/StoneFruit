@@ -29,6 +29,7 @@
 		3ED49CFBAB3451AC353DE394 /* PebbleOS.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 512D1A51E8045E33D79B3959 /* PebbleOS.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		4304EFCC5FB4FFF33284C018 /* SensorBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F1A8F78A8EDE1BB7C419A65 /* SensorBridge.swift */; };
 		448267BBEF5B0DF3C8ED5268 /* TourTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 820411545277F078AD1A0A0D /* TourTests.swift */; };
+		44A95A76B2C4824EDDC0D91E /* ReadmeScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FC567E2B23917FEBBC2EFD6 /* ReadmeScreenshotTests.swift */; };
 		4558AA51F39801D57D9A8C5A /* SettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 439B8503DD4A8D212CC1230F /* SettingsTests.swift */; };
 		4625C444A6F2D8004B596ADD /* ConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F4994002E5B6C9B8B07A216 /* ConfigTests.swift */; };
 		4B5656C867EB56B50029B54F /* HomePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF73DD35388A0E1EBBFB2654 /* HomePlugin.swift */; };
@@ -173,6 +174,7 @@
 		61E0D7E01C3AE5E11E52D3B7 /* CompanionReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionReceiver.swift; sourceTree = "<group>"; };
 		65B95C66B22E9AFD1BFA849A /* WeatherService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherService.swift; sourceTree = "<group>"; };
 		6AD6E43A6C9C57BA7812D6E8 /* ConfigWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigWebView.swift; sourceTree = "<group>"; };
+		6FC567E2B23917FEBBC2EFD6 /* ReadmeScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadmeScreenshotTests.swift; sourceTree = "<group>"; };
 		744A7EE5E9C40BBB483E2455 /* WorkoutBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutBridge.swift; sourceTree = "<group>"; };
 		75549A56E6FC6979AC9B96FC /* ConfigPageBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigPageBridge.swift; sourceTree = "<group>"; };
 		7590E310AC404E919AFE06F1 /* WatchToolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchToolsTests.swift; sourceTree = "<group>"; };
@@ -359,6 +361,7 @@
 			children = (
 				0F4994002E5B6C9B8B07A216 /* ConfigTests.swift */,
 				52CF2158668897F331960F50 /* LibraryTests.swift */,
+				6FC567E2B23917FEBBC2EFD6 /* ReadmeScreenshotTests.swift */,
 				439B8503DD4A8D212CC1230F /* SettingsTests.swift */,
 				40E7942F47B56F3CFE465BAE /* StoreTests.swift */,
 				820411545277F078AD1A0A0D /* TourTests.swift */,
@@ -682,6 +685,7 @@
 			files = (
 				4625C444A6F2D8004B596ADD /* ConfigTests.swift in Sources */,
 				DE756B9B07B9C9740BF97EBF /* LibraryTests.swift in Sources */,
+				44A95A76B2C4824EDDC0D91E /* ReadmeScreenshotTests.swift in Sources */,
 				4558AA51F39801D57D9A8C5A /* SettingsTests.swift in Sources */,
 				398904AE50FFF4D114264490 /* StoreTests.swift in Sources */,
 				448267BBEF5B0DF3C8ED5268 /* TourTests.swift in Sources */,

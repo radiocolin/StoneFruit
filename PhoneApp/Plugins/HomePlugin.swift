@@ -7,6 +7,8 @@ import HomeKit
 final class HomePlugin: NSObject, HMHomeManagerDelegate {
     static let shared = HomePlugin()
     static let uuid = "00000000-0000-0000-0002-000000000001"
+    /// The Home watchapp that comes with StoneFruit.
+    static let watchappUUID = UUID(uuidString: "5F0E5D3C-7A1B-4E8E-9B0A-0000686F6D65")!
     static let enabledKey = "homeEnabled"
 
     private var manager: HMHomeManager?

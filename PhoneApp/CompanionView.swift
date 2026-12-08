@@ -102,7 +102,8 @@ struct MyAppsView: View {
                     Section {
                         ForEach(missing) { bundled in
                             HStack {
-                                Label(bundled.name, systemImage: bundled.isWatchface ? "clock" : "app")
+                                IncludedIcon(uuid: bundled.uuid, isWatchface: bundled.isWatchface, size: 32)
+                                Text(bundled.name)
                                 Spacer()
                                 Button("Add") {
                                     if let app = library.addBundled(bundled) { link.send(app) }
@@ -187,6 +188,8 @@ struct LibraryIcon: View {
     var body: some View {
         if let url = app.iconURL {
             AppIcon(url: url, size: size)
+        } else if app.isIncluded {
+            IncludedIcon(uuid: app.uuid, isWatchface: app.isWatchface, size: size)
         } else {
             Image(systemName: app.isPluginOnly ? "puzzlepiece.extension" : app.isWatchface ? "clock" : "app")
                 .font(.system(size: size * 0.45))
@@ -194,6 +197,23 @@ struct LibraryIcon: View {
                 .frame(width: size, height: size)
                 .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.22))
         }
+    }
+}
+
+/// The tile of an app that comes with StoneFruit, which has no store icon.
+struct IncludedIcon: View {
+    let uuid: UUID
+    let isWatchface: Bool
+    var size: CGFloat = 40
+
+    var body: some View {
+        let home = uuid == HomePlugin.watchappUUID
+        Image(systemName: home ? "house.fill" : isWatchface ? "clock.fill" : "app.fill")
+            .font(.system(size: size * 0.48, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(home ? Color.orange.gradient : Color.pink.gradient,
+                        in: RoundedRectangle(cornerRadius: size * 0.22))
     }
 }
 
