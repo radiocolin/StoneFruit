@@ -114,6 +114,11 @@ enum DebugCommands {
         case "phase":
             let phases: [String: ScenePhase] = ["active": .active, "inactive": .inactive, "background": .background]
             if parts.count > 1, let phase = phases[parts[1]] { engine.scenePhaseChanged(phase) }
+        case "metric":
+            // metric <id> <value>: 0 steps, 1 active s, 2 resting kcal, 3 active kcal, 4 m, 5 sleep s
+            if parts.count > 2, let id = UInt8(parts[1]), let v = Double(parts[2]) {
+                engine.sensors.injectHealth(id, v)
+            }
         case "health":
             UserDefaults.standard.set(parts.count < 2 || parts[1] != "off", forKey: "healthEnabled")
             engine.sensors.sendActivityPreferences()

@@ -215,7 +215,7 @@ index 4c5d586..adb1a3a 100644
    return 0;
  }
 diff --git a/drivers/sensor/accel/sim.c b/drivers/sensor/accel/sim.c
-index d230924..dda9c7e 100644
+index d230924..d382684 100644
 --- a/drivers/sensor/accel/sim.c
 +++ b/drivers/sensor/accel/sim.c
 @@ -28,6 +28,9 @@ static size_t s_queue_count;
@@ -237,13 +237,30 @@ index d230924..dda9c7e 100644
  }
  
  // Fed samples are consumed a tick apart while not sampling
-@@ -239,3 +242,27 @@ const struct pbl_sensor pbl_accel_sim =
+@@ -55,7 +58,14 @@ static void prv_start_timer(void) {
+   s_timer_running = true;
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++static void prv_notify_wanted(void);
++#endif
++
+ static void prv_update_timer(void) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  prv_notify_wanted();
++#endif
+   if (prv_streaming() || s_queue_count > 0U) {
+     prv_start_timer();
+   } else {
+@@ -239,3 +249,49 @@ const struct pbl_sensor pbl_accel_sim =
                      PBL_BIT(PBL_SENSOR_EVENT_SHAKE) | PBL_BIT(PBL_SENSOR_EVENT_DOUBLE_TAP),
                      PBL_SENSOR_MOUNT_IDENTITY);
  PBL_DEVICE_REGISTER(pbl_accel_sim, &pbl_accel_sim.dev);
 +
 +#ifdef CONFIG_POSIX_EMBEDDED
 +#include <pbl_arch_posix.h>
++
++typedef void (*pbl_embed_motion_cb)(bool wanted, void *ctx);
 +
 +static bool s_pending_paused;
 +
@@ -263,6 +280,26 @@ index d230924..dda9c7e 100644
 +//! pebbleos_embed.h: whether the application feeds the accelerometer.
 +void pbl_embed_set_motion_active(bool active) {
 +  pbl_posix_irq_run(prv_set_motion_isr, &active);
++}
++
++static pbl_embed_motion_cb s_wanted_cb;
++static void *s_wanted_ctx;
++static int s_wanted = -1;
++
++//! pebbleos_embed.h: told whether anything in the firmware samples the accelerometer.
++void pbl_embed_set_motion_callback(pbl_embed_motion_cb cb, void *ctx) {
++  s_wanted_ctx = ctx;
++  s_wanted_cb = cb;
++  s_wanted = -1;
++}
++
++// With the sensor locked.
++static void prv_notify_wanted(void) {
++  const int wanted = (s_latency_us >= 0 && s_sampling_interval_ms > 0U) ? 1 : 0;
++  if (wanted != s_wanted && s_wanted_cb != nullptr) {
++    s_wanted = wanted;
++    s_wanted_cb(wanted != 0, s_wanted_ctx);
++  }
 +}
 +#endif
 diff --git a/drivers/timer/posix.c b/drivers/timer/posix.c
@@ -536,6 +573,28 @@ index 65a3cec..c3a58ea 100644
  POSIX_HOST_HOOK(.poll = prv_poll)
  
  static void prv_install_file(const char *path) {
+diff --git a/pebble/services/activity/activity.c b/pebble/services/activity/activity.c
+index d24d42d..cfc6dee 100644
+--- a/pebble/services/activity/activity.c
++++ b/pebble/services/activity/activity.c
+@@ -1014,10 +1014,17 @@ static void prv_start_tracking_cb(void *context) {
+     // Subscribe to the accelerometer from SysWorkq
+     s_activity_state.test_mode = test_mode;
+     if (!test_mode) {
++#ifndef CONFIG_POSIX_EMBEDDED
+       PBL_ASSERTN(s_activity_state.accel_session == nullptr);
+       s_activity_state.accel_session = accel_session_create();
+       accel_session_raw_data_subscribe(s_activity_state.accel_session, sampling_rate,
+                                        CONFIG_SERVICE_ACTIVITY_BATCH_SAMPLES, prv_accel_cb);
++#else
++      // Embedded in an application whose platform tracks activity itself (a watch's health
++      // store): the application sets the metrics, and the algorithm gets no samples to spend
++      // power on.
++      (void)sampling_rate;
++#endif
+ 
+       // Subscribe to get heart rate updates and create our measurement logging
+       // session if an hrm is present
 diff --git a/soc/native/posix/CMakeLists.txt b/soc/native/posix/CMakeLists.txt
 index 7f2aced..d26759c 100644
 --- a/soc/native/posix/CMakeLists.txt
@@ -839,10 +898,10 @@ index 0000000..79d2bed
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 0000000..23c7e81
+index 0000000..0a63b4f
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,106 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -932,6 +991,12 @@ index 0000000..23c7e81
 +//! simulated accelerometer streams nothing, rather than repeating its last sample to the
 +//! firmware's activity tracking dozens of times a second.
 +void pbl_embed_set_motion_active(bool active);
++
++//! Called, on a firmware thread, when something in the firmware starts or stops sampling the
++//! accelerometer (an app reading motion), and once with the current state after registering
++//! when it next changes. The application need only feed it while it is wanted.
++typedef void (*pbl_embed_motion_cb)(bool wanted, void *ctx);
++void pbl_embed_set_motion_callback(pbl_embed_motion_cb cb, void *ctx);
 +
 +//! Writes the flash file's changes to storage, e.g. when the application goes to the background,
 +//! where it may be terminated.

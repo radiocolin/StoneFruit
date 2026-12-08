@@ -46,22 +46,50 @@ final class SensorBridge: @unchecked Sendable {
         DispatchQueue.main.async {
             WKInterfaceDevice.current().isBatteryMonitoringEnabled = true
         }
-        startMotion()
+        // The accelerometer runs only while a Pebble app samples it (PebbleOS says when).
+        let ctx = Unmanaged.passUnretained(self).toOpaque()
+        pbl_embed_set_motion_callback({ wanted, ctx in
+            let bridge = Unmanaged<SensorBridge>.fromOpaque(ctx!).takeUnretainedValue()
+            bridge.queue.async {
+                bridge.motionWanted = wanted
+                bridge.updateMotion()
+            }
+        }, ctx)
         if UserDefaults.standard.bool(forKey: "healthEnabled") { startHealth() }
     }
 
     /// The accelerometer runs only while StoneFruit is in front: it is the costliest sensor, and
     /// wrist flicks and motion apps only matter while the Pebble's screen is in view.
+    /// Whether a Pebble app samples the accelerometer, and whether StoneFruit is in front:
+    /// the Apple Watch's accelerometer runs only when both are true. Pebble Health doesn't need
+    /// it here: Apple Health already counts steps, and StoneFruit passes them on.
+    private var motionWanted = false
+    private var inFront = true
+
     func pauseMotion() {
-        motion.stopAccelerometerUpdates()
-        // PebbleOS would otherwise go on sampling the last value for its activity tracking.
-        pbl_embed_set_motion_active(false)
-        queue.async { self.pendingSamples.removeAll() }
+        queue.async {
+            self.inFront = false
+            self.updateMotion()
+        }
     }
 
     func resumeMotion() {
-        pbl_embed_set_motion_active(true)
-        if !motion.isAccelerometerActive { startMotion() }
+        queue.async {
+            self.inFront = true
+            self.updateMotion()
+        }
+    }
+
+    /// On `queue`.
+    private func updateMotion() {
+        let run = inFront && motionWanted
+        pbl_embed_set_motion_active(run)
+        if run {
+            if !motion.isAccelerometerActive { startMotion() }
+        } else {
+            motion.stopAccelerometerUpdates()
+            pendingSamples.removeAll()
+        }
     }
 
     func stop() {
@@ -150,6 +178,7 @@ final class SensorBridge: @unchecked Sendable {
             HKQuantityType(.stepCount), HKQuantityType(.distanceWalkingRunning),
             HKQuantityType(.activeEnergyBurned), HKQuantityType(.basalEnergyBurned),
             HKQuantityType(.heartRate), HKQuantityType(.height), HKQuantityType(.bodyMass),
+            HKQuantityType(.appleExerciseTime), HKCategoryType(.sleepAnalysis),
             HKCharacteristicType(.dateOfBirth), HKCharacteristicType(.biologicalSex),
         ]
         health.requestAuthorization(toShare: nil, read: types) { [weak self] _, _ in
@@ -213,30 +242,55 @@ final class SensorBridge: @unchecked Sendable {
               UserDefaults.standard.bool(forKey: "healthEnabled") else { return }
         let start = Calendar.current.startOfDay(for: Date())
         let predicate = HKQuery.predicateForSamples(withStart: start, end: Date())
-        let metrics: [(HKQuantityTypeIdentifier, HKUnit, UInt8)] = [
-            (.stepCount, .count(), 0),
-            (.activeEnergyBurned, .kilocalorie(), 3),
-            (.basalEnergyBurned, .kilocalorie(), 2),
-            (.distanceWalkingRunning, .meter(), 4),
+        // QEMU health metrics: 0 steps, 1 active seconds, 2 resting kcal, 3 active kcal,
+        // 4 distance, 5 sleep seconds, 6 restful sleep seconds.
+        let metrics: [(HKQuantityTypeIdentifier, HKUnit, UInt8, Double)] = [
+            (.stepCount, .count(), 0, 1),
+            (.appleExerciseTime, .minute(), 1, 60),
+            (.basalEnergyBurned, .kilocalorie(), 2, 1),
+            (.activeEnergyBurned, .kilocalorie(), 3, 1),
+            (.distanceWalkingRunning, .meter(), 4, 1),
         ]
-        for (id, unit, metric) in metrics {
+        for (id, unit, metric, scale) in metrics {
             let q = HKStatisticsQuery(quantityType: HKQuantityType(id), quantitySamplePredicate: predicate,
                                       options: .cumulativeSum) { [weak self] _, stats, _ in
                 guard let sum = stats?.sumQuantity() else { return }
-                let value = Int32(clamping: Int(sum.doubleValue(for: unit)))
-                var payload = Data([metric])
-                payload.appendBE(value)
-                self?.queue.async { self?.send(.healthMetric, payload) }
+                self?.queue.async { self?.sendHealth(metric, sum.doubleValue(for: unit) * scale) }
             }
             health.execute(q)
         }
-        let hr = HKSampleQuery(sampleType: HKQuantityType(.heartRate), predicate: nil, limit: 1,
-                               sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]) { [weak self] _, samples, _ in
-            guard let s = samples?.first as? HKQuantitySample else { return }
-            let bpm = s.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
-            self?.queue.async { self?.send(.heartRate, Data([UInt8(clamping: Int(bpm)), 3])) }
+        // Last night's sleep: asleep in any stage, and deep sleep as Pebble's "restful".
+        let night = HKQuery.predicateForSamples(withStart: start.addingTimeInterval(-6 * 3600), end: Date())
+        let sleep = HKSampleQuery(sampleType: HKCategoryType(.sleepAnalysis), predicate: night,
+                                  limit: HKObjectQueryNoLimit, sortDescriptors: nil) { [weak self] _, samples, _ in
+            guard let samples = samples as? [HKCategorySample], !samples.isEmpty else { return }
+            let asleep: Set<Int> = [HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue,
+                                    HKCategoryValueSleepAnalysis.asleepCore.rawValue,
+                                    HKCategoryValueSleepAnalysis.asleepDeep.rawValue,
+                                    HKCategoryValueSleepAnalysis.asleepREM.rawValue]
+            var total = 0.0, deep = 0.0
+            for s in samples where asleep.contains(s.value) {
+                let d = s.endDate.timeIntervalSince(s.startDate)
+                total += d
+                if s.value == HKCategoryValueSleepAnalysis.asleepDeep.rawValue { deep += d }
+            }
+            self?.queue.async {
+                self?.sendHealth(5, total)
+                self?.sendHealth(6, deep)
+            }
         }
-        health.execute(hr)
+        health.execute(sleep)
+    }
+
+    /// Debug: a metric as if from Apple Health.
+    func injectHealth(_ metric: UInt8, _ value: Double) {
+        queue.async { self.sendHealth(metric, value) }
+    }
+
+    private func sendHealth(_ metric: UInt8, _ value: Double) {
+        var payload = Data([metric])
+        payload.appendBE(Int32(clamping: Int(value.rounded())))
+        send(.healthMetric, payload)
     }
 
     // MARK: Framing
