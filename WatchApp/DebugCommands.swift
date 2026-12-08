@@ -117,6 +117,18 @@ enum DebugCommands {
         case "hr":
             // hr <bpm>
             if parts.count > 1, let bpm = Double(parts[1]) { engine.sensors.sendHeartRate(bpm, at: Date()) }
+        case "hrday":
+            // hrday: a resting day with a 40-minute run at 7:00 and a walk at 12:30
+            let start = Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: Date()))!
+            let count = min(Int(Date().timeIntervalSince(start) / 60) + 1, 2 * 1440 + 60)
+            var steps = [UInt8](repeating: 0, count: count), bpm = [UInt8](repeating: 0, count: count)
+            for i in 0..<count {
+                let m = i % 1440
+                if i % 5 == 0 { bpm[i] = UInt8(62 + (m / 60) % 6) }
+                if (420..<460).contains(m) { bpm[i] = UInt8(135 + (m - 420) / 2); steps[i] = 160 }
+                if (750..<780).contains(m) { bpm[i] = 98; steps[i] = 105 }
+            }
+            engine.sensors.sendMinutes(start: start, steps: steps, bpm: bpm)
         case "sleep":
             // sleep: a night from 23:10 to 6:40, deep sleep 0:30-1:40 and 3:00-3:45
             let cal = Calendar.current, today = cal.startOfDay(for: Date())

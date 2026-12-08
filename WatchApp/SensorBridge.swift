@@ -274,6 +274,7 @@ final class SensorBridge: @unchecked Sendable {
             self?.queue.async { self?.sendSleep(samples) }
         }
         health.execute(sleep)
+        queryMinutes()
         // The most recent heart rate the watch measured.
         let hr = HKSampleQuery(sampleType: HKQuantityType(.heartRate), predicate: nil, limit: 1,
                                sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]) { [weak self] _, samples, _ in
@@ -282,6 +283,74 @@ final class SensorBridge: @unchecked Sendable {
             self?.sendHeartRate(bpm, at: s.endDate)
         }
         health.execute(hr)
+    }
+
+    /// Steps and heart rate of each minute since the start of yesterday, for Pebble Health's
+    /// charts, heart rate zones and apps' minute history. Apple Health sums steps across the
+    /// iPhone and the watch without counting them twice.
+    private func queryMinutes() {
+        let now = Date()
+        let start = Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: now))!
+        let count = min(Int(now.timeIntervalSince(start) / 60) + 1, 2 * 1440 + 60)
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: now)
+        let minute = DateComponents(minute: 1)
+        var steps = [UInt8](repeating: 0, count: count)
+        var bpm = [UInt8](repeating: 0, count: count)
+        let group = DispatchGroup()
+        func index(_ d: Date) -> Int? {
+            let i = Int(d.timeIntervalSince(start) / 60)
+            return (0..<count).contains(i) ? i : nil
+        }
+
+        group.enter()
+        let stepQuery = HKStatisticsCollectionQuery(quantityType: HKQuantityType(.stepCount),
+                                                    quantitySamplePredicate: predicate, options: .cumulativeSum,
+                                                    anchorDate: start, intervalComponents: minute)
+        stepQuery.initialResultsHandler = { _, results, _ in
+            results?.enumerateStatistics(from: start, to: now) { stats, _ in
+                if let i = index(stats.startDate), let sum = stats.sumQuantity() {
+                    steps[i] = UInt8(clamping: Int(sum.doubleValue(for: .count()).rounded()))
+                }
+            }
+            group.leave()
+        }
+        health.execute(stepQuery)
+
+        group.enter()
+        let hrQuery = HKStatisticsCollectionQuery(quantityType: HKQuantityType(.heartRate),
+                                                  quantitySamplePredicate: predicate, options: .discreteAverage,
+                                                  anchorDate: start, intervalComponents: minute)
+        hrQuery.initialResultsHandler = { _, results, _ in
+            let unit = HKUnit.count().unitDivided(by: .minute())
+            results?.enumerateStatistics(from: start, to: now) { stats, _ in
+                if let i = index(stats.startDate), let avg = stats.averageQuantity() {
+                    bpm[i] = UInt8(clamping: Int(avg.doubleValue(for: unit).rounded()))
+                }
+            }
+            group.leave()
+        }
+        health.execute(hrQuery)
+
+        group.notify(queue: queue) { [weak self] in
+            self?.sendMinutes(start: start, steps: steps, bpm: bpm)
+        }
+    }
+
+    /// The watch measures heart rate every few minutes at rest: each reading stands for the
+    /// minutes after it, up to 10, as a Pebble's interval readings do.
+    func sendMinutes(start: Date, steps: [UInt8], bpm: [UInt8]) {
+        var filled = bpm
+        var last: UInt8 = 0, age = 0
+        for i in filled.indices {
+            if bpm[i] != 0 {
+                last = bpm[i]; age = 0
+            } else if last != 0, age < 9 {
+                filled[i] = last; age += 1
+            } else {
+                last = 0
+            }
+        }
+        pbl_embed_health_set_minutes(Int32(clamping: Int(start.timeIntervalSince1970)), steps, filled, steps.count)
     }
 
     func sendHeartRate(_ bpm: Double, at date: Date) {

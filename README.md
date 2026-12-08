@@ -114,7 +114,12 @@ today's steps, distance, active and resting calories and exercise minutes; last 
 (Apple's stages become Pebble sleep sessions, deep sleep the restful periods, through
 `pbl_embed_health_set_sleep`); and the latest heart rate with the time it was measured
 (`pbl_embed_health_set_heart_rate`), which fills the Health app's heart-rate card and
-watchfaces' `HealthMetricHeartRateBPM`. Height, weight, age and sex come from Apple Health too.
+watchfaces' `HealthMetricHeartRateBPM`. Steps and heart rate of every minute since the start
+of yesterday go in too (`pbl_embed_health_set_minutes`, from Apple Health's per-minute
+statistics, each heart-rate reading standing for up to 10 minutes after it). They fill the
+heart-rate chart and today's range, the minutes in each heart-rate zone (by the user's
+thresholds), and `health_service_get_minute_history` for apps. Height, weight, age and sex come
+from Apple Health too.
 
 **watchOS lifecycle and battery.** StoneFruit doesn't fight suspension: no workout session or
 background audio. An extended runtime session keeps the screen on only while an app transfers.
@@ -239,7 +244,8 @@ now-playing info, play/pause, next/previous.
   - Sharp, LCD and raw screen modes
   - Bezel buttons and the full-screen gear, driven by XCUITest taps
   - Pebble Health filled from Apple Health: steps, sleep (7 h 30 min from staged samples),
-    heart rate card
+    heart rate card, the heart-rate chart, today's range and time in zones from a day of
+    per-minute data
   - Motion paused when hidden and when no app samples it; wake-up rates above measured with
     `top`
   - Relaunch snapshot written on going to the background
@@ -265,9 +271,8 @@ now-playing info, play/pause, next/previous.
 - PebbleKit iOS/Android companions (separate phone apps with Pebble's library built in) can't
   connect: only StoneFruit's own iPhone app can talk to its watch app, and an Apple Watch pairs
   only with an iPhone.
-- Pebble Health from Apple Health trails by up to 3 minutes. The heart-rate charts (today's
-  range, time in zones) stay empty: they need per-minute history StoneFruit doesn't send.
-  Weekly averages fill in only from days StoneFruit ran.
+- Pebble Health from Apple Health trails by up to 3 minutes. Weekly averages fill in only from
+  days StoneFruit ran.
 - Watchfaces update at most every 5 s while the wrist is down: PebbleOS can't draw future
   frames for watchOS to show in advance.
 - Many store apps are from 2013–2016 and depend on services that are gone (settings pages,

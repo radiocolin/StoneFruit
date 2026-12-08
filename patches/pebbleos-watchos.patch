@@ -654,10 +654,18 @@ index 65a3cec..c3a58ea 100644
  
  static void prv_install_file(const char *path) {
 diff --git a/pebble/services/activity/activity.c b/pebble/services/activity/activity.c
-index d24d42d..2a3496f 100644
+index d24d42d..114003e 100644
 --- a/pebble/services/activity/activity.c
 +++ b/pebble/services/activity/activity.c
-@@ -1014,10 +1014,17 @@ static void prv_start_tracking_cb(void *context) {
+@@ -29,6 +29,7 @@
+ #include <pebble/services/activity/activity_insights.h>
+ #include <pebble/services/activity/activity_private.h>
+ #include <pebble/services/activity/health_permission.h>
++#include <pebble/services/activity/hr_util.h>
+ #include <pebble/services/alarms/alarm.h>
+ #include <pebble/services/battery/battery_charger.h>
+ #include <pebble/services/blob_db/health_db.h>
+@@ -1014,10 +1015,17 @@ static void prv_start_tracking_cb(void *context) {
      // Subscribe to the accelerometer from SysWorkq
      s_activity_state.test_mode = test_mode;
      if (!test_mode) {
@@ -675,7 +683,41 @@ index d24d42d..2a3496f 100644
  
        // Subscribe to get heart rate updates and create our measurement logging
        // session if an hrm is present
-@@ -1906,3 +1913,110 @@ void activity_test_set_sleep_history() {
+@@ -1403,10 +1411,20 @@ typedef struct {
+   HealthMinuteData minute_data[];
+ } ActivityMinuteHistoryRequest;
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++static bool prv_embed_minute_history(HealthMinuteData *minute_data, uint32_t *num_records,
++                                     time_t *utc_start);
++static bool prv_embed_minute_heart_rate(uint8_t *bpm, uint32_t num_minutes, time_t utc_start);
++#endif
++
+ static bool prv_get_minute_history_handler(ActivityBgRequest *base) {
+   ActivityMinuteHistoryRequest *req = (ActivityMinuteHistoryRequest *)base;
++#ifdef CONFIG_POSIX_EMBEDDED
++  return prv_embed_minute_history(req->minute_data, &req->num_records, &req->utc_start);
++#else
+   return activity_algorithm_get_minute_history(req->minute_data, &req->num_records,
+                                                &req->utc_start);
++#endif
+ }
+ 
+ bool activity_get_minute_history(HealthMinuteData *minute_data, uint32_t *num_records,
+@@ -1486,8 +1504,12 @@ typedef struct {
+ 
+ static bool prv_get_minute_heart_rate_handler(ActivityBgRequest *base) {
+   ActivityMinuteHeartRateRequest *req = (ActivityMinuteHeartRateRequest *)base;
++#ifdef CONFIG_POSIX_EMBEDDED
++  return prv_embed_minute_heart_rate(req->heart_rate_bpm, req->num_minutes, req->utc_start);
++#else
+   return activity_algorithm_get_minute_heart_rate(req->heart_rate_bpm, req->num_minutes,
+                                                   req->utc_start);
++#endif
+ }
+ 
+ bool activity_get_minute_heart_rate(uint8_t *heart_rate_bpm, uint32_t num_minutes,
+@@ -1906,3 +1928,213 @@ void activity_test_set_sleep_history() {
  
    prv_write_metric_history(ActivitySettingsKeySleepTotalMinutesHistory, &sleep_history);
  }
@@ -769,6 +811,109 @@ index d24d42d..2a3496f 100644
 +
 +static void prv_embed_sleep_isr(void *arg) {
 +  (void)pbl_sys_work_call_from_isr(prv_embed_apply_sleep, nullptr);
++}
++
++// Minute data from the host: steps and heart rate of each minute from start_utc on.
++#define EMBED_MAX_MINUTES (2 * PBL_MIN_PER_DAY + PBL_MIN_PER_HOUR)
++
++static uint8_t s_embed_steps[EMBED_MAX_MINUTES];
++static uint8_t s_embed_bpm_min[EMBED_MAX_MINUTES];
++static time_t s_embed_minutes_start;
++static uint32_t s_embed_minutes_count;
++
++static uint8_t s_pending_steps[EMBED_MAX_MINUTES];
++static uint8_t s_pending_bpm_min[EMBED_MAX_MINUTES];
++static time_t s_pending_minutes_start;
++static uint32_t s_pending_minutes_count;
++
++static void prv_embed_apply_minutes(void *data) {
++  if (!s_activity_initialized) {
++    return;
++  }
++  ActivityState *state = activity_private_state();
++  const time_t midnight = time_util_get_midnight_of(pbl_realtime());
++  int32_t zone_minutes[HRZoneCount] = {0};
++
++  pbl_mutex_lock(&state->mutex, PBL_FOREVER);
++  {
++    memcpy(s_embed_steps, s_pending_steps, s_pending_minutes_count);
++    memcpy(s_embed_bpm_min, s_pending_bpm_min, s_pending_minutes_count);
++    s_embed_minutes_start = s_pending_minutes_start;
++    s_embed_minutes_count = s_pending_minutes_count;
++
++    // Today's minutes in each heart rate zone, by the user's thresholds.
++    for (uint32_t i = 0; i < s_embed_minutes_count; i++) {
++      const time_t t = s_embed_minutes_start + (time_t)i * PBL_SEC_PER_MIN;
++      if (t >= midnight && s_embed_bpm_min[i] != 0) {
++        zone_minutes[hr_util_get_hr_zone(s_embed_bpm_min[i])]++;
++      }
++    }
++    state->hr.metrics.minutes_in_zone[HRZone_Zone1] = zone_minutes[HRZone_Zone1];
++    state->hr.metrics.minutes_in_zone[HRZone_Zone2] = zone_minutes[HRZone_Zone2];
++    state->hr.metrics.minutes_in_zone[HRZone_Zone3] = zone_minutes[HRZone_Zone3];
++  }
++  pbl_mutex_unlock(&state->mutex);
++}
++
++static void prv_embed_minutes_isr(void *arg) {
++  (void)pbl_sys_work_call_from_isr(prv_embed_apply_minutes, nullptr);
++}
++
++//! pebbleos_embed.h: steps and heart rate per minute, replacing any before.
++void pbl_embed_health_set_minutes(int32_t start_utc, const uint8_t *steps, const uint8_t *bpm,
++                                  size_t count) {
++  count = PBL_MIN(count, EMBED_MAX_MINUTES);
++  memcpy(s_pending_steps, steps, count);
++  memcpy(s_pending_bpm_min, bpm, count);
++  s_pending_minutes_start = start_utc - (start_utc % PBL_SEC_PER_MIN);
++  s_pending_minutes_count = count;
++  pbl_posix_irq_run(prv_embed_minutes_isr, nullptr);
++}
++
++// Index of the minute containing utc in the host's minutes, or -1.
++static int32_t prv_embed_minute_index(time_t utc) {
++  if (utc < s_embed_minutes_start) {
++    return -1;
++  }
++  const time_t i = (utc - s_embed_minutes_start) / PBL_SEC_PER_MIN;
++  return (i < (time_t)s_embed_minutes_count) ? (int32_t)i : -1;
++}
++
++static bool prv_embed_minute_heart_rate(uint8_t *bpm, uint32_t num_minutes, time_t utc_start) {
++  ActivityState *state = activity_private_state();
++  pbl_mutex_lock(&state->mutex, PBL_FOREVER);
++  for (uint32_t i = 0; i < num_minutes; i++) {
++    const int32_t at = prv_embed_minute_index(utc_start + (time_t)i * PBL_SEC_PER_MIN);
++    bpm[i] = (at >= 0) ? s_embed_bpm_min[at] : 0;
++  }
++  pbl_mutex_unlock(&state->mutex);
++  return true;
++}
++
++static bool prv_embed_minute_history(HealthMinuteData *minute_data, uint32_t *num_records,
++                                     time_t *utc_start) {
++  ActivityState *state = activity_private_state();
++  pbl_mutex_lock(&state->mutex, PBL_FOREVER);
++  time_t start = *utc_start - (*utc_start % PBL_SEC_PER_MIN);
++  if (start < s_embed_minutes_start) {
++    start = s_embed_minutes_start;
++  }
++  const int32_t first = prv_embed_minute_index(start);
++  uint32_t n = 0;
++  if (first >= 0) {
++    n = PBL_MIN(*num_records, s_embed_minutes_count - (uint32_t)first);
++    for (uint32_t i = 0; i < n; i++) {
++      minute_data[i] = (HealthMinuteData){
++        .steps = s_embed_steps[first + i],
++        .heart_rate_bpm = s_embed_bpm_min[first + i],
++        .light = AmbientLightLevelUnknown,
++      };
++    }
++  }
++  pbl_mutex_unlock(&state->mutex);
++  *num_records = n;
++  *utc_start = start;
++  return true;
 +}
 +
 +//! pebbleos_embed.h: the host's sleep of the last night, replacing any before.
@@ -1089,10 +1234,10 @@ index 0000000..79d2bed
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 0000000..227606e
+index 0000000..23a83c2
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,120 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -1196,6 +1341,12 @@ index 0000000..227606e
 +//! Replaces all sleep Pebble Health knows of. At most 32 entries.
 +void pbl_embed_health_set_sleep(const int32_t *start_utc, const uint16_t *minutes,
 +                                const bool *restful, size_t count);
++
++//! Steps and heart rate (0: none) of each minute from start_utc, at most two days and an hour,
++//! replacing any before. Serves the Health app's charts, heart rate zone minutes and apps'
++//! minute history.
++void pbl_embed_health_set_minutes(int32_t start_utc, const uint8_t *steps, const uint8_t *bpm,
++                                  size_t count);
 +
 +//! Writes the flash file's changes to storage, e.g. when the application goes to the background,
 +//! where it may be terminated.
