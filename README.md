@@ -34,7 +34,9 @@ health data, music and HomeKit.
 
 The Pebble's buttons sit along the edges of the watch's screen, and the Digital Crown scrolls.
 Where Apple has a better service than the Pebble did, StoneFruit uses it: weather comes from
-WeatherKit, Pebble Health from Apple Health, and Quiet Time can follow Focus.
+WeatherKit, Pebble Health from Apple Health, and Quiet Time can follow Focus. When a Pebble app
+asks for dictation, watchOS opens its own dictation, Scribble and keyboard instead. In Low Power
+Mode, watchfaces update once a minute rather than every second.
 
 ## Building
 

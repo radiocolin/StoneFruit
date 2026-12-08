@@ -185,6 +185,9 @@ enum DebugCommands {
             }
         case "phone":
             if parts.count > 1 { engine.sensors.setPhoneConnected(parts[1] == "1") }
+        case "saver":
+            // saver on|off|auto
+            if parts.count > 1 { BatterySaver.shared.forced = parts[1] == "auto" ? nil : parts[1] == "on" }
         case "focus":
             FocusBridge.shared.check()
         default:

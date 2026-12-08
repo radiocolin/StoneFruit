@@ -544,6 +544,199 @@ index 0d885c0..11d0b70 100644
  #error "Use pebble/applib/compass_service.c instead if we don't have a magnetometer"
  #endif
  
+diff --git a/pebble/applib/tick_timer_service.c b/pebble/applib/tick_timer_service.c
+index 590a2b2..7c59535 100644
+--- a/pebble/applib/tick_timer_service.c
++++ b/pebble/applib/tick_timer_service.c
+@@ -19,6 +19,17 @@
+ #include <process_state/worker_state/worker_state.h>
+ #include <syscall/syscall.h>
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++#include <pebbleos_embed.h>
++
++// Battery saver: watchfaces tick once a minute, so second hands and per-second animations stop.
++static volatile bool s_battery_saver;
++
++void pbl_embed_set_battery_saver(bool enabled) {
++  s_battery_saver = enabled;
++}
++#endif
++
+ // ----------------------------------------------------------------------------------------------------
+ static TickTimerServiceState *prv_get_state(PebbleTask task) {
+   if (task == PebbleTask_Unknown) {
+@@ -66,6 +77,12 @@ static void do_handle(PebbleEvent *e, void *context) {
+     }
+   }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (s_battery_saver && pebble_task_get_current() == PebbleTask_App && sys_app_is_watchface()) {
++    units_changed &= ~SECOND_UNIT;
++  }
++#endif
++
+   bool is_24h = clock_is_24h_style();
+   bool format_changed = (is_24h != state->last_is_24h);
+   state->last_is_24h = is_24h;
+diff --git a/pebble/applib/voice/dictation_session.c b/pebble/applib/voice/dictation_session.c
+index 1cd2fb1..3dd0f39 100644
+--- a/pebble/applib/voice/dictation_session.c
++++ b/pebble/applib/voice/dictation_session.c
+@@ -64,6 +64,11 @@ DictationSession *dictation_session_create(uint32_t buffer_size,
+   // capability flag set, which is what we want.
+   bool from_app = (pebble_task_get_current() == PebbleTask_App) &&
+                   !app_install_id_from_system(sys_process_manager_get_current_process_id());
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (voice_window_host_dictation()) {
++    from_app = false;
++  }
++#endif
+   if (from_app && !sys_system_pp_has_capability(PBL_PP_CAP_VOICE_API)) {
+     PBL_LOG_WRN(
+         "No phone connected or phone app does not support app-initiated dictation sessions");
+diff --git a/pebble/applib/voice/voice_window.c b/pebble/applib/voice/voice_window.c
+index bc99881..4e65ad7 100644
+--- a/pebble/applib/voice/voice_window.c
++++ b/pebble/applib/voice/voice_window.c
+@@ -1347,6 +1347,93 @@ static void prv_voice_window_push(VoiceUiData *data) {
+   prv_window_push(window);
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++// Dictation by the host: instead of recording and sending audio to a phone, the host asks for
++// the text in its own way (on watchOS, its dictation, Scribble and keyboard) and hands it back.
++#include <pbl/kernel/work.h>
++#include <pbl_arch_posix.h>
++#include <pebbleos_embed.h>
++#include <process_management/process_manager.h>
++#include <kernel/event_loop.h>
++
++static pbl_embed_dictation_cb s_embed_dictation_cb;
++static void *s_embed_dictation_ctx;
++static VoiceUiData *s_embed_pending;
++static PebbleTask s_embed_task;
++static char s_embed_text[512];
++static bool s_embed_has_text;
++
++void pbl_embed_set_dictation_callback(pbl_embed_dictation_cb cb, void *ctx) {
++  s_embed_dictation_ctx = ctx;
++  s_embed_dictation_cb = cb;
++}
++
++bool voice_window_host_dictation(void) {
++  return s_embed_dictation_cb != nullptr;
++}
++
++//! On the task that asked: the text into the session's buffer, then the result event.
++static void prv_embed_deliver(void *unused) {
++  VoiceUiData *data = s_embed_pending;
++  s_embed_pending = nullptr;
++  if (!data) {
++    return;
++  }
++  DictationSessionStatus result = DictationSessionStatusFailureTranscriptionRejected;
++  if (s_embed_has_text && s_embed_text[0]) {
++    const size_t len = strlen(s_embed_text);
++    if (data->buffer_size == 0) {
++      applib_free(data->message);
++      data->message = applib_malloc(len + 1);
++      if (data->message) {
++        memcpy(data->message, s_embed_text, len + 1);
++      }
++    } else if (data->message) {
++      strncpy(data->message, s_embed_text, data->buffer_size - 1);
++      data->message[data->buffer_size - 1] = '\0';
++    }
++    if (data->message) {
++      data->message_len = strlen(data->message);
++      data->timestamp = sys_get_time();
++      result = DictationSessionStatusSuccess;
++    } else {
++      result = DictationSessionStatusFailureInternalError;
++    }
++  }
++  data->state = StateStart;
++  PebbleEvent event = {
++    .type = PEBBLE_DICTATION_EVENT,
++    .dictation = {
++      .result = result,
++      .text = (result == DictationSessionStatusSuccess) ? data->message : nullptr,
++      .timestamp = (result == DictationSessionStatusSuccess) ? data->timestamp : 0,
++    }
++  };
++  sys_send_pebble_event_to_kernel(&event);
++}
++
++static void prv_embed_route(void *unused) {
++  if (s_embed_task == PebbleTask_KernelMain) {
++    launcher_task_add_callback(prv_embed_deliver, nullptr);
++  } else {
++    process_manager_send_callback_event_to_process(s_embed_task, prv_embed_deliver, nullptr);
++  }
++}
++
++static void prv_embed_result_isr(void *unused) {
++  (void)pbl_sys_work_call_from_isr(prv_embed_route, nullptr);
++}
++
++void pbl_embed_dictation_result(const char *text) {
++  s_embed_has_text = text != nullptr;
++  if (text) {
++    strncpy(s_embed_text, text, sizeof(s_embed_text) - 1);
++    s_embed_text[sizeof(s_embed_text) - 1] = '\0';
++  }
++  pbl_posix_irq_run(prv_embed_result_isr, nullptr);
++}
++#endif
++
+ // External interface
+ /////////////////////////////////////////////////////////////////////////////////
+ 
+@@ -1378,6 +1465,15 @@ void voice_window_destroy(VoiceWindow *voice_window) {
+ }
+ 
+ DictationSessionStatus voice_window_push(VoiceWindow *voice_window) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (s_embed_dictation_cb) {
++    s_embed_pending = voice_window;
++    s_embed_task = pebble_task_get_current();
++    voice_window->state = StateStart;
++    s_embed_dictation_cb(voice_window->session_type, s_embed_dictation_ctx);
++    return DictationSessionStatusSuccess;
++  }
++#endif
+   if (!connection_service_peek_pebble_app_connection()) {
+     if (voice_window->show_error_dialog) {
+       prv_push_bt_dialog(voice_window);
+@@ -1395,6 +1491,11 @@ DictationSessionStatus voice_window_push(VoiceWindow *voice_window) {
+ }
+ 
+ void voice_window_pop(VoiceWindow *voice_window) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (s_embed_pending == voice_window) {
++    s_embed_pending = nullptr;
++  }
++#endif
+   sys_light_reset_to_timed_mode();
+   prv_cancel_dictation(voice_window);
+ 
+diff --git a/pebble/applib/voice/voice_window_private.h b/pebble/applib/voice/voice_window_private.h
+index 53a58a2..1b415b4 100644
+--- a/pebble/applib/voice/voice_window_private.h
++++ b/pebble/applib/voice/voice_window_private.h
+@@ -89,6 +89,11 @@ typedef struct VoiceUiData {
+ 
+ void voice_window_lose_focus(VoiceWindow *voice_window);
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++//! Whether the host takes dictation itself, so no phone is needed.
++bool voice_window_host_dictation(void);
++#endif
++
+ void voice_window_regain_focus(VoiceWindow *voice_window);
+ 
+ void voice_window_transcription_dialog_keep_alive_on_select(VoiceWindow *voice_window,
 diff --git a/pebble/apps/system/health/card_view.c b/pebble/apps/system/health/card_view.c
 index 4b8e866..16961a7 100644
 --- a/pebble/apps/system/health/card_view.c
@@ -1627,10 +1820,10 @@ index 0000000..79d2bed
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 0000000..c0a8997
+index 0000000..0e43d24
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,166 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -1773,6 +1966,16 @@ index 0000000..c0a8997
 +//! the activity session type: 5 walk, 6 run, 7 open workout.
 +typedef void (*pbl_embed_workout_cb)(int state, int type, void *ctx);
 +void pbl_embed_set_workout_callback(pbl_embed_workout_cb cb, void *ctx);
++
++//! Dictation by the host. When set, a Pebble app's dictation session calls @p cb (on the app's
++//! task) instead of recording audio; @p session_type is 0 for dictation, 1 for NLP. The host
++//! answers with pbl_embed_dictation_result: the text, or NULL if the user cancelled.
++typedef void (*pbl_embed_dictation_cb)(int session_type, void *ctx);
++void pbl_embed_set_dictation_callback(pbl_embed_dictation_cb cb, void *ctx);
++void pbl_embed_dictation_result(const char *text);
++
++//! Battery saver: watchfaces get one tick a minute instead of one a second.
++void pbl_embed_set_battery_saver(bool enabled);
 +
 +//! Turns Quiet Time on or off, as its manual toggle does.
 +void pbl_embed_set_do_not_disturb(bool enabled);

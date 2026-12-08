@@ -129,6 +129,8 @@ final class PebbleEngine {
         Alarms.shared.start()
         WorkoutBridge.shared.start()
         FocusBridge.shared.start()
+        TextInput.shared.start()
+        BatterySaver.shared.start()
         phone.onSessionOpened = { [sensors] in
             Task { @MainActor in
                 WeatherService.shared.refresh()
@@ -218,9 +220,19 @@ final class PebbleEngine {
     private var visibility = Visibility.active
     private var lastRender = Date.distantPast
     private static let dimmedInterval: TimeInterval = 5
+    /// In battery saver, the most often frames are drawn while StoneFruit is in front.
+    private static let saverInterval: TimeInterval = 0.25
 
     private func renderWhenAllowed() {
         switch visibility {
+        case .active where BatterySaver.shared.isOn:
+            let wait = Self.saverInterval - Date().timeIntervalSince(lastRender)
+            if wait <= 0 {
+                renderScheduled.clear()
+                render()
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.renderWhenAllowed() }
+            }
         case .active:
             renderScheduled.clear()
             render()

@@ -21,6 +21,7 @@
 		2A4851175C8F7150E6ACCDF6 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 073DDA281DB69AD3DF1A08A6 /* SettingsView.swift */; };
 		31DD341C6C7B5D0B54AC987C /* WatchAppPrefs.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1ACA6F9329BA0C6546692F7 /* WatchAppPrefs.swift */; };
 		34BC3BF69C6E4DDD26A84AE5 /* TimelineTables.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5389FCC531877CB242861D43 /* TimelineTables.swift */; };
+		37372FACAE43EA57DE8794C3 /* DictationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF934DAEEC8EACBF9802A6F1 /* DictationTests.swift */; };
 		37574DE76D0F5B10B9DCBFF1 /* StoneFruitWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = E90CEDAC4330473D67537C39 /* StoneFruitWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		398904AE50FFF4D114264490 /* StoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40E7942F47B56F3CFE465BAE /* StoreTests.swift */; };
 		3A52708BDB14C245C3FFF8AD /* PKJSRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE075F3C88DBFFAD4DF9E97E /* PKJSRuntime.swift */; };
@@ -32,6 +33,7 @@
 		44A95A76B2C4824EDDC0D91E /* ReadmeScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FC567E2B23917FEBBC2EFD6 /* ReadmeScreenshotTests.swift */; };
 		4558AA51F39801D57D9A8C5A /* SettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 439B8503DD4A8D212CC1230F /* SettingsTests.swift */; };
 		4625C444A6F2D8004B596ADD /* ConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F4994002E5B6C9B8B07A216 /* ConfigTests.swift */; };
+		48701E78487120CD26C2CA4C /* TextInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BFB0994DA2632E1E3BE0B85 /* TextInput.swift */; };
 		4B5656C867EB56B50029B54F /* HomePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF73DD35388A0E1EBBFB2654 /* HomePlugin.swift */; };
 		4C1410A584CE3393C40FCAE3 /* ConfigWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AD6E43A6C9C57BA7812D6E8 /* ConfigWebView.swift */; };
 		4CF96B4ACA7FC2CE300C2C93 /* CompanionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4BAD87B1E092447C8D96DB7 /* CompanionView.swift */; };
@@ -41,6 +43,7 @@
 		75973A0C0C5EDAFDDF124A9E /* ScreenRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C761374C37EDA9D9DAF9B8B8 /* ScreenRenderer.swift */; };
 		7E7563A163F9C3BCA8E4D1F3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E0513DDCD59515565F02A7E7 /* Assets.xcassets */; };
 		80C553F8501EF0E3470C5BC0 /* PebbleSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 336A1669E86CE4CA679EDAE7 /* PebbleSettingsView.swift */; };
+		83B34EABB02DF3C263279F88 /* BatterySaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 984F57D5FBEBCA44CAD7F479 /* BatterySaver.swift */; };
 		87A21CCA4CECEB0C6F2D0754 /* StoreViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F12983405FC23938B24A0 /* StoreViews.swift */; };
 		89C97883275130DFE11B8C6D /* Alarms.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF22367F2F47B8211CEED6B9 /* Alarms.swift */; };
 		8AD032D396CCE5EA484F2CCA /* PluginHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3601959E1105C5B4958A4A50 /* PluginHost.swift */; };
@@ -152,6 +155,7 @@
 		1F1A8F78A8EDE1BB7C419A65 /* SensorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SensorBridge.swift; sourceTree = "<group>"; };
 		223C4595215C59C279D18DAD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		24DCB86B559EDE60D87B15DB /* AppMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMessage.swift; sourceTree = "<group>"; };
+		2BFB0994DA2632E1E3BE0B85 /* TextInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextInput.swift; sourceTree = "<group>"; };
 		2C137A4125C84C1B5C45A3CD /* AppleWeather.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleWeather.swift; sourceTree = "<group>"; };
 		2DF9B16669458D100960E135 /* CalendarSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarSync.swift; sourceTree = "<group>"; };
 		2E91681B2C050CDF3D58E3C1 /* AppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdater.swift; sourceTree = "<group>"; };
@@ -184,6 +188,7 @@
 		8338F9D26A51E49659010402 /* LauncherOrder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherOrder.swift; sourceTree = "<group>"; };
 		879747069CD666AAFFC9E2BB /* CompanionApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionApp.swift; sourceTree = "<group>"; };
 		9585B38F562275B834064F5D /* WatchAppSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchAppSettingsView.swift; sourceTree = "<group>"; };
+		984F57D5FBEBCA44CAD7F479 /* BatterySaver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatterySaver.swift; sourceTree = "<group>"; };
 		9EC149DB8E1C3171358359CF /* DeveloperConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperConnection.swift; sourceTree = "<group>"; };
 		A10F12983405FC23938B24A0 /* StoreViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreViews.swift; sourceTree = "<group>"; };
 		A1DC72E808D1414165F11CF8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -195,6 +200,7 @@
 		AE94DB029DE3374E633996B7 /* Notifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications.swift; sourceTree = "<group>"; };
 		BABD61F426F383AD33F34F39 /* ArrangeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArrangeView.swift; sourceTree = "<group>"; };
 		BDADD65D0E9514CFF1A692F1 /* RemindersSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemindersSync.swift; sourceTree = "<group>"; };
+		BF934DAEEC8EACBF9802A6F1 /* DictationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationTests.swift; sourceTree = "<group>"; };
 		C761374C37EDA9D9DAF9B8B8 /* ScreenRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRenderer.swift; sourceTree = "<group>"; };
 		C8F0777968A39E987D43E35C /* TimelineEmulator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineEmulator.swift; sourceTree = "<group>"; };
 		CA7FB130A0FB51FC0AA41FC3 /* StoneFruitWatchUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StoneFruitWatchUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -248,6 +254,7 @@
 			isa = PBXGroup;
 			children = (
 				EF5D17892FF54BAC40EBF119 /* BezelTests.swift */,
+				BF934DAEEC8EACBF9802A6F1 /* DictationTests.swift */,
 				DC1348D75A58C1F853513C99 /* ReadmeScreenshotTests.swift */,
 			);
 			path = WatchUITests;
@@ -380,6 +387,7 @@
 				FF22367F2F47B8211CEED6B9 /* Alarms.swift */,
 				2C137A4125C84C1B5C45A3CD /* AppleWeather.swift */,
 				A1DC72E808D1414165F11CF8 /* Assets.xcassets */,
+				984F57D5FBEBCA44CAD7F479 /* BatterySaver.swift */,
 				61E0D7E01C3AE5E11E52D3B7 /* CompanionReceiver.swift */,
 				F8471E5CF6FB3F38C6F99BEE /* DebugCommands.swift */,
 				520F33F941D062D88FE156AF /* FocusBridge.swift */,
@@ -393,6 +401,7 @@
 				073DDA281DB69AD3DF1A08A6 /* SettingsView.swift */,
 				E96512F719E798A32E6A6D39 /* StoneFruitApp.swift */,
 				D8412B2B1B6A5FC97DFFCA0F /* StoneFruitWatch.entitlements */,
+				2BFB0994DA2632E1E3BE0B85 /* TextInput.swift */,
 				F1ACA6F9329BA0C6546692F7 /* WatchAppPrefs.swift */,
 				E6D580DA759AD9408EDB38A5 /* WatchRootView.swift */,
 				5A7AF7A102746D69A060B41C /* WatchSettings.swift */,
@@ -662,6 +671,7 @@
 			files = (
 				89C97883275130DFE11B8C6D /* Alarms.swift in Sources */,
 				CAA1B64359CF53DFD7615741 /* AppleWeather.swift in Sources */,
+				83B34EABB02DF3C263279F88 /* BatterySaver.swift in Sources */,
 				A1B937830ABE542F484B7647 /* CompanionKeys.swift in Sources */,
 				258BF54A17AEF00C3C623E81 /* CompanionReceiver.swift in Sources */,
 				ED8EA618E119422A52358F22 /* DebugCommands.swift in Sources */,
@@ -674,6 +684,7 @@
 				4304EFCC5FB4FFF33284C018 /* SensorBridge.swift in Sources */,
 				2A4851175C8F7150E6ACCDF6 /* SettingsView.swift in Sources */,
 				CACCDC6A454A6753C68737EF /* StoneFruitApp.swift in Sources */,
+				48701E78487120CD26C2CA4C /* TextInput.swift in Sources */,
 				31DD341C6C7B5D0B54AC987C /* WatchAppPrefs.swift in Sources */,
 				E9E7924E0C8A03828BB7C9D8 /* WatchRootView.swift in Sources */,
 				A8E88B65A4AB45211BD203ED /* WatchSettings.swift in Sources */,
@@ -702,6 +713,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				3DBF3E73132BBD60E8F0DC04 /* BezelTests.swift in Sources */,
+				37372FACAE43EA57DE8794C3 /* DictationTests.swift in Sources */,
 				E994A23DF6D0FEA279231C2A /* ReadmeScreenshotTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
