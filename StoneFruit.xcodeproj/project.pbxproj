@@ -59,6 +59,7 @@
 		CBC25996303BB38A643B541A /* StoneFruitWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D1E6AEC8D79119218DA829 /* StoneFruitWidget.swift */; };
 		D617C375E24C6C5DE63C075F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1DC72E808D1414165F11CF8 /* Assets.xcassets */; };
 		DDC9871BC2E96529B70DB729 /* CalendarSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DF9B16669458D100960E135 /* CalendarSync.swift */; };
+		DE756B9B07B9C9740BF97EBF /* LibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52CF2158668897F331960F50 /* LibraryTests.swift */; };
 		E61D2883F06D6B006310751E /* WeatherService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65B95C66B22E9AFD1BFA849A /* WeatherService.swift */; };
 		E9E7924E0C8A03828BB7C9D8 /* WatchRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6D580DA759AD9408EDB38A5 /* WatchRootView.swift */; };
 		ED8EA618E119422A52358F22 /* DebugCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8471E5CF6FB3F38C6F99BEE /* DebugCommands.swift */; };
@@ -158,6 +159,7 @@
 		460169B738035D1A4D5FC6A4 /* StoneFruitUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = StoneFruitUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		512D1A51E8045E33D79B3959 /* PebbleOS.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = PebbleOS.xcframework; path = Frameworks/PebbleOS.xcframework; sourceTree = "<group>"; };
 		520F33F941D062D88FE156AF /* FocusBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusBridge.swift; sourceTree = "<group>"; };
+		52CF2158668897F331960F50 /* LibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryTests.swift; sourceTree = "<group>"; };
 		5389FCC531877CB242861D43 /* TimelineTables.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineTables.swift; sourceTree = "<group>"; };
 		5393AED264E81E4092956E74 /* StoneFruit Face.pbw */ = {isa = PBXFileReference; path = "StoneFruit Face.pbw"; sourceTree = "<group>"; };
 		5A7AF7A102746D69A060B41C /* WatchSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSettings.swift; sourceTree = "<group>"; };
@@ -346,6 +348,7 @@
 			isa = PBXGroup;
 			children = (
 				0F4994002E5B6C9B8B07A216 /* ConfigTests.swift */,
+				52CF2158668897F331960F50 /* LibraryTests.swift */,
 				439B8503DD4A8D212CC1230F /* SettingsTests.swift */,
 				40E7942F47B56F3CFE465BAE /* StoreTests.swift */,
 				820411545277F078AD1A0A0D /* TourTests.swift */,
@@ -663,6 +666,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4625C444A6F2D8004B596ADD /* ConfigTests.swift in Sources */,
+				DE756B9B07B9C9740BF97EBF /* LibraryTests.swift in Sources */,
 				4558AA51F39801D57D9A8C5A /* SettingsTests.swift in Sources */,
 				398904AE50FFF4D114264490 /* StoreTests.swift in Sources */,
 				448267BBEF5B0DF3C8ED5268 /* TourTests.swift in Sources */,

@@ -139,7 +139,7 @@ struct StoreView: View {
                 }
         }
         // On the stack, so that pushed pages (See all, categories) get it too.
-        .environment(\.storeNavigate) { path.append($0) }
+        .environment(\.storeNavigate, StoreNavigator { path.append($0) })
     }
 
     @ViewBuilder
@@ -377,7 +377,15 @@ struct StoreGrid: View {
 
 extension EnvironmentValues {
     /// Pushes a store page, from views that cannot use NavigationLink.
-    @Entry var storeNavigate: (StoreRoute) -> Void = { _ in }
+    @Entry var storeNavigate = StoreNavigator { _ in }
+}
+
+/// Pushes a store page. A struct rather than a bare closure, so the environment can compare it:
+/// it is set once, so every value counts as the same.
+struct StoreNavigator: Equatable {
+    let push: (StoreRoute) -> Void
+    func callAsFunction(_ route: StoreRoute) { push(route) }
+    static func == (lhs: Self, rhs: Self) -> Bool { true }
 }
 
 /// A whole collection or category, a page at a time, with its own search and filters, as a

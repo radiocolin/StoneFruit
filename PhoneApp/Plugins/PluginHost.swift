@@ -156,7 +156,7 @@ final class PluginHost {
 
     // MARK: Sources
 
-    final class Subscription {
+    @MainActor final class Subscription {
         weak var consumer: PKJSRuntime?
         let id: Int
         let plugin: PluginInfo

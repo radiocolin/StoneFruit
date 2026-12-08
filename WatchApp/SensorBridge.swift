@@ -40,7 +40,7 @@ final class SensorBridge: @unchecked Sendable {
     }
 
     func start() {
-        queue.async {
+        queue.async { [self] in
             let t = DispatchSource.makeTimerSource(queue: self.queue)
             // Battery and time format don't change often; a wake-up a few minutes apart.
             t.schedule(deadline: .now() + 2, repeating: 180)

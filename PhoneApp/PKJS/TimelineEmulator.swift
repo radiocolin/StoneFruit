@@ -11,7 +11,7 @@ import Foundation
 /// service; subscriptions are recorded so apps that check them carry on.
 @MainActor
 enum TimelineEmulator {
-    static let hosts: Set<String> = ["timeline-api.getpebble.com", "timeline-api.rebble.io",
+    nonisolated static let hosts: Set<String> = ["timeline-api.getpebble.com", "timeline-api.rebble.io",
                                      "timeline-api.repebble.com"]
 
     // MARK: Tokens and subscriptions

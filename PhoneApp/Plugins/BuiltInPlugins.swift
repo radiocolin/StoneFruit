@@ -274,8 +274,7 @@ enum BuiltInPlugins {
     }
 
     private static var weatherUsesFahrenheit: Bool {
-        if #available(iOS 16, *) { return Locale.current.measurementSystem == .us }
-        return !Locale.current.usesMetricSystem
+        Locale.current.measurementSystem == .us
     }
 
     // MARK: Weather

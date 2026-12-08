@@ -67,7 +67,10 @@ struct MyAppsView: View {
             List {
                 if !updater.available.isEmpty {
                     Section("Updates") {
-                        ForEach(library.apps.filter { updater.available[$0.uuid] != nil }) { app in
+                        // Their own ids: these apps are listed again below, and a list's rows must
+                        // all differ.
+                        ForEach(library.apps.filter { updater.available[$0.uuid] != nil },
+                                id: \.updateRowID) { app in
                             HStack {
                                 LibraryRow(app: app)
                                 Spacer()
@@ -84,8 +87,13 @@ struct MyAppsView: View {
                         Section(kind.rawValue) {
                             ForEach(apps) { app in
                                 NavigationLink(value: app) { LibraryRow(app: app) }
+                                    // By the app, not its row: rows move while a delete animates.
+                                    .swipeActions {
+                                        Button("Delete", systemImage: "trash", role: .destructive) {
+                                            link.remove(app)
+                                        }
+                                    }
                             }
-                            .onDelete { idx in idx.map { apps[$0] }.forEach(link.remove) }
                         }
                     }
                 }
@@ -492,4 +500,8 @@ struct PluginDetails: View {
     private var actions: [String] {
         plugin.actions.compactMap { $0["name"] as? String }.map { $0.replacingOccurrences(of: "_", with: " ") }
     }
+}
+
+private extension PebbleApp {
+    var updateRowID: String { "update-\(uuid.uuidString)" }
 }

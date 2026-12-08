@@ -265,7 +265,7 @@ final class PKJSRuntime: @unchecked Sendable {
                     self?.call("_pkjsGeo", [id, location.coordinate.latitude, location.coordinate.longitude,
                                             location.horizontalAccuracy, location.altitude, NSNull()])
                 } else {
-                    self?.call("_pkjsGeo", [id, 0, 0, 0, 0, error])
+                    self?.call("_pkjsGeo", [id, 0, 0, 0, 0, error.map { $0 as Any } ?? NSNull()])
                 }
             }
         } as @convention(block) (Int, Bool, Double) -> Void)

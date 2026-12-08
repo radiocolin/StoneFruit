@@ -96,7 +96,7 @@ final class PhoneLink: @unchecked Sendable {
 
     /// Opens a session, retrying until the watch answers.
     func start() {
-        queue.async {
+        queue.async { [self] in
             self.scheduleOpen()
             NotificationCenter.default.addObserver(
                 forName: .NSSystemTimeZoneDidChange, object: nil, queue: nil
