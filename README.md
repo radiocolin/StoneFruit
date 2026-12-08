@@ -14,10 +14,12 @@ sends notifications and calendar pins.
 | `PebbleOS/` | Upstream PebbleOS (submodule); the watchOS port is `patches/pebbleos-watchos.patch` |
 | `scripts/build-pebbleos.sh` | Builds the firmware for all watchOS slices → `Frameworks/PebbleOS.xcframework` |
 | `WatchApp/` | SwiftUI watch app: display, bezel buttons, Crown, touch, Pebble Protocol, sensors |
+| `WatchWidget/` | The complication that opens StoneFruit from the watch face |
 | `PhoneApp/` | SwiftUI iPhone companion: app store, app library, PebbleKit JS runtime, music, notifications, calendar |
 | `Shared/` | WatchConnectivity message keys |
 | `PebbleApps/stonefruit-face/` | A sample watchface built with the PebbleOS SDK (bundled in the iPhone app) |
 | `project.yml` | XcodeGen spec for `StoneFruit.xcodeproj` |
+| `scripts/pkjs-tests/` | PebbleKit JS runtime tests (WebSocket) and their echo server |
 
 ## Building
 
@@ -32,9 +34,17 @@ open StoneFruit.xcodeproj           # set your team, run the StoneFruit scheme
 is `patches/pebbleos-watchos.patch`, which `setup.sh` applies. Rebuild the firmware with
 `scripts/build-pebbleos.sh [emery|gabbro|flint]`.
 
+Watch UI tests (`WatchUITests`, scheme `StoneFruitWatch`) tap the real bezel and full-screen
+controls in the simulator; iPhone UI tests (`PhoneUITests`) cover the store, settings and app
+settings pages. Simulator helpers (debug builds): `scripts/run-watch-sim.sh`,
+`scripts/sim-cmd.sh "click select" "tap 100 120" "notify Hi|there" "install /path.pbw" "shake" "hr 64" "sleep" "phase background"`,
+`scripts/sim-shot.sh out.png`. Debug iPhone builds run a file as an app's PebbleKit JS with
+`-StoneFruitRunJS <path>`.
+
 On a real watch: set your Development Team on both targets, then run the `StoneFruit` scheme
 to your iPhone. The bundle IDs are `com.colinsentme.stonefruit` and
-`com.colinsentme.stonefruit.watchkitapp`; change them in `project.yml` for your own account.
+`com.colinsentme.stonefruit.watchkitapp`, and the complication is
+`com.colinsentme.stonefruit.watchkitapp.widgets`; change them in `project.yml` for your own account.
 
 ### Xcode Cloud and TestFlight
 
@@ -46,14 +56,13 @@ to your iPhone. The bundle IDs are `com.colinsentme.stonefruit` and
 
 Build numbers come from `CI_BUILD_NUMBER`, and `ITSAppUsesNonExemptEncryption` is set to
 `NO` (the apps use only HTTPS). A workflow that archives the `StoneFruit` scheme for iOS and
-deploys to TestFlight internal testing is all it needs.
+deploys to TestFlight internal testing is all it needs. Register all three bundle IDs in the
+developer portal first: Xcode Cloud's automatic signing can't create them, and the export
+fails with "No profiles for …" otherwise. Internal TestFlight builds don't go through App Review.
 
 ## License
 
 Apache License 2.0; see `LICENSE` and `NOTICE`. PebbleOS is Apache 2.0 as well.
-
-Watch UI tests (`WatchUITests`, scheme `StoneFruitWatch`) tap the real bezel and full-screen
-controls in the simulator. Simulator helpers (debug builds): `scripts/run-watch-sim.sh`, `scripts/sim-cmd.sh "click select" "tap 100 120" "notify Hi|there" "install /path.pbw" "shake"`, `scripts/sim-shot.sh out.png`.
 
 ## How it works
 
@@ -80,7 +89,7 @@ Support, so apps and settings persist.
 | --- | --- |
 | Left bezel | Back |
 | Right bezel | Up / Select / Down (press and hold work) |
-| Digital Crown | Up / Down |
+| Digital Crown | Up / Down (moves the selection the way a watchOS list scrolls) |
 | Double tap (Series 9+) | Select |
 | Touches on the screen | The Emery touchscreen |
 
@@ -93,11 +102,32 @@ modifier, which is public, though underscored.
   version and ping requests, and writes notifications and timeline pins into BlobDB.
 - `SensorBridge` speaks the QEMU serial protocol to the firmware's simulated drivers:
   - Apple Watch battery level and charging state
-  - Accelerometer at 25 Hz
+  - Accelerometer at 25 Hz, only while StoneFruit is in front and a Pebble app samples motion
+    (the firmware says when, through `pbl_embed_set_motion_callback`)
   - Wrist flicks → taps (backlight, tap service)
   - 12/24 h format
-  - HealthKit steps, calories, distance and heart rate (opt-in)
   - The vibration motor → Apple Watch haptics
+
+**Pebble Health from Apple Health** (opt-in). On the watch build PebbleOS's activity tracking
+reads no accelerometer: Apple Health has already counted. Every 3 minutes StoneFruit sends
+today's steps, distance, active and resting calories and exercise minutes; last night's sleep
+(Apple's stages become Pebble sleep sessions, deep sleep the restful periods, through
+`pbl_embed_health_set_sleep`); and the latest heart rate with the time it was measured
+(`pbl_embed_health_set_heart_rate`), which fills the Health app's heart-rate card and
+watchfaces' `HealthMetricHeartRateBPM`. Height, weight, age and sex come from Apple Health too.
+
+**watchOS lifecycle and battery.** StoneFruit doesn't fight suspension: no workout session or
+background audio. An extended runtime session keeps the screen on only while an app transfers.
+
+- In front, frames render as PebbleOS draws them; wrist down (Always On), at most every 5 s;
+  in the background, not at all, and the accelerometer stops.
+- The firmware's host loop sleeps until it has work, and its timer thread waits until its next
+  deadline, instead of polling: idle on a watchface it wakes the CPU about 6–9 times a second
+  (simulator), down from about 280.
+- On going to the background the flash file is written out (`pbl_embed_flush`), so a
+  terminated app loses nothing, and the last frame is saved; the next launch shows it at once
+  while PebbleOS boots.
+- A complication (`WatchWidget`) opens StoneFruit from the watch face.
 
 **Weather.** `WeatherService` (watch) gets the watch's location and an Open-Meteo forecast every
 30 minutes while the app runs. It writes them as PebbleOS `WeatherDBEntry` v4.1 records and
@@ -116,9 +146,13 @@ fills the Weather app, the launcher glance and weather-aware faces.
   (keyed by UUID), because it runs the app's JavaScript. Each app has a page: use or open it
   on the watch, its settings, reinstall, and remove (which uninstalls it from the watch).
 - **Pebble Settings** (Watch tab) edits PebbleOS's own settings from the phone:
-  - time and units, text size, dark mode and accent colour, menus;
-  - notifications, vibration strength and patterns, Quiet Time and its schedules;
-  - timeline peek, music, and Quick Launch.
+  - time and units, text size, dark mode and accent colour, menus, older apps' scaling, touch;
+  - notifications (alerts, duration, text size, design, status bar, grouping), vibration
+    strength and patterns, Quiet Time, its schedules and what it lets through;
+  - timeline peek, Pebble Health insights and daily summary, music;
+  - watchface button presses, Quick Launch holds and two-button combos.
+  Settings that do nothing on an Apple Watch (backlight, speaker, orientation, motion
+  sensitivity, heart-rate monitor intervals) are left out.
   The watch app reads them with BlobDB v2 settings sync (endpoint 0xB2DB) and publishes them
   to the iPhone as the WatchConnectivity application context. Changes go back as Settings
   BlobDB (0x0C) inserts.
@@ -138,10 +172,16 @@ environment:
 - The `Pebble` object (events, `sendAppMessage` with message-key mapping, `openURL`, tokens,
   watch info).
 - XMLHttpRequest and fetch.
+- WebSocket (`URLSessionWebSocketTask`): text and binary messages, subprotocols, close codes.
 - Persistent localStorage per app.
 - Timers.
 - Geolocation from the iPhone.
-- Settings pages in a WKWebView. Closing through `pebblejs://close#…` fires `webviewclosed`.
+- Settings pages in a WKWebView. Closing through `pebblejs://close#…` fires `webviewclosed`;
+  Cancel or swiping the sheet away closes it with no response. Pages that are gone or fail say
+  so instead of staying blank.
+
+Plain HTTP is allowed (`NSAllowsArbitraryLoads`): many Pebble apps' settings pages and the
+services their JavaScript calls date from before HTTPS everywhere.
 
 The watch relays the firmware's AppMessage (0x30) and AppRunState (0x34) traffic to the iPhone
 over WatchConnectivity; messaging the iPhone wakes its app in the background. Replies go back
@@ -198,7 +238,15 @@ now-playing info, play/pause, next/previous.
     the pin with its icon and colour in the timeline
   - Sharp, LCD and raw screen modes
   - Bezel buttons and the full-screen gear, driven by XCUITest taps
-- Device builds link for `arm64` and `arm64_32`, unsigned.
+  - Pebble Health filled from Apple Health: steps, sleep (7 h 30 min from staged samples),
+    heart rate card
+  - Motion paused when hidden and when no app samples it; wake-up rates above measured with
+    `top`
+  - Relaunch snapshot written on going to the background
+  - WebSocket: the eight cases in `scripts/pkjs-tests/websocket.js` against a local echo server
+  - Settings pages: TimeStyle's loading, TrekV2's (gone from its server) explaining so, Cancel
+    closing both
+- Device builds link for `arm64` and `arm64_32`, unsigned, with the complication embedded.
 - `kernel reboot` returns cleanly to the host with the retained registers saved.
 
 ## Limitations
@@ -212,7 +260,17 @@ now-playing info, play/pause, next/previous.
   arrives.
 - Music sees and controls only Apple's Music app; other players' now playing is private to
   iOS. Watch volume buttons can't change the iPhone's volume.
-- PebbleKit JS needs the iPhone nearby. WebSockets and PebbleKit iOS/Android companions
-  aren't implemented. Timeline topic pins pushed by an app's own server need the real
-  timeline service.
+- PebbleKit JS needs the iPhone nearby. Timeline topic pins pushed by an app's own server need
+  the real timeline service.
+- PebbleKit iOS/Android companions (separate phone apps with Pebble's library built in) can't
+  connect: only StoneFruit's own iPhone app can talk to its watch app, and an Apple Watch pairs
+  only with an iPhone.
+- Pebble Health from Apple Health trails by up to 3 minutes. The heart-rate charts (today's
+  range, time in zones) stay empty: they need per-minute history StoneFruit doesn't send.
+  Weekly averages fill in only from days StoneFruit ran.
+- Watchfaces update at most every 5 s while the wrist is down: PebbleOS can't draw future
+  frames for watchOS to show in advance.
+- Many store apps are from 2013–2016 and depend on services that are gone (settings pages,
+  weather APIs). Apps built only for the original Pebble are black and white, as on a Pebble
+  Time.
 - The `pebble://` URL scheme is shared with the official Pebble app if it's also installed.
