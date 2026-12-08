@@ -60,6 +60,7 @@ struct MyAppsView: View {
     @State private var library = AppLibrary.shared
     @State private var updater = AppUpdater.shared
     @State private var importing = false
+    @State private var arranging = false
 
     var body: some View {
         NavigationStack {
@@ -96,6 +97,9 @@ struct MyAppsView: View {
             .navigationTitle("My Apps")
             .navigationDestination(for: PebbleApp.self) { app in LibraryAppView(app: app, link: link) }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Arrange") { arranging = true }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         importing = true
@@ -106,6 +110,7 @@ struct MyAppsView: View {
                 }
             }
             .refreshable { await updater.check(force: true) }
+            .sheet(isPresented: $arranging) { ArrangeView() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.pbw, .zip, .data],
                           allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { urls.forEach(link.importPBW) }
@@ -130,6 +135,7 @@ struct LibraryRow: View {
 
     private var subtitle: String {
         if link.pendingInstalls.contains(app.uuid) { return "Waiting for your watch" }
+        if app.isWatchface && LauncherOrder.shared.defaultFace == app.uuid { return "Current watchface" }
         return [app.author, app.version.map { "v\($0)" }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
@@ -231,6 +237,11 @@ struct WatchView: View {
                 }
                 Section {
                     NavigationLink {
+                        LiveScreenView()
+                    } label: {
+                        Label("Live Screen", systemImage: "applewatch.radiowaves.left.and.right")
+                    }
+                    NavigationLink {
                         PebbleSettingsView()
                     } label: {
                         Label("Pebble Settings", systemImage: "gearshape.2")
@@ -263,9 +274,10 @@ struct WatchView: View {
                 } header: {
                     Text("On your Pebble")
                 } footer: {
-                    Text("Your next three days of events appear in the Pebble's timeline. The Pebble's Music app shows and controls the iPhone's Music app. Weather and time come from your Apple Watch.")
+                    Text("Your next three days of events appear in the Pebble's timeline. The Pebble's Music app shows and controls the iPhone's Music app. Weather (from [ Weather](https://weatherkit.apple.com/legal-attribution.html)) and time come from your Apple Watch.")
                 }
                 Section {
+                    NavigationLink("Developer Connection") { DeveloperConnectionView() }
                     NavigationLink("Diagnostics") { DiagnosticsView() }
                     Link(destination: URL(string: "https://github.com/coredevices/PebbleOS")!) {
                         Label("PebbleOS on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
@@ -365,5 +377,39 @@ struct DiagnosticsView: View {
             }
         }
         .navigationTitle("Diagnostics")
+    }
+}
+
+struct DeveloperConnectionView: View {
+    @State private var dev = DeveloperConnection.shared
+
+    var body: some View {
+        List {
+            Section {
+                Toggle("Developer Connection", isOn: $dev.isEnabled)
+            } footer: {
+                Text("Lets the Pebble SDK on a computer on the same Wi-Fi install apps on your watch and read their logs, as the Pebble app's developer connection does. Works while StoneFruit is open on this iPhone and on your watch.")
+            }
+            if dev.isEnabled {
+                Section("Connect with") {
+                    let address = DeveloperConnection.address ?? "this iPhone's IP address"
+                    LabeledContent("Address", value: DeveloperConnection.address ?? "Not on Wi-Fi")
+                    Text("pebble install --phone \(address)")
+                        .font(.system(.footnote, design: .monospaced))
+                        .textSelection(.enabled)
+                    Text("pebble logs --phone \(address)")
+                        .font(.system(.footnote, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+                Section {
+                    LabeledContent("Connected computers", value: "\(dev.clients)")
+                    if let error = dev.error {
+                        Text(error).foregroundStyle(.red)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Developer Connection")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

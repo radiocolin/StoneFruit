@@ -45,6 +45,8 @@ On a real watch: set your Development Team on both targets, then run the `StoneF
 to your iPhone. The bundle IDs are `com.colinsentme.stonefruit` and
 `com.colinsentme.stonefruit.watchkitapp`, and the complication is
 `com.colinsentme.stonefruit.watchkitapp.widgets`; change them in `project.yml` for your own account.
+The watch app's App ID needs the WeatherKit capability (and the WeatherKit app service) for
+Apple Weather; without it the weather comes from Open-Meteo.
 
 ### Xcode Cloud and TestFlight
 
@@ -134,9 +136,12 @@ background audio. An extended runtime session keeps the screen on only while an 
   while PebbleOS boots.
 - A complication (`WatchWidget`) opens StoneFruit from the watch face.
 
-**Weather.** `WeatherService` (watch) gets the watch's location and an Open-Meteo forecast every
-30 minutes while the app runs. It writes them as PebbleOS `WeatherDBEntry` v4.1 records and
-fills the Weather app, the launcher glance and weather-aware faces.
+**Weather.** `WeatherService` (watch) gets the watch's location and an Apple Weather forecast
+(WeatherKit, `AppleWeather.swift`) every 30 minutes while the app runs. If WeatherKit isn't
+available (no capability on the App ID, or the watchOS simulator, which has no WeatherKit
+service), it uses Open-Meteo instead. It writes them as PebbleOS `WeatherDBEntry` v4.1 records
+and fills the Weather app, the launcher glance and weather-aware faces. Apple's attribution is
+in the watch's settings.
 
 **iPhone app.** It has three tabs:
 
@@ -150,6 +155,9 @@ fills the Weather app, the launcher glance and weather-aware faces.
 - **My Apps:** the library, with available updates at the top. The phone keeps each `.pbw`
   (keyed by UUID), because it runs the app's JavaScript. Each app has a page: use or open it
   on the watch, its settings, reinstall, and remove (which uninstalls it from the watch).
+  **Arrange** orders the watch's launcher and Watchfaces list, built-in apps included (the App
+  Order endpoint, 0xABCD), and picks the watchface; the current one is marked (its `watchface`
+  setting, added to the firmware's settings sync).
 - **Pebble Settings** (Watch tab) edits PebbleOS's own settings from the phone:
   - time and units, text size, dark mode and accent colour, menus, older apps' scaling, touch;
   - notifications (alerts, duration, text size, design, status bar, grouping), vibration
@@ -161,6 +169,13 @@ fills the Weather app, the launcher glance and weather-aware faces.
   The watch app reads them with BlobDB v2 settings sync (endpoint 0xB2DB) and publishes them
   to the iPhone as the WatchConnectivity application context. Changes go back as Settings
   BlobDB (0x0C) inserts.
+- **Live Screen** (Watch tab): the watch's screen on the iPhone, with its buttons and
+  touchscreen, and a share button for screenshots. While it's open the watch sends each new
+  frame as a PNG over WatchConnectivity, a few a second at most.
+- **Developer Connection** (Watch tab): the Pebble app's developer connection, a WebSocket
+  server on port 9000 for the Pebble SDK and libpebble2 (`pebble install --phone <ip>`,
+  `pebble logs`). It relays Pebble Protocol both ways (the watch copies everything PebbleOS
+  sends while a computer is connected), installs `.pbw` bundles and sends the PebbleKit JS log.
 - **Watch:** connection status, and three toggles:
   - **Calendar on timeline:** keeps the next three days in sync automatically.
   - **Music controls:** the Pebble's Music app controls Apple Music.
@@ -195,6 +210,9 @@ the same way.
 **Timeline web services** (`PhoneApp/PKJS/TimelineEmulator.swift`). The timeline web API is
 served on the phone:
 
+- `Pebble.insertTimelinePin(pin)` and `Pebble.deleteTimelinePin(id)`, the current Pebble app's
+  local pins, go straight to the watch's BlobDB. They're what new apps use: the official app
+  no longer supports the timeline web API either.
 - `Pebble.getTimelineToken()` returns a stable per-app token.
 - Subscriptions are stored.
 - XHR/fetch to `timeline-api.getpebble.com`, `timeline-api.rebble.io` or
@@ -252,6 +270,11 @@ now-playing info, play/pause, next/previous.
   - WebSocket: the eight cases in `scripts/pkjs-tests/websocket.js` against a local echo server
   - Settings pages: TimeStyle's loading, TrekV2's (gone from its server) explaining so, Cancel
     closing both
+  - Live Screen showing the watch and its Select, Down and Back buttons driving the launcher
+  - Arrange listing faces and apps with the current watchface checked
+  - Developer connection with libpebble2: ping and watch version through the relay, a launcher
+    order the watch applied, a `.pbw` install answered with success
+  - `Pebble.insertTimelinePin` showing a pin on the timeline; `deleteTimelinePin` removing one
 - Device builds link for `arm64` and `arm64_32`, unsigned, with the complication embedded.
 - `kernel reboot` returns cleanly to the host with the retained registers saved.
 

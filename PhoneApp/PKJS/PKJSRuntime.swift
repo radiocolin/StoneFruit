@@ -211,6 +211,21 @@ final class PKJSRuntime: @unchecked Sendable {
             return TimelineEmulator.subscriptions(for: self.app.uuid)
         } as @convention(block) () -> [String])
 
+        set("timelinePin", { [weak self] (json: String, remove: Bool) in
+            guard let self else { return }
+            let app = self.app
+            Task { @MainActor in
+                if remove {
+                    TimelineEmulator.deleteLocal(json, app: app)
+                    self.log("info", "timeline delete pin \(json)")
+                } else if let error = TimelineEmulator.insertLocal(json, app: app) {
+                    self.log("error", "insertTimelinePin: \(error)")
+                } else {
+                    self.log("info", "timeline insert pin")
+                }
+            }
+        } as @convention(block) (String, Bool) -> Void)
+
         native.setObject(Locale.current.identifier.replacingOccurrences(of: "_", with: "-"), forKeyedSubscript: "language" as NSString)
         native.setObject(Self.infoJSON(), forKeyedSubscript: "info" as NSString)
         context.setObject(native, forKeyedSubscript: "_native" as NSString)

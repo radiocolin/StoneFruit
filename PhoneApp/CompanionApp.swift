@@ -76,6 +76,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
         pendingInstalls = (UserDefaults.standard.stringArray(forKey: "pendingInstalls") ?? []).compactMap(UUID.init(uuidString:))
         AppLibrary.shared.addIncludedApps()
         MusicBridge.shared.resume()
+        DeveloperConnection.shared.resume()
         guard WCSession.isSupported() else {
             connection = .unsupported
             return
@@ -111,6 +112,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
     }
 
     func becameActive() {
+        DeveloperConnection.shared.resume()
         Task {
             await CalendarSync.shared.sync()
             await AppUpdater.shared.check()
@@ -163,17 +165,19 @@ final class WatchLink: NSObject, WCSessionDelegate {
     }
 
     /// Installs an app on the watch now, or as soon as StoneFruit is open there.
-    func send(_ app: PebbleApp) {
+    func send(_ app: PebbleApp, completion: ((Bool) -> Void)? = nil) {
         guard connection == .connected,
               let data = try? Data(contentsOf: AppLibrary.shared.pbwURL(for: app.uuid)) else {
             queue(app)
+            completion?(false)
             return
         }
         // Live messages, in chunks: fast, and what the simulators deliver.
         let chunk = 48 * 1024
         let count = (data.count + chunk - 1) / chunk
         sending = (app.name, 0)
-        sendChunk(0, of: count, data: data, chunk: chunk, transfer: UUID().uuidString, app: app)
+        sendChunk(0, of: count, data: data, chunk: chunk, transfer: UUID().uuidString, app: app,
+                  completion: completion)
     }
 
     private func queue(_ app: PebbleApp) {
@@ -182,7 +186,8 @@ final class WatchLink: NSObject, WCSessionDelegate {
         show("\(app.name) will install when StoneFruit is open on your watch", symbol: "clock.fill")
     }
 
-    private func sendChunk(_ i: Int, of count: Int, data: Data, chunk: Int, transfer: String, app: PebbleApp) {
+    private func sendChunk(_ i: Int, of count: Int, data: Data, chunk: Int, transfer: String, app: PebbleApp,
+                           completion: ((Bool) -> Void)?) {
         let part = data.subdata(in: i * chunk ..< min(data.count, (i + 1) * chunk))
         let message: [String: Any] = [CompanionKeys.kind: CompanionKeys.pbwChunk, CompanionKeys.transfer: transfer,
                                       CompanionKeys.index: i, CompanionKeys.count: count,
@@ -191,12 +196,14 @@ final class WatchLink: NSObject, WCSessionDelegate {
             Task { @MainActor in
                 if i + 1 < count {
                     self.sending = (app.name, Double(i + 1) / Double(count))
-                    self.sendChunk(i + 1, of: count, data: data, chunk: chunk, transfer: transfer, app: app)
+                    self.sendChunk(i + 1, of: count, data: data, chunk: chunk, transfer: transfer, app: app,
+                                   completion: completion)
                 } else {
                     self.sending = nil
                     self.pendingInstalls.removeAll { $0 == app.uuid }
                     self.savePending()
                     self.show("\(app.name) installed on your watch")
+                    completion?(true)
                     self.flushPending()
                 }
             }
@@ -204,6 +211,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
             Task { @MainActor in
                 self.sending = nil
                 self.queue(app)
+                completion?(false)
             }
         })
     }
@@ -231,7 +239,12 @@ final class WatchLink: NSObject, WCSessionDelegate {
     }
 
     func launch(_ app: PebbleApp) {
-        deliver([CompanionKeys.kind: CompanionKeys.launch, CompanionKeys.identifier: app.uuid.uuidString])
+        launch(uuid: app.uuid)
+    }
+
+    /// Opens an app on the watch; a watchface opened this way becomes the default.
+    func launch(uuid: UUID) {
+        deliver([CompanionKeys.kind: CompanionKeys.launch, CompanionKeys.identifier: uuid.uuidString])
     }
 
     // MARK: Messages
@@ -251,6 +264,13 @@ final class WatchLink: NSObject, WCSessionDelegate {
         let message: [String: Any] = [CompanionKeys.kind: CompanionKeys.pp,
                                       CompanionKeys.endpoint: Int(endpoint), CompanionKeys.data: data]
         session.sendMessage(message, replyHandler: nil) { _ in onFailure?() }
+    }
+
+    /// Only if the watch app is open now; dropped otherwise.
+    func deliverLive(_ message: [String: Any]) {
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else { return }
+        session.sendMessage(message, replyHandler: nil, errorHandler: nil)
     }
 
     /// Live when the watch app is open, queued for it otherwise.
@@ -274,6 +294,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
         connection = state
         if connected {
             PKJSManager.shared.requestRunState()
+            DeveloperConnection.shared.watchConnected()
             MusicBridge.shared.resume()
             flushPending()
             Task { await CalendarSync.shared.sync() }
@@ -312,10 +333,29 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
     /// The watch relays the Pebble Protocol messages the phone handles: PebbleKit JS and music.
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
-        guard message[CompanionKeys.kind] as? String == CompanionKeys.pp,
-              let endpoint = message[CompanionKeys.endpoint] as? Int,
-              let data = message[CompanionKeys.data] as? Data else { return }
-        Task { @MainActor in PKJSManager.shared.handle(endpoint: UInt16(endpoint), data: data) }
+        Self.receive(message)
+    }
+
+    /// Frames for the live view come with a reply handler: the reply tells the watch to send the next.
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
+                             replyHandler: @escaping ([String: Any]) -> Void) {
+        Self.receive(message)
+        replyHandler([:])
+    }
+
+    nonisolated private static func receive(_ message: [String: Any]) {
+        guard let data = message[CompanionKeys.data] as? Data else { return }
+        switch message[CompanionKeys.kind] as? String {
+        case CompanionKeys.pp:
+            guard let endpoint = message[CompanionKeys.endpoint] as? Int else { return }
+            Task { @MainActor in PKJSManager.shared.handle(endpoint: UInt16(endpoint), data: data) }
+        case CompanionKeys.frame:
+            Task { @MainActor in LiveScreen.shared.received(png: data) }
+        case CompanionKeys.devFrame:
+            Task { @MainActor in DeveloperConnection.shared.fromWatch(data) }
+        default:
+            break
+        }
     }
 }
 

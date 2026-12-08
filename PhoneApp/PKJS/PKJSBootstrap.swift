@@ -310,6 +310,10 @@ var window = this, self = this, global = this;
       var topics = _native.timelineSubscriptions();
       setTimeout(function() { if (ok) ok(topics); }, 0);
     },
+    insertTimelinePin: function(pin) {
+      _native.timelinePin(typeof pin === 'string' ? pin : JSON.stringify(pin), false);
+    },
+    deleteTimelinePin: function(id) { _native.timelinePin(String(id), true); },
     appGlanceReload: function(slices, ok, err) { setTimeout(function() { if (ok) ok(slices); }, 0); }
   };
 })();

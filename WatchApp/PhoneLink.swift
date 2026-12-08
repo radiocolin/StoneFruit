@@ -56,6 +56,14 @@ final class PhoneLink: @unchecked Sendable {
 
     var onSessionOpened: (() -> Void)?
 
+    /// Sees every message PebbleOS sends, framed (length, endpoint, payload), for the developer
+    /// connection. Set from any thread; called on the link's queue.
+    var tap: ((Data) -> Void)? {
+        get { queue.sync { _tap } }
+        set { queue.async { self._tap = newValue } }
+    }
+    private var _tap: ((Data) -> Void)?
+
     func attach(writer: @escaping Writer) {
         queue.sync { self.writer = writer }
         register(.time) { [weak self] payload in self?.handleTime(payload) }
@@ -247,6 +255,7 @@ final class PhoneLink: @unchecked Sendable {
             let endpoint = UInt16(ppBuffer[s + 2]) << 8 | UInt16(ppBuffer[s + 3])
             guard ppBuffer.count >= 4 + len else { return }
             let payload = Data(ppBuffer[s + 4 ..< s + 4 + len])
+            _tap?(Data(ppBuffer[s ..< s + 4 + len]))
             ppBuffer.removeFirst(4 + len)
             #if DEBUG
             print("pp rx endpoint \(endpoint): \(payload.prefix(24).map { String(format: "%02x", $0) }.joined())")

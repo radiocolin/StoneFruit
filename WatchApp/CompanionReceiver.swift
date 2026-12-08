@@ -37,6 +37,24 @@ final class CompanionReceiver: NSObject {
         }
     }
 
+    /// A frame for the iPhone's live view; @p done when it arrived or failed.
+    nonisolated static func sendFrame(_ png: Data, done: @escaping @Sendable () -> Void) {
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else { return done() }
+        session.sendMessage([CompanionKeys.kind: CompanionKeys.frame, CompanionKeys.data: png],
+                            replyHandler: { _ in done() }, errorHandler: { _ in done() })
+    }
+
+    /// The developer connection: every message PebbleOS sends goes to the iPhone too.
+    private func setDeveloperRelay(_ on: Bool) {
+        PebbleEngine.shared.phone.tap = on ? { frame in
+            let session = WCSession.default
+            guard session.activationState == .activated, session.isReachable else { return }
+            session.sendMessage([CompanionKeys.kind: CompanionKeys.devFrame, CompanionKeys.data: frame],
+                                replyHandler: nil, errorHandler: nil)
+        } : nil
+    }
+
     private func addPin(_ message: [String: Any]) {
         guard let title = message[CompanionKeys.title] as? String,
               let start = message[CompanionKeys.start] as? Date else { return }
@@ -130,6 +148,26 @@ final class CompanionReceiver: NSObject {
             return ["ok": true]
         case CompanionKeys.weatherRefresh:
             WeatherService.shared.refresh(force: true)
+            return ["ok": true]
+        case CompanionKeys.mirror:
+            PebbleEngine.shared.mirror(for: 6)
+            return ["ok": true]
+        case CompanionKeys.button:
+            guard let raw = message[CompanionKeys.button] as? Int,
+                  let button = PebbleEngine.Button(rawValue: UInt32(raw)) else { return ["ok": false] }
+            if let pressed = message[CompanionKeys.pressed] as? Bool {
+                PebbleEngine.shared.button(button, pressed: pressed)
+            } else {
+                PebbleEngine.shared.click(button)
+            }
+            return ["ok": true]
+        case CompanionKeys.touch:
+            guard let x = message[CompanionKeys.x] as? Double, let y = message[CompanionKeys.y] as? Double,
+                  let pressed = message[CompanionKeys.pressed] as? Bool else { return ["ok": false] }
+            PebbleEngine.shared.touch(pressed: pressed, at: CGPoint(x: x, y: y))
+            return ["ok": true]
+        case CompanionKeys.devRelay:
+            setDeveloperRelay(message[CompanionKeys.on] as? Bool ?? false)
             return ["ok": true]
         case CompanionKeys.status:
             return [

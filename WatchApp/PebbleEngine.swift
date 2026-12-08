@@ -281,6 +281,59 @@ final class PebbleEngine {
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue
                 | CGBitmapInfo.byteOrder32Little.rawValue),
             provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        mirrorFrame()
+    }
+
+    // MARK: Live view on the iPhone
+
+    /// Until when the iPhone is showing the screen; it asks again every few seconds.
+    private var mirrorUntil = Date.distantPast
+    private var mirrorInFlight = false
+    private var mirrorPending = false
+    private var lastMirrored = Date.distantPast
+    private static let mirrorInterval: TimeInterval = 0.15
+
+    /// The iPhone's live view is open: send it the screen now and as it changes.
+    func mirror(for seconds: TimeInterval) {
+        let starting = mirrorUntil < Date()
+        mirrorUntil = Date().addingTimeInterval(seconds)
+        if starting {
+            lastMirrored = .distantPast
+            mirrorFrame()
+        }
+    }
+
+    /// Sends the current frame as a PNG, one at a time: a frame that comes while one is on its
+    /// way is sent when it arrives, so the iPhone always ends on the latest screen.
+    private func mirrorFrame() {
+        guard mirrorUntil > Date(), let frame else { return }
+        guard !mirrorInFlight else {
+            mirrorPending = true
+            return
+        }
+        let wait = Self.mirrorInterval - Date().timeIntervalSince(lastMirrored)
+        if wait > 0 {
+            mirrorPending = true
+            mirrorInFlight = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                self.mirrorInFlight = false
+                if self.mirrorPending { self.mirrorPending = false; self.mirrorFrame() }
+            }
+            return
+        }
+        let data = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(dest, frame, nil)
+        guard CGImageDestinationFinalize(dest) else { return }
+        mirrorInFlight = true
+        lastMirrored = Date()
+        let done: @Sendable () -> Void = {
+            Task { @MainActor in
+                self.mirrorInFlight = false
+                if self.mirrorPending { self.mirrorPending = false; self.mirrorFrame() }
+            }
+        }
+        CompanionReceiver.sendFrame(data as Data, done: done)
     }
 
     // MARK: Serial

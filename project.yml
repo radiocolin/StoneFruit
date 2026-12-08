@@ -51,6 +51,7 @@ targets:
         NSHealthUpdateUsageDescription: PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.
         NSLocationWhenInUseUsageDescription: Pebble apps and watchfaces use your location, for example for weather.
         NSAppleMusicUsageDescription: The Pebble's Music app shows and controls what plays in Music.
+        NSLocalNetworkUsageDescription: The developer connection lets the Pebble SDK on your computer install apps and read logs.
         UIBackgroundModes: [fetch]
         # Pebble apps' settings pages and the web services their JavaScript calls predate
         # HTTPS everywhere: many are plain HTTP.
@@ -85,6 +86,7 @@ targets:
       path: WatchApp/StoneFruitWatch.entitlements
       properties:
         com.apple.developer.healthkit: true
+        com.apple.developer.weatherkit: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.colinsentme.stonefruit.watchkitapp

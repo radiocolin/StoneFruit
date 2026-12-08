@@ -25,6 +25,7 @@ final class PKJSManager {
 
     func appendLog(_ line: String) {
         logs.append(line)
+        DeveloperConnection.shared.phoneLog(line)
         if logs.count > 300 { logs.removeFirst(logs.count - 300) }
     }
 

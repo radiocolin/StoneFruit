@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage("healthEnabled") private var healthEnabled = false
     @AppStorage("weatherEnabled") private var weatherEnabled = true
     @AppStorage("screenLook") private var screenLook = ScreenLook.sharp
+    @State private var attribution: (mark: URL, legal: URL)?
 
     var body: some View {
         NavigationStack {
@@ -34,10 +35,21 @@ struct SettingsView: View {
                 Section {
                     Toggle("Weather", isOn: $weatherEnabled)
                     Button("Update weather now") { WeatherService.shared.refresh(force: true) }
+                    if let attribution {
+                        AsyncImage(url: attribution.mark) { image in
+                            image.resizable().scaledToFit()
+                        } placeholder: {
+                            Text(" Weather")
+                        }
+                        .frame(height: 14)
+                        .accessibilityLabel("Apple Weather")
+                        Link("Weather data sources", destination: attribution.legal)
+                            .font(.footnote)
+                    }
                 } header: {
                     Text("Weather")
                 } footer: {
-                    Text("Your location goes to Open-Meteo for a forecast, every 30 minutes while StoneFruit is open.")
+                    Text("A forecast for your location from Apple Weather, every 30 minutes while StoneFruit is open.")
                 }
                 Section("iPhone") {
                     LabeledContent("Companion", value: receiver.isReachable ? "Connected" : "Not reachable")
@@ -55,6 +67,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("StoneFruit")
+            .task { attribution = await AppleWeather.attribution() }
             .confirmationDialog("Erase the Pebble's flash? Apps and settings are lost; StoneFruit closes.",
                                 isPresented: $confirmReset) {
                 Button("Erase", role: .destructive) {

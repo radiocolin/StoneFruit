@@ -73,6 +73,24 @@ enum TimelineEmulator {
         return (404, "")
     }
 
+    // MARK: Local pins (Pebble.insertTimelinePin / deleteTimelinePin)
+
+    /// A pin an app's JS inserts directly, as the current Pebble app takes them: the same
+    /// pin JSON as the web API, with the `id` inside it. Inserting an id again updates it.
+    static func insertLocal(_ json: String, app: PebbleApp) -> String? {
+        guard let pin = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else {
+            return "invalid JSON"
+        }
+        guard let id = (pin["id"] as? String) ?? (pin["id"] as? NSNumber)?.stringValue, !id.isEmpty else {
+            return "pin has no id"
+        }
+        return put(pin: pin, id: id, app: app) ? nil : "invalid pin (needs time and a known layout type)"
+    }
+
+    static func deleteLocal(_ id: String, app: PebbleApp) {
+        delete(id: id, app: app)
+    }
+
     // MARK: Pins
 
     private static let blobDB: UInt16 = 0xB1DB

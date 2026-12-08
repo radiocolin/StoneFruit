@@ -44,4 +44,21 @@ enum CompanionKeys {
     static let transfer = "transfer"
     static let index = "index"
     static let count = "count"
+
+    /// The iPhone wants the watch's screen for a few seconds more (the live view): the watch
+    /// sends `frame` messages (PNG `data`) until the requests stop.
+    static let mirror = "mirror"
+    static let frame = "frame"
+    /// A button pressed from the iPhone: `button` (0 back, 1 up, 2 select, 3 down), `pressed`.
+    static let button = "button"
+    static let pressed = "pressed"
+    /// A touch from the iPhone's live view: `x`, `y` in Pebble pixels, `pressed`.
+    static let touch = "touch"
+    static let x = "x"
+    static let y = "y"
+    /// The developer connection: `devRelay` asks the watch (`on`) to copy every Pebble Protocol
+    /// message PebbleOS sends to the iPhone as `devFrame` (`data`, a whole framed message).
+    static let devRelay = "devRelay"
+    static let devFrame = "devFrame"
+    static let on = "on"
 }
