@@ -91,6 +91,8 @@ targets:
         com.apple.developer.healthkit: true
         com.apple.developer.weatherkit: true
         com.apple.developer.usernotifications.time-sensitive: true
+        # Lets the app read whether a Focus is on (FocusBridge).
+        com.apple.developer.usernotifications.communication: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.colinsentme.stonefruit.watchkitapp
