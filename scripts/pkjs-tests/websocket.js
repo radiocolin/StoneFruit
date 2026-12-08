@@ -25,6 +25,7 @@ ws.onclose = function(e) {
   bad.onclose = function(e) {
     done('failed close', e.code === 1006 && bad.readyState === 3);
     var c = new WebSocket('ws://127.0.0.1:8765/', 'chat');
+    c.onopen = function() { c.close(1000, 'bye'); };
     c.onclose = function(e) { done('client close', e.code === 1000 && e.wasClean, 'code=' + e.code); };
   };
 };
