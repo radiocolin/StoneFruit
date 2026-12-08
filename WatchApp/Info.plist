@@ -31,6 +31,6 @@
 	<key>WKApplication</key>
 	<true/>
 	<key>WKCompanionAppBundleIdentifier</key>
-	<string>com.radiocolin.stonefruit</string>
+	<string>com.colinsentme.stonefruit</string>
 </dict>
 </plist>

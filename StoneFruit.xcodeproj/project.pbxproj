@@ -539,12 +539,12 @@
 				INFOPLIST_FILE = WatchApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = StoneFruit;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.radiocolin.stonefruit;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.colinsentme.stonefruit;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.radiocolin.stonefruit.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = com.colinsentme.stonefruit.watchkitapp;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 4;
@@ -632,7 +632,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.radiocolin.stonefruit;
+				PRODUCT_BUNDLE_IDENTIFIER = com.colinsentme.stonefruit;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -649,7 +649,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.radiocolin.stonefruit.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.colinsentme.stonefruit.uitests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = StoneFruit;
@@ -667,7 +667,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.radiocolin.stonefruit.watchkitapp.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.colinsentme.stonefruit.watchkitapp.uitests;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 4;
@@ -689,12 +689,12 @@
 				INFOPLIST_FILE = WatchApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = StoneFruit;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.radiocolin.stonefruit;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.colinsentme.stonefruit;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.radiocolin.stonefruit.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = com.colinsentme.stonefruit.watchkitapp;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 4;
@@ -714,7 +714,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.radiocolin.stonefruit;
+				PRODUCT_BUNDLE_IDENTIFIER = com.colinsentme.stonefruit;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -792,7 +792,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.radiocolin.stonefruit.watchkitapp.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.colinsentme.stonefruit.watchkitapp.uitests;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 4;
@@ -811,7 +811,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.radiocolin.stonefruit.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.colinsentme.stonefruit.uitests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = StoneFruit;

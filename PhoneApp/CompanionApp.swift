@@ -105,7 +105,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
     // MARK: Background refresh: the timeline and app updates while the app is closed.
 
-    private static let refreshTask = "com.radiocolin.stonefruit.refresh"
+    private static let refreshTask = "com.colinsentme.stonefruit.refresh"
 
     nonisolated static func registerBackgroundRefresh() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshTask, using: nil) { task in

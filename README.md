@@ -33,8 +33,8 @@ is `patches/pebbleos-watchos.patch`, which `setup.sh` applies. Rebuild the firmw
 `scripts/build-pebbleos.sh [emery|gabbro|flint]`.
 
 On a real watch: set your Development Team on both targets, then run the `StoneFruit` scheme
-to your iPhone. The bundle IDs are `com.radiocolin.stonefruit` and
-`com.radiocolin.stonefruit.watchkitapp`; change them in `project.yml` for your own account.
+to your iPhone. The bundle IDs are `com.colinsentme.stonefruit` and
+`com.colinsentme.stonefruit.watchkitapp`; change them in `project.yml` for your own account.
 
 ### Xcode Cloud and TestFlight
 
