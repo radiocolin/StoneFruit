@@ -11,40 +11,40 @@ data and music.
 
 <table>
 <tr>
-<td align="center"><img src="docs/screenshots/watch-bezel.png" width="220"><br>Pebble buttons</td>
-<td align="center"><img src="docs/screenshots/watch-bezel-fill.png" width="220"><br>Pebble buttons, Fill screen</td>
-<td align="center"><img src="docs/screenshots/watch-fullscreen.png" width="220"><br>Full screen</td>
+<td align="center"><img src="docs/screens/watch-bezel.png" width="220"><br>Pebble buttons</td>
+<td align="center"><img src="docs/screens/watch-bezel-fill.png" width="220"><br>Pebble buttons, Fill screen</td>
+<td align="center"><img src="docs/screens/watch-fullscreen.png" width="220"><br>Full screen</td>
 </tr>
 <tr>
-<td align="center"><img src="docs/screenshots/watch-lcd.png" width="220"><br>Pebble LCD</td>
-<td align="center"><img src="docs/screenshots/watch-pixels.png" width="220"><br>Raw pixels</td>
-<td align="center"><img src="docs/screenshots/watch-sunlight.png" width="220"><br>Sunlight colors</td>
+<td align="center"><img src="docs/screens/watch-lcd.png" width="220"><br>Pebble LCD</td>
+<td align="center"><img src="docs/screens/watch-pixels.png" width="220"><br>Raw pixels</td>
+<td align="center"><img src="docs/screens/watch-sunlight.png" width="220"><br>Sunlight colors</td>
 </tr>
 </table>
 
 <p>
-<img src="docs/screenshots/watch-settings-display.png" width="200">
-<img src="docs/screenshots/watch-settings-controls.png" width="200">
-<img src="docs/screenshots/watch-settings-health.png" width="200">
-<img src="docs/screenshots/watch-settings-focus.png" width="200">
+<img src="docs/screens/watch-settings-display.png" width="200">
+<img src="docs/screens/watch-settings-controls.png" width="200">
+<img src="docs/screens/watch-settings-health.png" width="200">
+<img src="docs/screens/watch-settings-focus.png" width="200">
 </p>
 <p>
-<img src="docs/screenshots/watch-timeline.png" width="200">
-<img src="docs/screenshots/watch-notification.png" width="200">
-<img src="docs/screenshots/watch-launcher.png" width="200">
-<img src="docs/screenshots/watch-weather.png" width="200">
+<img src="docs/screens/watch-timeline.png" width="200">
+<img src="docs/screens/watch-notification.png" width="200">
+<img src="docs/screens/watch-launcher.png" width="200">
+<img src="docs/screens/watch-weather.png" width="200">
 </p>
 <p>
-<img src="docs/screenshots/watch-health.png" width="200">
-<img src="docs/screenshots/watch-home.png" width="200">
-<img src="docs/screenshots/watch-home-brightness.png" width="200">
+<img src="docs/screens/watch-health.png" width="200">
+<img src="docs/screens/watch-home.png" width="200">
+<img src="docs/screens/watch-home-brightness.png" width="200">
 </p>
 <p>
-<img src="docs/screenshots/phone-store.png" width="160">
-<img src="docs/screenshots/phone-store-app.png" width="160">
-<img src="docs/screenshots/phone-my-apps.png" width="160">
-<img src="docs/screenshots/phone-watch.png" width="160">
-<img src="docs/screenshots/phone-apple-watch.png" width="160">
+<img src="docs/screens/phone-store.png" width="160">
+<img src="docs/screens/phone-store-app.png" width="160">
+<img src="docs/screens/phone-my-apps.png" width="160">
+<img src="docs/screens/phone-watch.png" width="160">
+<img src="docs/screens/phone-apple-watch.png" width="160">
 </p>
 
 ## The watch app
