@@ -69,8 +69,10 @@ def package(directory, name, uuid):
         },
     }
     if directory == "poe":
-        result["pebble"]["capabilities"] = []
-        result["pebble"]["resources"]["media"] = [{"type": "bitmap", "name": "POE", "file": "poe.png"}]
+        sheets = ["poe", "poe_tumble", "poe_roll", "poe_graze", "poe_friend", "poe_fire", "poe_ufo", "poe_bath"]
+        result["pebble"]["resources"]["media"] = [
+            {"type": "bitmap", "name": n.upper(), "file": n + ".png", "memoryFormat": "8Bit", "storageFormat": "pbi"}
+            for n in sheets]
     return result
 
 
@@ -80,7 +82,7 @@ def build(directory, name, uuid):
         json.dump(package(directory, name, uuid), f, indent=2, ensure_ascii=False)
         f.write("\n")
     with open(os.path.join(src, "CMakeLists.txt"), "w") as f:
-        f.write(("cmake_minimum_required(VERSION 3.20)\nfind_package(PebbleSDK REQUIRED HINTS $ENV{PEBBLE_SDK})\nproject(poe C)\npebble_app(SOURCES src/c/main.c)\n" if directory == "poe" else CMAKE % directory))
+        f.write(CMAKE % directory)
     env = dict(os.environ)
     env["PATH"] = os.path.join(ROOT, ".build", "arm-shim") + os.pathsep + env["PATH"]
     out = os.path.join(src, "build")

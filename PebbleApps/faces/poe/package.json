@@ -15,7 +15,10 @@
     "targetPlatforms": [
       "emery"
     ],
-    "capabilities": [],
+    "capabilities": [
+      "configurable",
+      "location"
+    ],
     "watchapp": {
       "watchface": true
     },
@@ -54,7 +57,58 @@
         {
           "type": "bitmap",
           "name": "POE",
-          "file": "poe.png"
+          "file": "poe.png",
+          "memoryFormat": "8Bit",
+          "storageFormat": "pbi"
+        },
+        {
+          "type": "bitmap",
+          "name": "POE_TUMBLE",
+          "file": "poe_tumble.png",
+          "memoryFormat": "8Bit",
+          "storageFormat": "pbi"
+        },
+        {
+          "type": "bitmap",
+          "name": "POE_ROLL",
+          "file": "poe_roll.png",
+          "memoryFormat": "8Bit",
+          "storageFormat": "pbi"
+        },
+        {
+          "type": "bitmap",
+          "name": "POE_GRAZE",
+          "file": "poe_graze.png",
+          "memoryFormat": "8Bit",
+          "storageFormat": "pbi"
+        },
+        {
+          "type": "bitmap",
+          "name": "POE_FRIEND",
+          "file": "poe_friend.png",
+          "memoryFormat": "8Bit",
+          "storageFormat": "pbi"
+        },
+        {
+          "type": "bitmap",
+          "name": "POE_FIRE",
+          "file": "poe_fire.png",
+          "memoryFormat": "8Bit",
+          "storageFormat": "pbi"
+        },
+        {
+          "type": "bitmap",
+          "name": "POE_UFO",
+          "file": "poe_ufo.png",
+          "memoryFormat": "8Bit",
+          "storageFormat": "pbi"
+        },
+        {
+          "type": "bitmap",
+          "name": "POE_BATH",
+          "file": "poe_bath.png",
+          "memoryFormat": "8Bit",
+          "storageFormat": "pbi"
         }
       ]
     }
