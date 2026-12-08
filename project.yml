@@ -1,6 +1,6 @@
 name: StoneFruit
 options:
-  bundleIdPrefix: com.stonefruit
+  bundleIdPrefix: com.radiocolin.stonefruit
   deploymentTarget:
     iOS: "17.0"
     watchOS: "10.0"
@@ -9,7 +9,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    # Xcode Cloud numbers its builds; local builds are 1.
+    CURRENT_PROJECT_VERSION: "$(CI_BUILD_NUMBER:default=1)"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: NO
@@ -24,15 +25,19 @@ targets:
       - target: StoneFruitWatch
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.stonefruit.app
+        PRODUCT_BUNDLE_IDENTIFIER: com.radiocolin.stonefruit
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
     info:
       path: PhoneApp/Info.plist
       properties:
         CFBundleDisplayName: StoneFruit
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         LSSupportsOpeningDocumentsInPlace: false
@@ -40,9 +45,9 @@ targets:
         NSLocationWhenInUseUsageDescription: Pebble apps and watchfaces use your location, for example for weather.
         NSAppleMusicUsageDescription: The Pebble's Music app shows and controls what plays in Music.
         UIBackgroundModes: [fetch]
-        BGTaskSchedulerPermittedIdentifiers: [com.stonefruit.app.refresh]
+        BGTaskSchedulerPermittedIdentifiers: [com.radiocolin.stonefruit.refresh]
         CFBundleURLTypes:
-          - CFBundleURLName: com.stonefruit.app.store
+          - CFBundleURLName: com.radiocolin.stonefruit.store
             CFBundleURLSchemes: [stonefruit, pebble]
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.getpebble.bundle.watchapp
@@ -70,11 +75,12 @@ targets:
         com.apple.developer.healthkit: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.stonefruit.app.watchkitapp
+        PRODUCT_BUNDLE_IDENTIFIER: com.radiocolin.stonefruit.watchkitapp
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.stonefruit.app
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.radiocolin.stonefruit
         INFOPLIST_KEY_CFBundleDisplayName: StoneFruit
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         # PebbleOS.xcframework has no Intel simulator slice.
         EXCLUDED_ARCHS[sdk=watchsimulator*]: x86_64
         LD_RUNPATH_SEARCH_PATHS: ["$(inherited)", "@executable_path/Frameworks"]
@@ -82,8 +88,11 @@ targets:
       path: WatchApp/Info.plist
       properties:
         CFBundleDisplayName: StoneFruit
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
         WKApplication: true
-        WKCompanionAppBundleIdentifier: com.stonefruit.app
+        WKCompanionAppBundleIdentifier: com.radiocolin.stonefruit
         NSHealthShareUsageDescription: PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.
         NSMotionUsageDescription: PebbleOS uses the accelerometer for wrist flicks and apps that read motion.
         NSLocationWhenInUseUsageDescription: PebbleOS shows the weather where you are.
@@ -96,7 +105,7 @@ targets:
       - target: StoneFruitWatch
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.stonefruit.app.watchkitapp.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.radiocolin.stonefruit.watchkitapp.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: StoneFruitWatch
         EXCLUDED_ARCHS[sdk=watchsimulator*]: x86_64
@@ -109,7 +118,7 @@ targets:
       - target: StoneFruit
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.stonefruit.app.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.radiocolin.stonefruit.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: StoneFruit
         EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64

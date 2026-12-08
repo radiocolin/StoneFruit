@@ -1,0 +1,12 @@
+StoneFruit
+Copyright 2026 the StoneFruit authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It builds on PebbleOS (https://github.com/coredevices/PebbleOS), Copyright Google LLC
+and Core Devices LLC, licensed under the Apache License, Version 2.0. PebbleOS is included
+as a Git submodule; patches/pebbleos-watchos.patch modifies it and is licensed under the
+same terms.
+
+PebbleOS itself contains third-party components under their own licenses; see its
+third_party directory.

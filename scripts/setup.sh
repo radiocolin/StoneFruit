@@ -21,7 +21,7 @@ done
 
 echo "==> Build tools"
 brew install $(cat requirements-brew.txt) python@3.13 xcodegen
-if [ ! -d .venv ]; then /opt/homebrew/bin/python3.13 -m venv .venv; fi
+if [ ! -d .venv ]; then "$(brew --prefix python@3.13)/bin/python3.13" -m venv .venv; fi
 .venv/bin/pip install -q -r requirements.txt
 if ! ls -d "$HOME"/pebbleos-sdk-* >/dev/null 2>&1; then
   curl -LsSf https://github.com/coredevices/PebbleOS-SDK/releases/latest/download/pebbleos-sdk-installer.sh | sh -s -- --defaults

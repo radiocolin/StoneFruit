@@ -32,9 +32,25 @@ open StoneFruit.xcodeproj           # set your team, run the StoneFruit scheme
 is `patches/pebbleos-watchos.patch`, which `setup.sh` applies. Rebuild the firmware with
 `scripts/build-pebbleos.sh [emery|gabbro|flint]`.
 
-On a real watch: set your Development Team on both targets. Change the bundle IDs
-(`com.stonefruit.app`, `.watchkitapp`) if they're taken. Then run the `StoneFruit`
-scheme to your iPhone.
+On a real watch: set your Development Team on both targets, then run the `StoneFruit` scheme
+to your iPhone. The bundle IDs are `com.radiocolin.stonefruit` and
+`com.radiocolin.stonefruit.watchkitapp`; change them in `project.yml` for your own account.
+
+### Xcode Cloud and TestFlight
+
+`ci_scripts/ci_post_clone.sh` builds PebbleOS.xcframework from source on Xcode Cloud:
+
+1. It initialises the PebbleOS submodule and applies the patch.
+2. It installs cmake, gettext, Python 3.13 and the PebbleOS SDK toolchain.
+3. It builds the device and simulator slices.
+
+Build numbers come from `CI_BUILD_NUMBER`, and `ITSAppUsesNonExemptEncryption` is set to
+`NO` (the apps use only HTTPS). A workflow that archives the `StoneFruit` scheme for iOS and
+deploys to TestFlight internal testing is all it needs.
+
+## License
+
+Apache License 2.0; see `LICENSE` and `NOTICE`. PebbleOS is Apache 2.0 as well.
 
 Watch UI tests (`WatchUITests`, scheme `StoneFruitWatch`) tap the real bezel and full-screen
 controls in the simulator. Simulator helpers (debug builds): `scripts/run-watch-sim.sh`, `scripts/sim-cmd.sh "click select" "tap 100 120" "notify Hi|there" "install /path.pbw" "shake"`, `scripts/sim-shot.sh out.png`.
