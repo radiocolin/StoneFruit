@@ -1,4 +1,5 @@
 import CoreGraphics
+import ImageIO
 import Foundation
 import Observation
 import SwiftUI
@@ -71,6 +72,7 @@ final class PebbleEngine {
 
     func start() {
         guard state == .idle else { return }
+        loadSnapshot()
         guard let resources = Self.resourcesPath else {
             state = .failed("system_resources.pbpack is missing from PebbleOS.framework")
             return
@@ -177,6 +179,29 @@ final class PebbleEngine {
         }
     }
 
+    // MARK: Relaunching
+
+    private static var snapshotURL: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("last-frame.png")
+    }
+
+    /// The last frame of the previous run, shown while PebbleOS boots, so that opening
+    /// StoneFruit again looks like waking the Pebble rather than starting it.
+    func loadSnapshot() {
+        guard frame == nil, let source = CGImageSourceCreateWithURL(Self.snapshotURL as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
+        frame = image
+        displaySize = CGSize(width: image.width, height: image.height)
+    }
+
+    private func saveSnapshot() {
+        guard let frame, let dest = CGImageDestinationCreateWithURL(Self.snapshotURL as CFURL,
+                                                                     "public.png" as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(dest, frame, nil)
+        CGImageDestinationFinalize(dest)
+    }
+
     // MARK: watchOS app states
 
     /// How often frames reach the screen: every one while the watch shows StoneFruit, a few a
@@ -221,8 +246,10 @@ final class PebbleEngine {
         case .background:
             visibility = .hidden
             sensors.pauseMotion()
-            // watchOS may end the process from here: the flash file goes to storage now.
+            // watchOS may end the process from here: the flash file goes to storage now, and
+            // the screen is kept to show at once on the next launch.
             pbl_embed_flush()
+            saveSnapshot()
         @unknown default:
             break
         }

@@ -26,6 +26,7 @@
 		4304EFCC5FB4FFF33284C018 /* SensorBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F1A8F78A8EDE1BB7C419A65 /* SensorBridge.swift */; };
 		448267BBEF5B0DF3C8ED5268 /* TourTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 820411545277F078AD1A0A0D /* TourTests.swift */; };
 		4558AA51F39801D57D9A8C5A /* SettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 439B8503DD4A8D212CC1230F /* SettingsTests.swift */; };
+		4625C444A6F2D8004B596ADD /* ConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F4994002E5B6C9B8B07A216 /* ConfigTests.swift */; };
 		4C1410A584CE3393C40FCAE3 /* ConfigWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AD6E43A6C9C57BA7812D6E8 /* ConfigWebView.swift */; };
 		4CF96B4ACA7FC2CE300C2C93 /* CompanionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4BAD87B1E092447C8D96DB7 /* CompanionView.swift */; };
 		57844229072AA4E282C697C8 /* AppLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5FAB6441EE1D84C99DE4C1F /* AppLibrary.swift */; };
@@ -34,6 +35,7 @@
 		7E7563A163F9C3BCA8E4D1F3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E0513DDCD59515565F02A7E7 /* Assets.xcassets */; };
 		80C553F8501EF0E3470C5BC0 /* PebbleSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 336A1669E86CE4CA679EDAE7 /* PebbleSettingsView.swift */; };
 		87A21CCA4CECEB0C6F2D0754 /* StoreViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F12983405FC23938B24A0 /* StoreViews.swift */; };
+		8ED87A321189023CF7562D9D /* StoneFruitWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5FA6290EA3DB645B118D480C /* StoneFruitWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		9590B553B756F8B266E1F6D6 /* KeepAwake.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE876553A972B91CA1A7AE3F /* KeepAwake.swift */; };
 		A1B937830ABE542F484B7647 /* CompanionKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 163542FE6C3FAC86BD9F855D /* CompanionKeys.swift */; };
 		A3B1DB572650D2EA3FDEE863 /* CompanionApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 879747069CD666AAFFC9E2BB /* CompanionApp.swift */; };
@@ -42,6 +44,7 @@
 		B2FCB012461378761D4E0268 /* PhoneLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04F9CC679143CC9D515DABD5 /* PhoneLink.swift */; };
 		C580D4D165128BAF3C4EF693 /* Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE94DB029DE3374E633996B7 /* Notifications.swift */; };
 		CACCDC6A454A6753C68737EF /* StoneFruitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E96512F719E798A32E6A6D39 /* StoneFruitApp.swift */; };
+		CBC25996303BB38A643B541A /* StoneFruitWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D1E6AEC8D79119218DA829 /* StoneFruitWidget.swift */; };
 		D617C375E24C6C5DE63C075F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1DC72E808D1414165F11CF8 /* Assets.xcassets */; };
 		DDC9871BC2E96529B70DB729 /* CalendarSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DF9B16669458D100960E135 /* CalendarSync.swift */; };
 		E61D2883F06D6B006310751E /* WeatherService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65B95C66B22E9AFD1BFA849A /* WeatherService.swift */; };
@@ -67,6 +70,13 @@
 			remoteGlobalIDString = A56B92B304D5E541782702DA;
 			remoteInfo = StoneFruit;
 		};
+		892C520BE077A82BDDCE2483 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4B477825B7C6D86DCB4B3BA0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A6F643E19B86CF8A89B352C8;
+			remoteInfo = StoneFruitWidgets;
+		};
 		EF51CF362FE4513D768D5EDD /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 4B477825B7C6D86DCB4B3BA0 /* Project object */;
@@ -88,6 +98,17 @@
 			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B9EA56CE8D54DBB5DF1863FB /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				8ED87A321189023CF7562D9D /* StoneFruitWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CFAA2E0A2E5A784A690A87A1 /* Embed Frameworks */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -104,6 +125,8 @@
 /* Begin PBXFileReference section */
 		04F9CC679143CC9D515DABD5 /* PhoneLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLink.swift; sourceTree = "<group>"; };
 		073DDA281DB69AD3DF1A08A6 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		0BEC77F18F2F4FE39D1BE1B9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		0F4994002E5B6C9B8B07A216 /* ConfigTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigTests.swift; sourceTree = "<group>"; };
 		163542FE6C3FAC86BD9F855D /* CompanionKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionKeys.swift; sourceTree = "<group>"; };
 		1F1A8F78A8EDE1BB7C419A65 /* SensorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SensorBridge.swift; sourceTree = "<group>"; };
 		223C4595215C59C279D18DAD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -122,6 +145,7 @@
 		5393AED264E81E4092956E74 /* StoneFruit Face.pbw */ = {isa = PBXFileReference; path = "StoneFruit Face.pbw"; sourceTree = "<group>"; };
 		5A7AF7A102746D69A060B41C /* WatchSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSettings.swift; sourceTree = "<group>"; };
 		5D4CBD86F133A916E5A435C6 /* MusicBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicBridge.swift; sourceTree = "<group>"; };
+		5FA6290EA3DB645B118D480C /* StoneFruitWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = StoneFruitWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		61E0D7E01C3AE5E11E52D3B7 /* CompanionReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionReceiver.swift; sourceTree = "<group>"; };
 		65B95C66B22E9AFD1BFA849A /* WeatherService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherService.swift; sourceTree = "<group>"; };
 		6AD6E43A6C9C57BA7812D6E8 /* ConfigWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigWebView.swift; sourceTree = "<group>"; };
@@ -141,6 +165,7 @@
 		CE075F3C88DBFFAD4DF9E97E /* PKJSRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PKJSRuntime.swift; sourceTree = "<group>"; };
 		D8412B2B1B6A5FC97DFFCA0F /* StoneFruitWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = StoneFruitWatch.entitlements; sourceTree = "<group>"; };
 		E0513DDCD59515565F02A7E7 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		E3D1E6AEC8D79119218DA829 /* StoneFruitWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoneFruitWidget.swift; sourceTree = "<group>"; };
 		E5B6F5FE49B1B778A776F113 /* PKJSManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PKJSManager.swift; sourceTree = "<group>"; };
 		E6D580DA759AD9408EDB38A5 /* WatchRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchRootView.swift; sourceTree = "<group>"; };
 		E90CEDAC4330473D67537C39 /* StoneFruitWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StoneFruitWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -261,6 +286,7 @@
 				460169B738035D1A4D5FC6A4 /* StoneFruitUITests.xctest */,
 				E90CEDAC4330473D67537C39 /* StoneFruitWatch.app */,
 				CA7FB130A0FB51FC0AA41FC3 /* StoneFruitWatchUITests.xctest */,
+				5FA6290EA3DB645B118D480C /* StoneFruitWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -268,6 +294,7 @@
 		9B5D274ABC78722B7E4A59DE /* PhoneUITests */ = {
 			isa = PBXGroup;
 			children = (
+				0F4994002E5B6C9B8B07A216 /* ConfigTests.swift */,
 				439B8503DD4A8D212CC1230F /* SettingsTests.swift */,
 				40E7942F47B56F3CFE465BAE /* StoreTests.swift */,
 				820411545277F078AD1A0A0D /* TourTests.swift */,
@@ -306,9 +333,19 @@
 				10EFB753A1F6C0A479706662 /* Shared */,
 				B3F5A6A63864288960389D10 /* WatchApp */,
 				0496E39395593943131BF01C /* WatchUITests */,
+				EC6E851BF33201EC4514827E /* WatchWidget */,
 				57D99B3DB230D4DB55B64AD3 /* Frameworks */,
 				8C4506B9AD1876574373FAEC /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		EC6E851BF33201EC4514827E /* WatchWidget */ = {
+			isa = PBXGroup;
+			children = (
+				0BEC77F18F2F4FE39D1BE1B9 /* Info.plist */,
+				E3D1E6AEC8D79119218DA829 /* StoneFruitWidget.swift */,
+			);
+			path = WatchWidget;
 			sourceTree = "<group>";
 		};
 		F819EF57FDCB8A7389F123FF /* Library */ = {
@@ -330,11 +367,13 @@
 				3470C4E12AAB9DEF33ADD98F /* Sources */,
 				CC68003B92AC01CB75935C9C /* Resources */,
 				9BD7908E5A89B8A41C9B6794 /* Frameworks */,
+				B9EA56CE8D54DBB5DF1863FB /* Embed Foundation Extensions */,
 				CFAA2E0A2E5A784A690A87A1 /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				9B073B0BF57399DA1EA8CB62 /* PBXTargetDependency */,
 			);
 			name = StoneFruitWatch;
 			packageProductDependencies = (
@@ -362,6 +401,23 @@
 			productName = StoneFruit;
 			productReference = A92ABB514A50DC1F02959E0E /* StoneFruit.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A6F643E19B86CF8A89B352C8 /* StoneFruitWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9E6ACA40411D597236370CFB /* Build configuration list for PBXNativeTarget "StoneFruitWidgets" */;
+			buildPhases = (
+				1567E7875FBD301366F0644D /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = StoneFruitWidgets;
+			packageProductDependencies = (
+			);
+			productName = StoneFruitWidgets;
+			productReference = 5FA6290EA3DB645B118D480C /* StoneFruitWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		D50953380DCF3A0F76BB10FF /* StoneFruitUITests */ = {
 			isa = PBXNativeTarget;
@@ -416,6 +472,10 @@
 						DevelopmentTeam = 8N5324BXCH;
 						ProvisioningStyle = Automatic;
 					};
+					A6F643E19B86CF8A89B352C8 = {
+						DevelopmentTeam = 8N5324BXCH;
+						ProvisioningStyle = Automatic;
+					};
 					D50953380DCF3A0F76BB10FF = {
 						DevelopmentTeam = 8N5324BXCH;
 						ProvisioningStyle = Automatic;
@@ -444,6 +504,7 @@
 			targets = (
 				A56B92B304D5E541782702DA /* StoneFruit */,
 				8C85DC47DC07FFFC298E902C /* StoneFruitWatch */,
+				A6F643E19B86CF8A89B352C8 /* StoneFruitWidgets */,
 				FEEE10072839580D7640AA64 /* StoneFruitWatchUITests */,
 				D50953380DCF3A0F76BB10FF /* StoneFruitUITests */,
 			);
@@ -471,6 +532,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		1567E7875FBD301366F0644D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CBC25996303BB38A643B541A /* StoneFruitWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		2AF0CEB47F3D6109F0EB6856 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -522,6 +591,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4625C444A6F2D8004B596ADD /* ConfigTests.swift in Sources */,
 				4558AA51F39801D57D9A8C5A /* SettingsTests.swift in Sources */,
 				398904AE50FFF4D114264490 /* StoreTests.swift in Sources */,
 				448267BBEF5B0DF3C8ED5268 /* TourTests.swift in Sources */,
@@ -553,6 +623,11 @@
 			isa = PBXTargetDependency;
 			target = A56B92B304D5E541782702DA /* StoneFruit */;
 			targetProxy = 66B285176B4299F6E69A8F4C /* PBXContainerItemProxy */;
+		};
+		9B073B0BF57399DA1EA8CB62 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A6F643E19B86CF8A89B352C8 /* StoneFruitWidgets */;
+			targetProxy = 892C520BE077A82BDDCE2483 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -690,6 +765,25 @@
 			};
 			name = Debug;
 		};
+		4577DF8154EB12406730A053 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WatchWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = StoneFruit;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.colinsentme.stonefruit.watchkitapp.widgets;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Release;
+		};
 		476C15BA1F4C8A48233CFA29 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -729,6 +823,25 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.colinsentme.stonefruit.watchkitapp;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
+		};
+		BDD9FCF834EE1E031609593E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WatchWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = StoneFruit;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.colinsentme.stonefruit.watchkitapp.widgets;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 4;
@@ -889,6 +1002,15 @@
 			buildConfigurations = (
 				18A5F05EB872CBA679B15E4F /* Debug */,
 				C61946EC822359EB0B69EF0D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9E6ACA40411D597236370CFB /* Build configuration list for PBXNativeTarget "StoneFruitWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BDD9FCF834EE1E031609593E /* Debug */,
+				4577DF8154EB12406730A053 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

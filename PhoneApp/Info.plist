@@ -55,6 +55,11 @@
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>The Pebble's Music app shows and controls what plays in Music.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

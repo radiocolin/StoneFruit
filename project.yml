@@ -52,6 +52,10 @@ targets:
         NSLocationWhenInUseUsageDescription: Pebble apps and watchfaces use your location, for example for weather.
         NSAppleMusicUsageDescription: The Pebble's Music app shows and controls what plays in Music.
         UIBackgroundModes: [fetch]
+        # Pebble apps' settings pages and the web services their JavaScript calls predate
+        # HTTPS everywhere: many are plain HTTP.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
         BGTaskSchedulerPermittedIdentifiers: [com.colinsentme.stonefruit.refresh]
         CFBundleURLTypes:
           - CFBundleURLName: com.colinsentme.stonefruit.store
@@ -76,6 +80,7 @@ targets:
     dependencies:
       - framework: Frameworks/PebbleOS.xcframework
         embed: true
+      - target: StoneFruitWidgets
     entitlements:
       path: WatchApp/StoneFruitWatch.entitlements
       properties:
@@ -107,6 +112,26 @@ targets:
         NSHealthUpdateUsageDescription: PebbleOS shows your steps, calories, distance and heart rate in Pebble Health.
         NSMotionUsageDescription: PebbleOS uses the accelerometer for wrist flicks and apps that read motion.
         NSLocationWhenInUseUsageDescription: PebbleOS shows the weather where you are.
+  StoneFruitWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - WatchWidget
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.colinsentme.stonefruit.watchkitapp.widgets
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: StoneFruit
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        SKIP_INSTALL: YES
+    info:
+      path: WatchWidget/Info.plist
+      properties:
+        CFBundleDisplayName: StoneFruit
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   StoneFruitWatchUITests:
     type: bundle.ui-testing
     platform: watchOS
