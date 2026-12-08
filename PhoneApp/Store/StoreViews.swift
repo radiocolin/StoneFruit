@@ -21,6 +21,12 @@ enum StoreSort: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The last sort picked on any store page; newest until one is.
+    static var saved: StoreSort {
+        get { UserDefaults.standard.string(forKey: "storeSort").flatMap(StoreSort.init) ?? .newest }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "storeSort") }
+    }
+
     func apply(_ apps: [StoreApp]) -> [StoreApp] {
         switch self {
         case .featured: return apps
@@ -34,7 +40,7 @@ enum StoreSort: String, CaseIterable, Identifiable {
 /// Search text and filters, shared by the store's pages.
 struct StoreFilter: Equatable {
     var category: StoreCategory?
-    var sort = StoreSort.featured
+    var sort = StoreSort.saved
     var emeryOnly = true
 
     func apply(_ apps: [StoreApp], query: String = "") -> [StoreApp] {
@@ -48,7 +54,9 @@ struct StoreFilter: Equatable {
         return sort.apply(list)
     }
 
-    var isActive: Bool { category != nil || sort != .featured || !emeryOnly }
+    /// Sort is a remembered preference rather than a filter, so it doesn't count here and
+    /// Reset keeps it.
+    var isActive: Bool { category != nil || !emeryOnly }
 }
 
 struct StoreFilterMenu: View {
@@ -57,7 +65,8 @@ struct StoreFilterMenu: View {
 
     var body: some View {
         Menu {
-            Picker("Sort", selection: $filter.sort) {
+            Picker("Sort", selection: Binding(get: { filter.sort },
+                                              set: { filter.sort = $0; StoreSort.saved = $0 })) {
                 ForEach(StoreSort.allCases) { Text($0.title).tag($0) }
             }
             if !categories.isEmpty {
