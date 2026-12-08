@@ -8,18 +8,26 @@ struct SettingsView: View {
     @AppStorage("healthEnabled") private var healthEnabled = false
     @AppStorage("weatherEnabled") private var weatherEnabled = true
     @AppStorage("screenLook") private var screenLook = ScreenLook.sharp
+    @AppStorage("fillScreen") private var fillScreen = false
     @State private var attribution: (mark: URL, legal: URL)?
 
     var body: some View {
         NavigationStack {
             List {
-                Section("Display") {
+                Section {
                     Picker("Screen", selection: $screenLook) {
                         ForEach(ScreenLook.allCases) { Text($0.title).tag($0) }
                     }
+                    Toggle("Fill screen", isOn: $fillScreen)
                     Toggle("Sunlight colors", isOn: Binding(get: { engine.sunlight }, set: { engine.sunlight = $0 }))
                     Picker("Controls", selection: $layout) {
                         ForEach(ControlLayout.allCases) { Text($0.title).tag($0) }
+                    }
+                } header: {
+                    Text("Display")
+                } footer: {
+                    if fillScreen {
+                        Text("The Pebble's screen fills the watch's, losing a few pixels at its sides.")
                     }
                 }
                 Section {

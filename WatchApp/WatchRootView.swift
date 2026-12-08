@@ -10,6 +10,7 @@ enum ControlLayout: String, CaseIterable, Identifiable {
 struct WatchRootView: View {
     @State private var engine = PebbleEngine.shared
     @AppStorage("controlLayout") private var layout = ControlLayout.bezel
+    @AppStorage("fillScreen") private var fill = false
     @State private var showSettings = false
 
     var body: some View {
@@ -21,7 +22,7 @@ struct WatchRootView: View {
             case .failed(let message):
                 Text(message).font(.footnote).multilineTextAlignment(.center).padding()
             default:
-                PebbleWatchView(engine: engine, layout: layout, showSettings: $showSettings)
+                PebbleWatchView(engine: engine, layout: layout, fill: fill, showSettings: $showSettings)
                 if engine.frame == nil {
                     VStack(spacing: 8) {
                         ProgressView()
@@ -45,6 +46,8 @@ struct PebbleWatchView: View {
 
     let engine: PebbleEngine
     let layout: ControlLayout
+    /// Fill the watch's screen, cropping the Pebble's sides, rather than fit inside it.
+    var fill = false
     @Binding var showSettings: Bool
 
     @State private var crown = 0.0
@@ -57,7 +60,9 @@ struct PebbleWatchView: View {
             let strip = layout == .bezel ? (size.width * 0.075).rounded() : 0
             let ds = engine.displaySize
             // The watchOS clock is hidden (_statusBarHidden), so the screen takes the full height.
-            let scale = min((size.width - 2 * strip) / ds.width, size.height / ds.height)
+            // Filled, it takes the whole display, under the bezel buttons too, at one scale.
+            let scale = fill ? max(size.width / ds.width, size.height / ds.height)
+                             : min((size.width - 2 * strip) / ds.width, size.height / ds.height)
             let screen = CGSize(width: ds.width * scale, height: ds.height * scale)
             let centerY = size.height / 2
 
@@ -72,6 +77,8 @@ struct PebbleWatchView: View {
                     FullscreenControls(engine: engine, size: size, showSettings: $showSettings)
                 }
             }
+            .frame(width: size.width, height: size.height)
+            .clipped()
         }
         .focusable()
         .focused($focused)
