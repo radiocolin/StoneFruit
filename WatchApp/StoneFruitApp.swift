@@ -10,10 +10,7 @@ struct StoneFruitApp: App {
         WindowGroup {
             WatchRootView()
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active {
-                        PebbleEngine.shared.sensors.refresh()
-                        PebbleEngine.shared.phone.sendTime()
-                    }
+                    PebbleEngine.shared.scenePhaseChanged(phase)
                 }
         }
     }

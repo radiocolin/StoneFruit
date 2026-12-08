@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Observation
+import SwiftUI
 import PebbleOS
 
 /// Runs PebbleOS (embedded as PebbleOS.framework) and bridges it to SwiftUI:
@@ -172,10 +173,58 @@ final class PebbleEngine {
     nonisolated private func frameReady() {
         guard renderScheduled.setIfClear() else { return }
         DispatchQueue.main.async {
-            MainActor.assumeIsolated {
-                self.renderScheduled.clear()
-                self.render()
+            MainActor.assumeIsolated { self.renderWhenAllowed() }
+        }
+    }
+
+    // MARK: watchOS app states
+
+    /// How often frames reach the screen: every one while the watch shows StoneFruit, a few a
+    /// minute while the screen is dimmed (Always On), none in the background.
+    private enum Visibility { case active, dimmed, hidden }
+    private var visibility = Visibility.active
+    private var lastRender = Date.distantPast
+    private static let dimmedInterval: TimeInterval = 5
+
+    private func renderWhenAllowed() {
+        switch visibility {
+        case .active:
+            renderScheduled.clear()
+            render()
+        case .dimmed:
+            let wait = Self.dimmedInterval - Date().timeIntervalSince(lastRender)
+            if wait <= 0 {
+                renderScheduled.clear()
+                render()
+            } else {
+                // The flag stays set: frames until then coalesce into this one.
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.renderWhenAllowed() }
             }
+        case .hidden:
+            // Drawn when StoneFruit shows again; the flag stays set until then.
+            break
+        }
+    }
+
+    /// The app became active, inactive (wrist down, Always On) or went to the background.
+    func scenePhaseChanged(_ phase: ScenePhase) {
+        switch phase {
+        case .active:
+            visibility = .active
+            sensors.resumeMotion()
+            sensors.refresh()
+            phone.sendTime()
+            if renderScheduled.isSet { renderWhenAllowed() }
+        case .inactive:
+            visibility = .dimmed
+            sensors.pauseMotion()
+        case .background:
+            visibility = .hidden
+            sensors.pauseMotion()
+            // watchOS may end the process from here: the flash file goes to storage now.
+            pbl_embed_flush()
+        @unknown default:
+            break
         }
     }
 
@@ -194,6 +243,7 @@ final class PebbleEngine {
         let seq = pbl_embed_display_copy(fb, width * 4)
         guard seq != 0, seq != lastSeq else { return }
         lastSeq = seq
+        lastRender = Date()
         if state == .booting { state = .running }
 
         let data = Data(bytes: fb, count: width * height * 4) as CFData
@@ -276,5 +326,10 @@ final class AtomicFlag: @unchecked Sendable {
 
     func clear() {
         lock.lock(); value = false; lock.unlock()
+    }
+
+    var isSet: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return value
     }
 }

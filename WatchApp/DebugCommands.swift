@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import SwiftUI
 
 /// Debug builds only: drives the watch from a shell, for testing in the
 /// simulator. Commands are lines appended to `Documents/commands.txt` in the
@@ -110,6 +111,9 @@ enum DebugCommands {
             Notifications.pin(on: engine.phone, id: UUID(), title: "Debug pin", location: "Here",
                               body: "A pin from the debug channel", start: Date().addingTimeInterval(1800),
                               minutes: 30, allDay: false)
+        case "phase":
+            let phases: [String: ScenePhase] = ["active": .active, "inactive": .inactive, "background": .background]
+            if parts.count > 1, let phase = phases[parts[1]] { engine.scenePhaseChanged(phase) }
         case "health":
             UserDefaults.standard.set(parts.count < 2 || parts[1] != "off", forKey: "healthEnabled")
             engine.sensors.sendActivityPreferences()

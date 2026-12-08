@@ -86,8 +86,10 @@ struct PebbleWatchView: View {
             if steps > n / 2 { steps -= n } else if steps < -n / 2 { steps += n }
             crownLast = value
             guard steps != 0 else { return }
+            // PebbleOS moves a selection, where watchOS moves the content: a turn that would
+            // scroll a watchOS list down moves the Pebble's selection up, and the other way round.
             for _ in 0 ..< min(abs(steps), 4) {
-                engine.click(steps > 0 ? .down : .up)
+                engine.click(steps > 0 ? .up : .down)
             }
         }
         .onAppear { focused = true }

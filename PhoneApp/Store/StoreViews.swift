@@ -148,7 +148,7 @@ struct StoreView: View {
                     } else if shown.isEmpty {
                         Text("No results").foregroundStyle(.secondary)
                     }
-                    StoreResults(apps: shown, kind: kind)
+                    StoreResults(apps: shown)
                 } header: {
                     Text(filter.category.map { "Results in \($0.name)" } ?? "Results")
                 }
@@ -240,7 +240,7 @@ private struct CategoryPage: View {
 
     var body: some View {
         Section(category.name) {
-            StoreResults(apps: filter.apply(apps), kind: kind)
+            StoreResults(apps: filter.apply(apps))
             if !done {
                 ProgressView().frame(maxWidth: .infinity).task(id: apps.count) { await more() }
             }
@@ -329,26 +329,21 @@ struct StoreScreenshot: View {
     }
 }
 
-/// List rows of results: watchfaces as a grid of screenshots, apps as rows.
+/// Results inside a List: a grid of screenshot cards in one row, as on the front page.
 struct StoreResults: View {
     let apps: [StoreApp]
-    let kind: StoreKind
 
     var body: some View {
-        if kind == .watchfaces {
-            if !apps.isEmpty {
-                StoreGrid(apps: apps)
-                    .padding(.vertical, 8)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
-            }
-        } else {
-            ForEach(apps) { app in StoreRow(app: app) }
+        if !apps.isEmpty {
+            StoreGrid(apps: apps)
+                .padding(.vertical, 8)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
         }
     }
 }
 
-/// Watchfaces several to a row, by their screenshots. The grid sits in a single List row, where
+/// Apps and watchfaces several to a row, by their screenshots. The grid sits in a single List row, where
 /// NavigationLinks would all fire together on a tap: each card is its own borderless button that
 /// pushes just its app.
 struct StoreGrid: View {
@@ -372,35 +367,8 @@ extension EnvironmentValues {
     @Entry var storeNavigate: (StoreRoute) -> Void = { _ in }
 }
 
-/// An app as a row: its icon, name, author and category, hearts, and a small screenshot.
-struct StoreRow: View {
-    let app: StoreApp
-
-    var body: some View {
-        NavigationLink(value: StoreRoute.app(app)) {
-            HStack(spacing: 12) {
-                AppIcon(url: app.iconURL, size: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(app.title).font(.body.weight(.medium)).lineLimit(1)
-                    Text([app.author, app.category].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    if let hearts = app.hearts, hearts > 0 {
-                        Label(hearts.formatted(), systemImage: "heart.fill")
-                            .font(.caption2).foregroundStyle(.pink)
-                    }
-                }
-                Spacer(minLength: 8)
-                if !app.screenshots.isEmpty {
-                    StoreScreenshot(app: app).frame(width: 48)
-                }
-            }
-            .padding(.vertical, 2)
-        }
-    }
-}
-
-/// A whole collection or category, a page at a time, with its own search and filters:
-/// watchfaces as a scrolling grid of screenshots, apps as a list.
+/// A whole collection or category, a page at a time, with its own search and filters, as a
+/// scrolling grid of screenshots.
 struct StoreListView: View {
     let title: String
     let source: StoreSource
@@ -416,20 +384,11 @@ struct StoreListView: View {
     private var shown: [StoreApp] { filter.apply(apps, query: query) }
 
     var body: some View {
-        Group {
-            if kind == .watchfaces {
-                ScrollView {
-                    StoreGrid(apps: shown)
-                        .padding(.horizontal)
-                        .padding(.top, 8)
-                    loader.padding(.vertical, 24)
-                }
-            } else {
-                List {
-                    ForEach(shown) { app in StoreRow(app: app) }
-                    loader
-                }
-            }
+        ScrollView {
+            StoreGrid(apps: shown)
+                .padding(.horizontal)
+                .padding(.top, 8)
+            loader.padding(.vertical, 24)
         }
         .navigationTitle(title)
         .searchable(text: $query, prompt: "Filter \(title)")

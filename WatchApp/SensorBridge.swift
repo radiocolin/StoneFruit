@@ -1,6 +1,7 @@
 import CoreMotion
 import Foundation
 import HealthKit
+import PebbleOS
 import WatchKit
 
 /// Feeds the Apple Watch's own hardware to PebbleOS through the QEMU serial
@@ -36,7 +37,8 @@ final class SensorBridge: @unchecked Sendable {
     func start() {
         queue.async {
             let t = DispatchSource.makeTimerSource(queue: self.queue)
-            t.schedule(deadline: .now() + 2, repeating: 60)
+            // Battery and time format don't change often; a wake-up a few minutes apart.
+            t.schedule(deadline: .now() + 2, repeating: 180)
             t.setEventHandler { [weak self] in self?.periodic() }
             t.resume()
             self.timer = t
@@ -46,6 +48,20 @@ final class SensorBridge: @unchecked Sendable {
         }
         startMotion()
         if UserDefaults.standard.bool(forKey: "healthEnabled") { startHealth() }
+    }
+
+    /// The accelerometer runs only while StoneFruit is in front: it is the costliest sensor, and
+    /// wrist flicks and motion apps only matter while the Pebble's screen is in view.
+    func pauseMotion() {
+        motion.stopAccelerometerUpdates()
+        // PebbleOS would otherwise go on sampling the last value for its activity tracking.
+        pbl_embed_set_motion_active(false)
+        queue.async { self.pendingSamples.removeAll() }
+    }
+
+    func resumeMotion() {
+        pbl_embed_set_motion_active(true)
+        if !motion.isAccelerometerActive { startMotion() }
     }
 
     func stop() {

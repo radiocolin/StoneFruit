@@ -1,12 +1,13 @@
 diff --git a/boards/native/defconfig.watchos b/boards/native/defconfig.watchos
 new file mode 100644
-index 0000000..e122cc5
+index 0000000..aea385e
 --- /dev/null
 +++ b/boards/native/defconfig.watchos
-@@ -0,0 +1,3 @@
+@@ -0,0 +1,4 @@
 +# native board, watchOS variant configuration
 +
 +CONFIG_POSIX_EMBEDDED=y
++
 diff --git a/boards/native/native.yml b/boards/native/native.yml
 index ca41b9e..baa3c8c 100644
 --- a/boards/native/native.yml
@@ -143,6 +144,24 @@ index 0f386d8..7e50e7c 100644
  pbl_library_sources_ifdef(CONFIG_DISPLAY_SF32LB_LCDC sf32lb/lcdc.c)
  pbl_library_sources_ifdef(CONFIG_DISPLAY_SF32LB57_LCDC sf32lb/sf32lb57_lcdc.c)
  pbl_library_sources_ifdef(CONFIG_DISPLAY_SF32LB57_LCDC_JDI sf32lb/sf32lb57_lcdc_jdi.c)
+diff --git a/drivers/flash/posix.c b/drivers/flash/posix.c
+index fdc4843..d5537c5 100644
+--- a/drivers/flash/posix.c
++++ b/drivers/flash/posix.c
+@@ -142,6 +142,13 @@ static int prv_erase(const struct pbl_flash *flash, uint32_t addr, uint32_t size
+   return 0;
+ }
+ 
++//! Writes the flash file's dirty pages out, without waiting for them.
++void pbl_flash_posix_sync(void) {
++  if (s_flash != nullptr) {
++    (void)msync(s_flash, s_geometry.size, MS_ASYNC);
++  }
++}
++
+ static const struct pbl_flash_ops s_ops = {
+   .init = prv_init,
+   .read = prv_read,
 diff --git a/drivers/input/CMakeLists.txt b/drivers/input/CMakeLists.txt
 index 00e724a..6623a50 100644
 --- a/drivers/input/CMakeLists.txt
@@ -195,8 +214,104 @@ index 4c5d586..adb1a3a 100644
  
    return 0;
  }
+diff --git a/drivers/sensor/accel/sim.c b/drivers/sensor/accel/sim.c
+index d230924..dda9c7e 100644
+--- a/drivers/sensor/accel/sim.c
++++ b/drivers/sensor/accel/sim.c
+@@ -28,6 +28,9 @@ static size_t s_queue_count;
+ static struct pbl_accel_sim_sample s_latest;
+ 
+ static bool s_timer_running;
++// The host feeds no samples (an application in the background): stream nothing rather than the
++// same sample over and over.
++static bool s_paused;
+ static struct pbl_delayed_work s_timer;
+ 
+ static void prv_put_frame(uint8_t *frame) {
+@@ -42,7 +45,7 @@ static void prv_stop_timer(void) {
+ }
+ 
+ static bool prv_streaming(void) {
+-  return s_latency_us >= 0 && s_sampling_interval_ms > 0U;
++  return !s_paused && s_latency_us >= 0 && s_sampling_interval_ms > 0U;
+ }
+ 
+ // Fed samples are consumed a tick apart while not sampling
+@@ -239,3 +242,27 @@ const struct pbl_sensor pbl_accel_sim =
+                     PBL_BIT(PBL_SENSOR_EVENT_SHAKE) | PBL_BIT(PBL_SENSOR_EVENT_DOUBLE_TAP),
+                     PBL_SENSOR_MOUNT_IDENTITY);
+ PBL_DEVICE_REGISTER(pbl_accel_sim, &pbl_accel_sim.dev);
++
++#ifdef CONFIG_POSIX_EMBEDDED
++#include <pbl_arch_posix.h>
++
++static bool s_pending_paused;
++
++static void prv_apply_paused(void *data) {
++  const struct pbl_sensor *sensor = SIM_ACCEL;
++  pbl_sensor_lock(sensor);
++  s_paused = s_pending_paused;
++  prv_update_timer();
++  pbl_sensor_unlock(sensor);
++}
++
++static void prv_set_motion_isr(void *arg) {
++  s_pending_paused = !*(const bool *)arg;
++  (void)pbl_sys_work_call_from_isr(prv_apply_paused, nullptr);
++}
++
++//! pebbleos_embed.h: whether the application feeds the accelerometer.
++void pbl_embed_set_motion_active(bool active) {
++  pbl_posix_irq_run(prv_set_motion_isr, &active);
++}
++#endif
+diff --git a/drivers/timer/posix.c b/drivers/timer/posix.c
+index 2479b7c..b8de47e 100644
+--- a/drivers/timer/posix.c
++++ b/drivers/timer/posix.c
+@@ -93,6 +93,7 @@ POSIX_HOST_HOOK(.poll = prv_poll)
+ static void prv_start(void) {
+ }
+ #else
++#ifndef __APPLE__
+ // The condition variable runs on the realtime clock.
+ static struct timespec prv_realtime_in(uint64_t us) {
+   struct timeval now;
+@@ -104,6 +105,7 @@ static struct timespec prv_realtime_in(uint64_t us) {
+     .tv_nsec = (long)(ns % 1000000000U),
+   };
+ }
++#endif
+ 
+ static void *prv_thread(void *arg) {
+   for (;;) {
+@@ -113,10 +115,23 @@ static void *prv_thread(void *arg) {
+       if (s_deadline_us <= now) {
+         break;
+       }
+-      // Bounded, should the realtime clock jump.
+       uint64_t wait_us = s_deadline_us - now;
++#ifdef __APPLE__
++      // A relative wait, which the realtime clock jumping does not disturb: the whole way to
++      // the deadline, bounded at a minute.
++      if (wait_us > 60000000U) {
++        wait_us = 60000000U;
++      }
++      struct timespec rel = {
++        .tv_sec = (time_t)(wait_us / 1000000U),
++        .tv_nsec = (long)(wait_us % 1000000U) * 1000
++      };
++      pthread_cond_timedwait_relative_np(&s_cond, &s_lock, &rel);
++#else
++      // Bounded, should the realtime clock jump.
+       struct timespec ts = prv_realtime_in((wait_us < 100000U) ? wait_us : 100000U);
+       pthread_cond_timedwait(&s_cond, &s_lock, &ts);
++#endif
+     }
+     pthread_mutex_unlock(&s_lock);
+ 
 diff --git a/drivers/uart/posix/bottom.c b/drivers/uart/posix/bottom.c
-index e17df49..e52cb49 100644
+index e17df49..67b165b 100644
 --- a/drivers/uart/posix/bottom.c
 +++ b/drivers/uart/posix/bottom.c
 @@ -221,8 +221,8 @@ void pbl_uart_posix__bottom_start(enum pbl_uart_posix__channel id) {
@@ -210,7 +325,7 @@ index e17df49..e52cb49 100644
    if (id == PBL_UART_POSIX__CONSOLE && (channel->port == 0 || s_console_terminal)) {
      prv_terminal_raw();
      prv_start_thread(prv_terminal_thread, nullptr);
-@@ -287,8 +287,132 @@ static void prv_page_rx_poll(void) {
+@@ -287,8 +287,136 @@ static void prv_page_rx_poll(void) {
  POSIX_HOST_HOOK(.poll = prv_page_rx_poll)
  #endif
  
@@ -318,6 +433,10 @@ index e17df49..e52cb49 100644
 +    for (;;) {
 +      pthread_mutex_lock(&s_app_rx_lock);
 +      if (rx->len == 0 || !pbl_uart_posix__rx_enabled(id)) {
++        // Bytes waiting for the UART to take them again.
++        if (rx->len > 0) {
++          posix_host_poll_soon();
++        }
 +        pthread_mutex_unlock(&s_app_rx_lock);
 +        break;
 +      }
@@ -344,7 +463,7 @@ index e17df49..e52cb49 100644
    if (id == PBL_UART_POSIX__CONSOLE) {
      (void)write(STDOUT_FILENO, &c, 1);
 diff --git a/pebble/samsa/samsa_pbw_bottom.c b/pebble/samsa/samsa_pbw_bottom.c
-index 65a3cec..20dabb4 100644
+index 65a3cec..c3a58ea 100644
 --- a/pebble/samsa/samsa_pbw_bottom.c
 +++ b/pebble/samsa/samsa_pbw_bottom.c
 @@ -9,8 +9,10 @@
@@ -383,7 +502,7 @@ index 65a3cec..20dabb4 100644
  }
  
  void samsa_pbw_release(void *pbw) {
-@@ -40,13 +48,28 @@ void samsa_pbw_release(void *pbw) {
+@@ -40,14 +48,33 @@ void samsa_pbw_release(void *pbw) {
  }
  
  static void prv_poll(void) {
@@ -394,9 +513,13 @@ index 65a3cec..20dabb4 100644
        s_pending[i] = s_pending[i + 1];
      }
    }
++  // An install is busy: try the next one shortly.
++  if (s_num_pending) {
++    posix_host_poll_soon();
++  }
 +  pthread_mutex_unlock(&s_pending_lock);
-+}
-+
+ }
+ 
 +#ifdef POSIX_HOST_EMBEDDED
 +#include <pebbleos_embed.h>
 +
@@ -407,11 +530,12 @@ index 65a3cec..20dabb4 100644
 +  }
 +  memcpy(pbw, data, len);
 +  return prv_offer(pbw, len);
- }
++}
 +#endif
- 
++
  POSIX_HOST_HOOK(.poll = prv_poll)
  
+ static void prv_install_file(const char *path) {
 diff --git a/soc/native/posix/CMakeLists.txt b/soc/native/posix/CMakeLists.txt
 index 7f2aced..d26759c 100644
 --- a/soc/native/posix/CMakeLists.txt
@@ -450,10 +574,10 @@ index ee8bc83..84df119 100644
 +      own; nothing uses SDL or the terminal.
 diff --git a/soc/native/posix/embed/embed_bottom.c b/soc/native/posix/embed/embed_bottom.c
 new file mode 100644
-index 0000000..053b67f
+index 0000000..79d2bed
 --- /dev/null
 +++ b/soc/native/posix/embed/embed_bottom.c
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,259 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -672,6 +796,7 @@ index 0000000..053b67f
 +        now - s_touch_edge_us < TOUCH_EDGE_GAP_US) {
 +      // Too soon after the last press or release: next turn.
 +      pthread_mutex_unlock(&s_input_lock);
++      posix_host_poll_soon();
 +      return;
 +    }
 +    s_input_head = (s_input_head + 1) % INPUT_QUEUE_LEN;
@@ -695,6 +820,14 @@ index 0000000..053b67f
 +void pbl_touch_sdl__bottom_init(int width, int height) {
 +}
 +
++// --- Storage ---------------------------------------------------------------
++
++void pbl_flash_posix_sync(void);
++
++void pbl_embed_flush(void) {
++  pbl_flash_posix_sync();
++}
++
 +// --- Main loop -------------------------------------------------------------
 +
 +int pbl_embed_run(int argc, char **argv) {
@@ -706,10 +839,10 @@ index 0000000..053b67f
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 0000000..0396cc4
+index 0000000..23c7e81
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,100 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -795,6 +928,15 @@ index 0000000..0396cc4
 +//! Sends bytes to the firmware on a serial channel. Returns how many were taken.
 +size_t pbl_embed_uart_write(int channel, const void *data, size_t len);
 +
++//! Whether the application feeds the accelerometer (QEMU protocol). While it does not, the
++//! simulated accelerometer streams nothing, rather than repeating its last sample to the
++//! firmware's activity tracking dozens of times a second.
++void pbl_embed_set_motion_active(bool active);
++
++//! Writes the flash file's changes to storage, e.g. when the application goes to the background,
++//! where it may be terminated.
++void pbl_embed_flush(void);
++
 +//! Installs a .pbw and launches it; the data is copied. Returns false if it cannot be queued.
 +bool pbl_embed_install_pbw(const void *data, size_t len);
 +
@@ -802,10 +944,41 @@ index 0000000..0396cc4
 +}
 +#endif
 diff --git a/soc/native/posix/host/main.c b/soc/native/posix/host/main.c
-index 6f02ea9..3a198f3 100644
+index 6f02ea9..b0f2c3c 100644
 --- a/soc/native/posix/host/main.c
 +++ b/soc/native/posix/host/main.c
-@@ -83,6 +83,38 @@ uint32_t *posix_host_retained(void) {
+@@ -21,6 +21,9 @@
+ #define MAX_OPTIONS 16
+ #define MAX_HOOKS   16
+ #define POLL_MS     10
++// Embedded in an application that runs on a battery: with nothing left to do, the main loop
++// sleeps until a bottom wakes it (posix_host_wake) or asks to be polled again soon.
++#define IDLE_MS 5000
+ 
+ #define RETAINED_ENV "PBL_POSIX_RETAINED"
+ 
+@@ -32,6 +35,7 @@ static size_t s_num_hooks;
+ static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;
+ static pthread_cond_t s_cond = PTHREAD_COND_INITIALIZER;
+ static bool s_woken;
++static bool s_poll_soon;
+ static bool s_quit;
+ static bool s_reboot;
+ 
+@@ -60,6 +64,12 @@ void posix_host_wake(void) {
+   pthread_mutex_unlock(&s_lock);
+ }
+ 
++void posix_host_poll_soon(void) {
++  pthread_mutex_lock(&s_lock);
++  s_poll_soon = true;
++  pthread_mutex_unlock(&s_lock);
++}
++
+ void posix_host_quit(void) {
+   pthread_mutex_lock(&s_lock);
+   s_quit = true;
+@@ -83,6 +93,38 @@ uint32_t *posix_host_retained(void) {
    return s_retained;
  }
  
@@ -844,7 +1017,7 @@ index 6f02ea9..3a198f3 100644
  // The restarted process gets the retained words through its environment.
  static void prv_retained_load(void) {
    const char *value = getenv(RETAINED_ENV);
-@@ -108,6 +140,7 @@ static void prv_retained_save(void) {
+@@ -108,6 +150,7 @@ static void prv_retained_save(void) {
    }
    setenv(RETAINED_ENV, value, 1);
  }
@@ -852,7 +1025,7 @@ index 6f02ea9..3a198f3 100644
  
  uint64_t posix_host_monotonic_us(void) {
    struct timespec ts;
-@@ -146,6 +179,7 @@ static void prv_parse_options(int argc, char **argv) {
+@@ -146,6 +189,7 @@ static void prv_parse_options(int argc, char **argv) {
    }
  
    int opt;
@@ -860,7 +1033,26 @@ index 6f02ea9..3a198f3 100644
    while ((opt = getopt(argc, argv, optstring)) != -1) {
      const struct posix_host_option *option = nullptr;
      for (size_t i = 0; i < s_num_options; i++) {
-@@ -193,7 +227,13 @@ static bool prv_wait(void) {
+@@ -172,9 +216,17 @@ static bool prv_wait(void) {
+ }
+ #else
+ static bool prv_wait(void) {
++#ifdef POSIX_HOST_EMBEDDED
++  pthread_mutex_lock(&s_lock);
++  const uint64_t wait_ms = s_poll_soon ? POLL_MS : IDLE_MS;
++  s_poll_soon = false;
++  pthread_mutex_unlock(&s_lock);
++#else
++  const uint64_t wait_ms = POLL_MS;
++#endif
+   struct timeval now;
+   gettimeofday(&now, nullptr);
+-  uint64_t ns = (uint64_t)now.tv_usec * 1000 + (uint64_t)POLL_MS * 1000000;
++  uint64_t ns = (uint64_t)now.tv_usec * 1000 + wait_ms * 1000000;
+   struct timespec deadline = {
+     .tv_sec = now.tv_sec + (time_t)(ns / 1000000000),
+     .tv_nsec = (long)(ns % 1000000000),
+@@ -193,7 +245,13 @@ static bool prv_wait(void) {
  }
  #endif
  
@@ -874,7 +1066,7 @@ index 6f02ea9..3a198f3 100644
    s_argv = argv;
    char exe[PATH_MAX];
    if (realpath(argv[0], exe) != nullptr) {
-@@ -229,6 +269,14 @@ int main(int argc, char **argv) {
+@@ -229,6 +287,14 @@ int main(int argc, char **argv) {
      }
    }
  
@@ -889,9 +1081,24 @@ index 6f02ea9..3a198f3 100644
    if (s_reboot) {
      fprintf(stderr, "\n*** reboot ***\n\n");
      prv_retained_save();
-@@ -240,4 +288,5 @@ int main(int argc, char **argv) {
+@@ -240,4 +306,5 @@ int main(int argc, char **argv) {
      exit(1);
    }
    exit(0);
 +#endif
  }
+diff --git a/soc/native/posix/include/posix_host.h b/soc/native/posix/include/posix_host.h
+index aac96ea..dece70d 100644
+--- a/soc/native/posix/include/posix_host.h
++++ b/soc/native/posix/include/posix_host.h
+@@ -57,6 +57,10 @@ void posix_host_hook_register(const struct posix_host_hook *hook);
+ //! Runs the main thread hooks soon. Any thread.
+ void posix_host_wake(void);
+ 
++//! From a hook that has work left it could not do yet: runs the hooks again shortly rather than
++//! once woken. A main loop embedded in an application otherwise sleeps until woken.
++void posix_host_poll_soon(void);
++
+ //! Quits the process, running the exit hooks. Any thread.
+ void posix_host_quit(void);
+ 

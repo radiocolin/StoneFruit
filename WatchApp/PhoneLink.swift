@@ -88,19 +88,31 @@ final class PhoneLink: @unchecked Sendable {
     /// Opens a session, retrying until the watch answers.
     func start() {
         queue.async {
-            let timer = DispatchSource.makeTimerSource(queue: self.queue)
-            timer.schedule(deadline: .now() + 1.5, repeating: 2.0)
-            timer.setEventHandler { [weak self] in
-                guard let self, !self.isOpen else { return }
-                self.lastRxSeq = -1
-                self.sendFrame(channel: Self.channelPP, seq: 0, payload: Data([Self.opOpen]))
-            }
-            timer.resume()
-            self.openTimer = timer
+            self.scheduleOpen()
             NotificationCenter.default.addObserver(
                 forName: .NSSystemTimeZoneDidChange, object: nil, queue: nil
             ) { [weak self] _ in self?.sendTime() }
         }
+    }
+
+    /// Asks the watch to open a session, again every 2 s until it does: no timer runs while
+    /// the session is open.
+    private func scheduleOpen() {
+        guard openTimer == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 1.5, repeating: 2.0)
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            if self.isOpen {
+                self.openTimer?.cancel()
+                self.openTimer = nil
+                return
+            }
+            self.lastRxSeq = -1
+            self.sendFrame(channel: Self.channelPP, seq: 0, payload: Data([Self.opOpen]))
+        }
+        timer.resume()
+        openTimer = timer
     }
 
     // MARK: Sending Pebble Protocol messages
@@ -207,6 +219,7 @@ final class PhoneLink: @unchecked Sendable {
             }
         case Self.opClose:
             isOpen = false
+            scheduleOpen()
             txInFlight = nil
             txQueue.removeAll()
             retryTimer?.cancel(); retryTimer = nil
@@ -270,6 +283,7 @@ final class PhoneLink: @unchecked Sendable {
             self.txTries += 1
             if self.txTries > 20 {
                 self.isOpen = false
+                self.scheduleOpen()
                 self.txInFlight = nil
                 self.txQueue.removeAll()
             } else {
