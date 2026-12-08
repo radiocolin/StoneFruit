@@ -259,27 +259,66 @@ final class SensorBridge: @unchecked Sendable {
             }
             health.execute(q)
         }
-        // Last night's sleep: asleep in any stage, and deep sleep as Pebble's "restful".
+        // Last night's sleep, from 6 pm yesterday: Pebble sessions with deep sleep as "restful".
         let night = HKQuery.predicateForSamples(withStart: start.addingTimeInterval(-6 * 3600), end: Date())
         let sleep = HKSampleQuery(sampleType: HKCategoryType(.sleepAnalysis), predicate: night,
-                                  limit: HKObjectQueryNoLimit, sortDescriptors: nil) { [weak self] _, samples, _ in
-            guard let samples = samples as? [HKCategorySample], !samples.isEmpty else { return }
-            let asleep: Set<Int> = [HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue,
-                                    HKCategoryValueSleepAnalysis.asleepCore.rawValue,
-                                    HKCategoryValueSleepAnalysis.asleepDeep.rawValue,
-                                    HKCategoryValueSleepAnalysis.asleepREM.rawValue]
-            var total = 0.0, deep = 0.0
-            for s in samples where asleep.contains(s.value) {
-                let d = s.endDate.timeIntervalSince(s.startDate)
-                total += d
-                if s.value == HKCategoryValueSleepAnalysis.asleepDeep.rawValue { deep += d }
-            }
-            self?.queue.async {
-                self?.sendHealth(5, total)
-                self?.sendHealth(6, deep)
-            }
+                                  limit: HKObjectQueryNoLimit,
+                                  sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]) { [weak self] _, samples, _ in
+            guard let samples = samples as? [HKCategorySample] else { return }
+            self?.queue.async { self?.sendSleep(samples) }
         }
         health.execute(sleep)
+        // The most recent heart rate the watch measured.
+        let hr = HKSampleQuery(sampleType: HKQuantityType(.heartRate), predicate: nil, limit: 1,
+                               sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]) { [weak self] _, samples, _ in
+            guard let s = samples?.first as? HKQuantitySample else { return }
+            let bpm = s.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
+            self?.sendHeartRate(bpm, at: s.endDate)
+        }
+        health.execute(hr)
+    }
+
+    func sendHeartRate(_ bpm: Double, at date: Date) {
+        pbl_embed_health_set_heart_rate(UInt8(clamping: Int(bpm.rounded())), UInt32(max(0, date.timeIntervalSince1970)))
+    }
+
+    /// Apple's sleep stages as Pebble sleep: stages less than 20 minutes apart join one session,
+    /// and deep sleep within them is restful.
+    func sendSleep(_ samples: [HKCategorySample]) {
+        let asleep: Set<Int> = [HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue,
+                                HKCategoryValueSleepAnalysis.asleepCore.rawValue,
+                                HKCategoryValueSleepAnalysis.asleepDeep.rawValue,
+                                HKCategoryValueSleepAnalysis.asleepREM.rawValue]
+        let deepValue = HKCategoryValueSleepAnalysis.asleepDeep.rawValue
+        let spans = samples.filter { asleep.contains($0.value) }
+            .map { (start: $0.startDate, end: $0.endDate, deep: $0.value == deepValue) }
+        sendSleep(spans)
+    }
+
+    func sendSleep(_ spans: [(start: Date, end: Date, deep: Bool)]) {
+        func merge(_ list: [(start: Date, end: Date)], gap: TimeInterval) -> [(start: Date, end: Date)] {
+            var out: [(start: Date, end: Date)] = []
+            for s in list.sorted(by: { $0.start < $1.start }) {
+                if let last = out.last, s.start.timeIntervalSince(last.end) <= gap {
+                    out[out.count - 1].end = max(last.end, s.end)
+                } else {
+                    out.append(s)
+                }
+            }
+            return out
+        }
+        let sessions = merge(spans.map { ($0.start, $0.end) }, gap: 20 * 60)
+        let restful = merge(spans.filter(\.deep).map { ($0.start, $0.end) }, gap: 60)
+            .filter { $0.end.timeIntervalSince($0.start) >= 5 * 60 }
+        var starts: [Int32] = [], minutes: [UInt16] = [], kinds: [Bool] = []
+        for (list, isRestful) in [(sessions, false), (restful, true)] {
+            for s in list.prefix(isRestful ? 32 - starts.count : 16) {
+                starts.append(Int32(clamping: Int(s.start.timeIntervalSince1970)))
+                minutes.append(UInt16(clamping: Int(s.end.timeIntervalSince(s.start) / 60)))
+                kinds.append(isRestful)
+            }
+        }
+        pbl_embed_health_set_sleep(starts, minutes, kinds, starts.count)
     }
 
     /// Debug: a metric as if from Apple Health.

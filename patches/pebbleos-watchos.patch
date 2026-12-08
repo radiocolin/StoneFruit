@@ -499,6 +499,86 @@ index e17df49..67b165b 100644
    // The console always reaches stdout, so that a log of the process has it.
    if (id == PBL_UART_POSIX__CONSOLE) {
      (void)write(STDOUT_FILENO, &c, 1);
+diff --git a/pebble/apps/system/health/card_view.c b/pebble/apps/system/health/card_view.c
+index 4b8e866..16961a7 100644
+--- a/pebble/apps/system/health/card_view.c
++++ b/pebble/apps/system/health/card_view.c
+@@ -22,13 +22,22 @@
+ // Enum for different card types
+ typedef enum {
+   Card_ActivitySummary,
+-#ifdef CONFIG_SERVICE_HRM
++#if defined(CONFIG_SERVICE_HRM) || defined(CONFIG_POSIX_EMBEDDED)
+   Card_HrSummary,
+ #endif
+   Card_SleepSummary,
+   CardCount
+ } Card;
+ 
++// Embedded in an application, heart rate comes from the host's own sensor.
++static bool prv_hr_card_available(void) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  return true;
++#else
++  return activity_is_hrm_present();
++#endif
++}
++
+ // Main structure for card view
+ typedef struct HealthCardView {
+   Window window;
+@@ -49,7 +58,7 @@ typedef struct HealthCardView {
+ 
+ static Layer *(*s_card_view_create[CardCount])(HealthData *health_data) = {
+   [Card_ActivitySummary] = health_activity_summary_card_create,
+-#ifdef CONFIG_SERVICE_HRM
++#if defined(CONFIG_SERVICE_HRM) || defined(CONFIG_POSIX_EMBEDDED)
+   [Card_HrSummary] = health_hr_summary_card_create,
+ #endif
+   [Card_SleepSummary] = health_sleep_summary_card_create,
+@@ -57,7 +66,7 @@ static Layer *(*s_card_view_create[CardCount])(HealthData *health_data) = {
+ 
+ static void (*s_card_view_select_click_handler[CardCount])(Layer *layer) = {
+   [Card_ActivitySummary] = health_activity_summary_card_select_click_handler,
+-#ifdef CONFIG_SERVICE_HRM
++#if defined(CONFIG_SERVICE_HRM) || defined(CONFIG_POSIX_EMBEDDED)
+   [Card_HrSummary] = health_hr_summary_card_select_click_handler,
+ #endif
+   [Card_SleepSummary] = health_sleep_summary_card_select_click_handler,
+@@ -65,7 +74,7 @@ static void (*s_card_view_select_click_handler[CardCount])(Layer *layer) = {
+ 
+ static GColor (*s_card_view_get_bg_color[CardCount])(Layer *layer) = {
+   [Card_ActivitySummary] = health_activity_summary_card_get_bg_color,
+-#ifdef CONFIG_SERVICE_HRM
++#if defined(CONFIG_SERVICE_HRM) || defined(CONFIG_POSIX_EMBEDDED)
+   [Card_HrSummary] = health_hr_summary_card_get_bg_color,
+ #endif
+   [Card_SleepSummary] = health_sleep_summary_card_get_bg_color,
+@@ -73,7 +82,7 @@ static GColor (*s_card_view_get_bg_color[CardCount])(Layer *layer) = {
+ 
+ static bool (*s_card_view_show_select_indicator[CardCount])(Layer *layer) = {
+   [Card_ActivitySummary] = health_activity_summary_show_select_indicator,
+-#ifdef CONFIG_SERVICE_HRM
++#if defined(CONFIG_SERVICE_HRM) || defined(CONFIG_POSIX_EMBEDDED)
+   [Card_HrSummary] = health_hr_summary_show_select_indicator,
+ #endif
+   [Card_SleepSummary] = health_sleep_summary_show_select_indicator,
+@@ -88,12 +97,12 @@ static int prv_get_next_card_idx(Card current, bool up) {
+   int next = current + direction;
+ 
+ // Skip over the HR card if we don't support it
+-#ifdef CONFIG_SERVICE_HRM
+-  if (next == Card_HrSummary && !activity_is_hrm_present()) {
++#if defined(CONFIG_SERVICE_HRM) || defined(CONFIG_POSIX_EMBEDDED)
++  if (next == Card_HrSummary && !prv_hr_card_available()) {
+     next = next + direction;
+   }
+   // if heart rate is diabled, change the order of cards to Activity <-> Sleep <-> HR
+-  else if (activity_is_hrm_present() && !activity_prefs_heart_rate_is_enabled()) {
++  else if (prv_hr_card_available() && !activity_prefs_heart_rate_is_enabled()) {
+     if (current == Card_ActivitySummary) {
+       next = up ? Card_SleepSummary : BACK_TO_WATCHFACE;
+     } else if (current == Card_SleepSummary) {
 diff --git a/pebble/samsa/samsa_pbw_bottom.c b/pebble/samsa/samsa_pbw_bottom.c
 index 65a3cec..c3a58ea 100644
 --- a/pebble/samsa/samsa_pbw_bottom.c
@@ -574,7 +654,7 @@ index 65a3cec..c3a58ea 100644
  
  static void prv_install_file(const char *path) {
 diff --git a/pebble/services/activity/activity.c b/pebble/services/activity/activity.c
-index d24d42d..cfc6dee 100644
+index d24d42d..2a3496f 100644
 --- a/pebble/services/activity/activity.c
 +++ b/pebble/services/activity/activity.c
 @@ -1014,10 +1014,17 @@ static void prv_start_tracking_cb(void *context) {
@@ -595,6 +675,117 @@ index d24d42d..cfc6dee 100644
  
        // Subscribe to get heart rate updates and create our measurement logging
        // session if an hrm is present
+@@ -1906,3 +1913,110 @@ void activity_test_set_sleep_history() {
+ 
+   prv_write_metric_history(ActivitySettingsKeySleepTotalMinutesHistory, &sleep_history);
+ }
++
++#ifdef CONFIG_POSIX_EMBEDDED
++// -----------------------------------------------------------------------------------------
++// Health data from the host application (pebbleos_embed.h).
++#include <pbl_arch_posix.h>
++
++#define EMBED_MAX_SLEEP_SPANS 32
++
++typedef struct {
++  int32_t start_utc;
++  uint16_t minutes;
++  uint8_t restful;
++} EmbedSleepSpan;
++
++static EmbedSleepSpan s_embed_sleep[EMBED_MAX_SLEEP_SPANS];
++static size_t s_embed_sleep_count;
++static uint8_t s_embed_bpm;
++static uint32_t s_embed_bpm_utc;
++
++static void prv_embed_apply_heart_rate(void *data) {
++  if (!s_activity_initialized || s_embed_bpm == 0) {
++    return;
++  }
++  ActivityState *state = activity_private_state();
++  pbl_mutex_lock(&state->mutex, PBL_FOREVER);
++  state->hr.metrics.current_bpm = s_embed_bpm;
++  state->hr.metrics.current_confidence = 100;
++  state->hr.metrics.current_update_time_utc = s_embed_bpm_utc;
++  state->hr.metrics.last_stable_bpm = s_embed_bpm;
++  state->hr.metrics.last_stable_bpm_update_time_utc = s_embed_bpm_utc;
++  pbl_mutex_unlock(&state->mutex);
++
++  PebbleEvent event = {
++    .type = PEBBLE_HEALTH_SERVICE_EVENT,
++    .health_event = {
++      .type = HealthEventHeartRateUpdate,
++      .data.heart_rate_update = {
++        .current_bpm = s_embed_bpm,
++        .is_filtered = true,
++      },
++    },
++  };
++  event_put(&event);
++}
++
++static void prv_embed_heart_rate_isr(void *arg) {
++  (void)pbl_sys_work_call_from_isr(prv_embed_apply_heart_rate, nullptr);
++}
++
++//! pebbleos_embed.h: the most recent heart rate the host measured.
++void pbl_embed_health_set_heart_rate(uint8_t bpm, uint32_t measured_utc) {
++  s_embed_bpm = bpm;
++  s_embed_bpm_utc = measured_utc;
++  pbl_posix_irq_run(prv_embed_heart_rate_isr, nullptr);
++}
++
++static void prv_embed_apply_sleep(void *data) {
++  if (!s_activity_initialized) {
++    return;
++  }
++  ActivityState *state = activity_private_state();
++  pbl_mutex_lock(&state->mutex, PBL_FOREVER);
++  {
++    // The host's sleep replaces all of ours.
++    uint16_t kept = 0;
++    for (uint16_t i = 0; i < state->activity_sessions_count; i++) {
++      if (!activity_sessions_prv_is_sleep_activity(state->activity_sessions[i].type)) {
++        state->activity_sessions[kept++] = state->activity_sessions[i];
++      }
++    }
++    state->activity_sessions_count = kept;
++    state->sleep_sessions_modified = true;
++    state->need_activities_saved = true;
++  }
++  pbl_mutex_unlock(&state->mutex);
++
++  for (size_t i = 0; i < s_embed_sleep_count; i++) {
++    ActivitySession session = {
++      .start_utc = s_embed_sleep[i].start_utc,
++      .length_min = s_embed_sleep[i].minutes,
++      .type =
++          s_embed_sleep[i].restful ? ActivitySessionType_RestfulSleep : ActivitySessionType_Sleep,
++    };
++    activity_sessions_prv_add_activity_session(&session);
++  }
++  activity_sessions_prv_minute_handler(pbl_realtime());
++}
++
++static void prv_embed_sleep_isr(void *arg) {
++  (void)pbl_sys_work_call_from_isr(prv_embed_apply_sleep, nullptr);
++}
++
++//! pebbleos_embed.h: the host's sleep of the last night, replacing any before.
++void pbl_embed_health_set_sleep(const int32_t *start_utc, const uint16_t *minutes,
++                                const bool *restful, size_t count) {
++  count = PBL_MIN(count, EMBED_MAX_SLEEP_SPANS);
++  for (size_t i = 0; i < count; i++) {
++    s_embed_sleep[i] = (EmbedSleepSpan){
++      .start_utc = start_utc[i],
++      .minutes = minutes[i],
++      .restful = restful[i],
++    };
++  }
++  s_embed_sleep_count = count;
++  pbl_posix_irq_run(prv_embed_sleep_isr, nullptr);
++}
++#endif
 diff --git a/soc/native/posix/CMakeLists.txt b/soc/native/posix/CMakeLists.txt
 index 7f2aced..d26759c 100644
 --- a/soc/native/posix/CMakeLists.txt
@@ -898,10 +1089,10 @@ index 0000000..79d2bed
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 0000000..0a63b4f
+index 0000000..227606e
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,114 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -997,6 +1188,14 @@ index 0000000..0a63b4f
 +//! when it next changes. The application need only feed it while it is wanted.
 +typedef void (*pbl_embed_motion_cb)(bool wanted, void *ctx);
 +void pbl_embed_set_motion_callback(pbl_embed_motion_cb cb, void *ctx);
++
++//! Heart rate measured by the host, at a UTC time, for Pebble Health and watchfaces.
++void pbl_embed_health_set_heart_rate(uint8_t bpm, uint32_t measured_utc);
++
++//! The host's sleep: sessions (asleep) and, inside them, restful periods (deep sleep).
++//! Replaces all sleep Pebble Health knows of. At most 32 entries.
++void pbl_embed_health_set_sleep(const int32_t *start_utc, const uint16_t *minutes,
++                                const bool *restful, size_t count);
 +
 +//! Writes the flash file's changes to storage, e.g. when the application goes to the background,
 +//! where it may be terminated.

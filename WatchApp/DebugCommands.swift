@@ -114,6 +114,16 @@ enum DebugCommands {
         case "phase":
             let phases: [String: ScenePhase] = ["active": .active, "inactive": .inactive, "background": .background]
             if parts.count > 1, let phase = phases[parts[1]] { engine.scenePhaseChanged(phase) }
+        case "hr":
+            // hr <bpm>
+            if parts.count > 1, let bpm = Double(parts[1]) { engine.sensors.sendHeartRate(bpm, at: Date()) }
+        case "sleep":
+            // sleep: a night from 23:10 to 6:40, deep sleep 0:30-1:40 and 3:00-3:45
+            let cal = Calendar.current, today = cal.startOfDay(for: Date())
+            func at(_ h: Double) -> Date { today.addingTimeInterval(h * 3600) }
+            engine.sensors.sendSleep([(at(-0.83), at(0.5), false), (at(0.5), at(1.67), true),
+                                      (at(1.67), at(3), false), (at(3), at(3.75), true),
+                                      (at(3.75), at(6.67), false)])
         case "metric":
             // metric <id> <value>: 0 steps, 1 active s, 2 resting kcal, 3 active kcal, 4 m, 5 sleep s
             if parts.count > 2, let id = UInt8(parts[1]), let v = Double(parts[2]) {
