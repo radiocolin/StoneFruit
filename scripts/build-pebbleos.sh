@@ -20,16 +20,22 @@ build_slice() { # name sdk arch
   if [ ! -f "$dir/build.ninja" ]; then
     pbl configure -b "$dir" --board native/watchos \
       -DPBL_WATCHOS_SDK="$2" -DPBL_WATCHOS_ARCH="$3" \
-      -DCONFIG_PLATFORM_${PLATFORM_UPPER}=y >/dev/null
+      -DCONFIG_PLATFORM_${PLATFORM_UPPER}=y > "$BUILDS/$1.log" 2>&1
   fi
-  pbl build -b "$dir" | grep -E "error|FAILED" || true
-  test -f "$dir/PebbleOS.framework/PebbleOS"
+  if ! pbl build -b "$dir" >> "$BUILDS/$1.log" 2>&1 || [ ! -f "$dir/PebbleOS.framework/PebbleOS" ]; then
+    echo "error: PebbleOS failed to build for $1 ($2 $3):" >&2
+    grep -E -A12 "FAILED|error:|Error" "$BUILDS/$1.log" | head -60 >&2
+    return 1
+  fi
 }
 
-build_slice sim watchsimulator arm64 &
-build_slice dev64 watchos arm64 &
-build_slice dev32 watchos arm64_32 &
-wait
+mkdir -p "$BUILDS"
+build_slice sim watchsimulator arm64 & sim=$!
+build_slice dev64 watchos arm64 & dev64=$!
+build_slice dev32 watchos arm64_32 & dev32=$!
+failed=0
+for pid in $sim $dev64 $dev32; do wait $pid || failed=1; done
+[ $failed -eq 0 ] || exit 1
 
 # The device slices share one framework, with both architectures.
 rm -rf "$BUILDS/device" && mkdir -p "$BUILDS/device"

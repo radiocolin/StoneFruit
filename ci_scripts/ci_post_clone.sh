@@ -19,7 +19,8 @@ for s in nimble/mynewt-nimble nanopb/nanopb tinymt/TinyMT qr_code_generator/QR-C
 done
 
 echo "==> Build tools"
-brew install cmake gettext python@3.13
+# rsvg-convert (librsvg) turns the firmware's SVG icons into resources.
+brew install cmake gettext librsvg python@3.13
 PYTHON="$(brew --prefix python@3.13)/bin/python3.13"
 "$PYTHON" -m venv .venv
 .venv/bin/pip install -q --upgrade pip
