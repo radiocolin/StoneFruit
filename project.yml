@@ -81,6 +81,10 @@ targets:
     sources:
       - WatchApp
       - Shared
+      # Runs Pebble apps' JavaScript on the watch (WatchApp/PKJS).
+      - path: ThirdParty/quickjs
+        compilerFlags: ["-w"]
+        excludes: ["README", "LICENSE"]
     dependencies:
       - framework: Frameworks/PebbleOS.xcframework
         embed: true
@@ -96,6 +100,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.colinsentme.stonefruit.watchkitapp
+        SWIFT_OBJC_BRIDGING_HEADER: WatchApp/StoneFruitWatch-Bridging-Header.h
+        HEADER_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/ThirdParty/quickjs"]
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.colinsentme.stonefruit

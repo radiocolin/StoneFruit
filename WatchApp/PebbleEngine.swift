@@ -176,7 +176,9 @@ final class PebbleEngine {
     }
 
     func install(pbw: Data) -> Bool {
-        pbw.withUnsafeBytes { pbl_embed_install_pbw($0.baseAddress, $0.count) }
+        // Its JavaScript too, to run here when the iPhone isn't reachable.
+        DispatchQueue.global(qos: .utility).async { WatchPKJS.remember(pbw: pbw) }
+        return pbw.withUnsafeBytes { pbl_embed_install_pbw($0.baseAddress, $0.count) }
     }
 
     // MARK: Frames

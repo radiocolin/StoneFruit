@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import JavaScriptCore
+import WatchConnectivity
 
 /// Persisted localStorage of each app, shared by its PebbleKit JS and its plugin, which may run
 /// at the same time on different queues.
@@ -30,12 +31,33 @@ enum PKJSStorage {
             cache[uuid] = all
             UserDefaults.standard.set(all, forKey: key(uuid))
         }
+        sendToWatch(uuid)
     }
 
     static func save(_ uuid: UUID, _ values: [String: String]) {
         lock.withLock {
             cache[uuid] = values
             UserDefaults.standard.set(values, forKey: key(uuid))
+        }
+        sendToWatch(uuid)
+    }
+
+    nonisolated(unsafe) private static var sending: Set<UUID> = []
+
+    /// The watch runs apps' JavaScript while the iPhone is out of reach, with this copy of their
+    /// localStorage (their settings, mostly). Changes within a second go together.
+    private static func sendToWatch(_ uuid: UUID) {
+        let first = lock.withLock { sending.insert(uuid).inserted }
+        guard first else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            let values = lock.withLock { () -> [String: String] in
+                sending.remove(uuid)
+                return Self.values(uuid)
+            }
+            let session = WCSession.default
+            guard session.activationState == .activated, session.isWatchAppInstalled else { return }
+            session.transferUserInfo([CompanionKeys.kind: CompanionKeys.pkjsStorage,
+                                      CompanionKeys.identifier: uuid.uuidString, CompanionKeys.values: values])
         }
     }
 

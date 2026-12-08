@@ -22,7 +22,11 @@ final class CompanionReceiver: NSObject {
         WCSession.default.delegate = self
         WCSession.default.activate()
         PebbleEngine.shared.phone.relay([.appMessage, .appRunState, .musicControl, .timelineAction]) { endpoint, data in
-            CompanionReceiver.sendToPhone(endpoint: endpoint, data: data)
+            Task { @MainActor in
+                // Apps' JavaScript runs here while the iPhone isn't reachable.
+                if WatchPKJS.shared.handle(endpoint: endpoint, data: data) { return }
+                CompanionReceiver.sendToPhone(endpoint: endpoint, data: data)
+            }
         }
     }
 
@@ -30,13 +34,17 @@ final class CompanionReceiver: NSObject {
     /// bridge. Messaging the iPhone wakes its app in the background.
     nonisolated static func sendToPhone(endpoint: UInt16, data: Data) {
         let session = WCSession.default
-        guard session.activationState == .activated else { return }
+        guard session.activationState == .activated else {
+            Task { @MainActor in WatchPKJS.shared.phoneUnavailable(endpoint: endpoint, data: data) }
+            return
+        }
         let message: [String: Any] = [CompanionKeys.kind: CompanionKeys.pp,
                                       CompanionKeys.endpoint: Int(endpoint), CompanionKeys.data: data]
         session.sendMessage(message, replyHandler: nil) { error in
             #if DEBUG
             print("relay to iPhone failed: \(error.localizedDescription)")
             #endif
+            Task { @MainActor in WatchPKJS.shared.phoneUnavailable(endpoint: endpoint, data: data) }
         }
     }
 
@@ -103,6 +111,11 @@ final class CompanionReceiver: NSObject {
             for id in (message[CompanionKeys.ids] as? [String] ?? []).compactMap(UUID.init(uuidString:)) {
                 Notifications.blobDelete(on: PebbleEngine.shared.phone, db: 1, key: Notifications.uuidKey(id))
             }
+            return ["ok": true]
+        case CompanionKeys.pkjsStorage:
+            guard let id = (message[CompanionKeys.identifier] as? String).flatMap(UUID.init(uuidString:)),
+                  let values = message[CompanionKeys.values] as? [String: String] else { return ["ok": false] }
+            WatchPKJSStorage.save(id, values)
             return ["ok": true]
         case CompanionKeys.appDelete:
             guard let id = (message[CompanionKeys.identifier] as? String).flatMap(UUID.init(uuidString:)) else { return ["ok": false] }

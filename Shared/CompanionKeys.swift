@@ -30,6 +30,9 @@ enum CompanionKeys {
     static let ids = "ids"
     /// An app to uninstall from the watch: `id` (UUID).
     static let appDelete = "appDelete"
+    /// iPhone → watch: an app's localStorage, for its JavaScript running on the watch.
+    static let pkjsStorage = "pkjsStorage"
+    static let values = "values"
     /// An app to open on the watch: `id` (UUID).
     static let launch = "launch"
     static let pbw = "pbw"
