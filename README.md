@@ -207,6 +207,8 @@ in the watch's settings.
   - **Home:** lets Pebble apps use the Home plugin.
   - **Music controls:** the Pebble's Music app controls Apple Music.
   - **Update apps automatically.**
+  My Apps lists apps included with StoneFruit that were removed, under **Included with
+  StoneFruit**; Add puts them back on the watch.
   Diagnostics holds the PebbleKit JS log.
 
 Automatic: apps that can't reach the watch install when StoneFruit opens there. Calendar and
@@ -270,6 +272,9 @@ for watchapps' PebbleKit JS.
   - Calendar: the next events.
   - Watch State: the watch's apps, plus `launch_app` and `launch_previous_app`.
   - Preferences: units.
+- The **Home** app on the Pebble (`PebbleApps/home`, included with StoneFruit) uses it: scenes,
+  then accessories by room. Select runs a scene, switches an accessory or locks and unlocks;
+  holding Select on a light sets its brightness.
 - Home, StoneFruit's own: the Home app's accessories (on, brightness, locked, temperature, room)
   and scenes, plus `set_on`, `set_brightness`, `set_locked` and `run_scene`.
 - A settings page bundled in the `.pbw` (appinfo.json's `configPage`) opens from the `.pbw` with a

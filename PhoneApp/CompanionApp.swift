@@ -74,7 +74,8 @@ final class WatchLink: NSObject, WCSessionDelegate {
         setvbuf(stdout, nil, _IOLBF, 0)
         #endif
         pendingInstalls = (UserDefaults.standard.stringArray(forKey: "pendingInstalls") ?? []).compactMap(UUID.init(uuidString:))
-        AppLibrary.shared.addIncludedApps()
+        // Apps new in this version of StoneFruit go to the watch too (watchfaces are only listed).
+        let included = AppLibrary.shared.addIncludedApps().filter { !$0.isWatchface }
         _ = PluginHost.shared
         MusicBridge.shared.resume()
         DeveloperConnection.shared.resume()
@@ -84,6 +85,8 @@ final class WatchLink: NSObject, WCSessionDelegate {
         }
         WCSession.default.delegate = self
         WCSession.default.activate()
+        // Queued until the watch app is open.
+        included.forEach { send($0) }
         Task {
             await CalendarSync.shared.sync()
             await RemindersSync.shared.sync()

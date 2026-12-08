@@ -25,4 +25,28 @@ final class LibraryTests: XCTestCase {
             XCTAssertFalse(app.collectionViews.firstMatch.staticTexts[label].exists, "\(label) is still listed")
         }
     }
+
+    /// An app that comes with StoneFruit, once removed, is listed under Included with StoneFruit
+    /// and can be added back.
+    func testAddIncludedBack() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["My Apps"].firstMatch.tap()
+        let list = app.collectionViews.firstMatch
+        let home = list.staticTexts["Home"].firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 10), "Home is not in My Apps")
+        list.cells.containing(.staticText, identifier: "Home").firstMatch.swipeLeft()
+        let delete = app.buttons["Delete"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 3))
+        delete.tap()
+        let addButton = list.buttons["Add"].firstMatch
+        XCTAssertTrue(addButton.waitForExistence(timeout: 5), "no Add under Included with StoneFruit")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "included-with-stonefruit"; shot.lifetime = .keepAlways; add(shot)
+        let adds = list.buttons.matching(identifier: "Add").count
+        addButton.tap()
+        XCTAssertTrue(list.staticTexts["Home"].firstMatch.waitForExistence(timeout: 5), "Home was not added back")
+        // Other removed ones may still be listed.
+        XCTAssertEqual(list.buttons.matching(identifier: "Add").count, adds - 1)
+    }
 }

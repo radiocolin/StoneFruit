@@ -97,6 +97,26 @@ struct MyAppsView: View {
                         }
                     }
                 }
+                let missing = library.missingBundled
+                if !missing.isEmpty {
+                    Section {
+                        ForEach(missing) { bundled in
+                            HStack {
+                                Label(bundled.name, systemImage: bundled.isWatchface ? "clock" : "app")
+                                Spacer()
+                                Button("Add") {
+                                    if let app = library.addBundled(bundled) { link.send(app) }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+                    } header: {
+                        Text("Included with StoneFruit")
+                    } footer: {
+                        Text("Removed from My Apps. Add puts them back on your watch.")
+                    }
+                }
                 if library.apps.isEmpty {
                     ContentUnavailableView("No apps yet", systemImage: "applewatch",
                                            description: Text("Find watchfaces and apps in the Store, or open a .pbw file with StoneFruit."))

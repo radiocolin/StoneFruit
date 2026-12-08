@@ -103,6 +103,9 @@ final class HomePlugin: NSObject, HMHomeManagerDelegate {
     // MARK: Requests
 
     func handle(kind: String, request: [String: Any]) async -> [String: Any] {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "homeDemo") { return DemoHome.shared.handle(kind: kind, request: request) }
+        #endif
         guard isEnabled else {
             let message = "Turn on Home in StoneFruit's Watch tab"
             return kind == "action" ? ["ok": false, "code": "PERMISSION_DENIED", "message": message]
@@ -217,3 +220,78 @@ final class HomePlugin: NSObject, HMHomeManagerDelegate {
         return ["ok": true, "text": text, "refreshed": []]
     }
 }
+
+#if DEBUG
+/// A made-up home for the simulator, which has no accessories: launch with `-homeDemo YES`.
+@MainActor
+final class DemoHome {
+    static let shared = DemoHome()
+
+    struct Device {
+        let id: String, name: String, room: String
+        var on: Bool?, brightness: Double?, locked: Bool?, temperature: Double?, reachable = true
+    }
+
+    private var devices: [Device] = [
+        Device(id: "d1", name: "Ceiling Light", room: "Living Room", on: true, brightness: 70),
+        Device(id: "d2", name: "Floor Lamp", room: "Living Room", on: false, brightness: 40),
+        Device(id: "d3", name: "TV", room: "Living Room", on: false),
+        Device(id: "d4", name: "Front Door", room: "Entry", locked: true),
+        Device(id: "d5", name: "Porch Light", room: "Entry", on: true),
+        Device(id: "d6", name: "Thermostat", room: "Hallway", temperature: 21),
+        Device(id: "d7", name: "Bedside Lamp", room: "Bedroom", on: false, brightness: 30),
+        Device(id: "d8", name: "Fan", room: "Bedroom", on: false, reachable: false),
+    ]
+    private let scenes = [("s1", "Good Morning"), ("s2", "Movie Night"), ("s3", "Leave Home")]
+
+    func handle(kind: String, request: [String: Any]) -> [String: Any] {
+        if kind == "action" { return perform(request) }
+        if request["item"] as? String == "scene" {
+            return ["instances": scenes.map { ["instanceId": $0.0, "properties": ["name": BuiltInPlugins.texts($0.1), "home": BuiltInPlugins.short("Home")]] }]
+        }
+        return ["instances": devices.map { d -> [String: Any] in
+            var p: [String: Any] = ["name": BuiltInPlugins.texts(d.name), "room": BuiltInPlugins.short(d.room),
+                                    "home": BuiltInPlugins.short("Home"), "reachable": ["boolean": ["value": d.reachable]]]
+            if let on = d.on { p["on"] = BuiltInPlugins.flag(on) }
+            if let b = d.brightness { p["brightness"] = BuiltInPlugins.number(b, "%", "\(Int(b))%", min: 0, max: 100) }
+            if let l = d.locked { p["locked"] = BuiltInPlugins.flag(l, "Locked", "Unlocked") }
+            if let t = d.temperature { p["temperature"] = BuiltInPlugins.number(t, "°C", "\(Int(t))°") }
+            return ["instanceId": d.id, "properties": p]
+        }]
+    }
+
+    private func perform(_ request: [String: Any]) -> [String: Any] {
+        let args = request["args"] as? [String: Any] ?? [:]
+        let id = args["id"] as? String ?? ""
+        if request["action"] as? String == "run_scene", let scene = scenes.first(where: { $0.0 == id }) {
+            return ["ok": true, "text": "Ran \(scene.1)", "refreshed": []]
+        }
+        guard let i = devices.firstIndex(where: { $0.id == id }) else {
+            return ["ok": false, "code": "NOT_FOUND", "message": "No such accessory"]
+        }
+        let text: String
+        switch request["action"] as? String {
+        case "set_on":
+            let on = args["on"] as? Bool ?? true
+            devices[i].on = on
+            text = "\(devices[i].name) \(on ? "on" : "off")"
+        case "set_brightness":
+            let b = (args["brightness"] as? NSNumber)?.doubleValue ?? 100
+            devices[i].brightness = b
+            text = "\(devices[i].name) \(Int(b))%"
+        case "set_locked":
+            let locked = args["locked"] as? Bool ?? true
+            devices[i].locked = locked
+            text = "\(devices[i].name) \(locked ? "locked" : "unlocked")"
+        default:
+            return ["ok": false, "code": "INVALID_REQUEST", "message": "Unknown action"]
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            PluginHost.shared.refresh(plugin: HomePlugin.uuid, keys: ["home/device"])
+        }
+        return ["ok": true, "text": text, "refreshed": []]
+    }
+}
+#endif
+

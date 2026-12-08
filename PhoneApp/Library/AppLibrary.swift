@@ -176,16 +176,62 @@ final class AppLibrary {
         return scripts.count == 1 ? scripts.first : nil
     }
 
-    /// Adds the apps that come with StoneFruit, once.
-    func addIncludedApps() {
-        guard !UserDefaults.standard.bool(forKey: "library.includedAdded") else { return }
-        UserDefaults.standard.set(true, forKey: "library.includedAdded")
-        for url in Bundle.main.urls(forResourcesWithExtension: "pbw", subdirectory: nil) ?? [] {
-            guard let data = try? Data(contentsOf: url), var app = try? add(pbw: data) else { continue }
-            app.included = true
-            if let i = apps.firstIndex(where: { $0.uuid == app.uuid }) { apps[i] = app }
+    /// An app that comes with StoneFruit, in the app's bundle.
+    struct BundledApp: Identifiable {
+        let url: URL
+        let uuid: UUID
+        let name: String
+        let isWatchface: Bool
+        var id: UUID { uuid }
+    }
+
+    /// The apps that come with StoneFruit.
+    static let bundled: [BundledApp] = (Bundle.main.urls(forResourcesWithExtension: "pbw", subdirectory: nil) ?? [])
+        .compactMap { url in
+            guard let data = try? Data(contentsOf: url), let zip = ZipReader(data: data),
+                  let infoData = zip.contents(of: "appinfo.json"),
+                  let info = try? JSONSerialization.jsonObject(with: infoData) as? [String: Any],
+                  let uuid = (info["uuid"] as? String).flatMap(UUID.init(uuidString:)) else { return nil }
+            return BundledApp(url: url, uuid: uuid,
+                              name: info["longName"] as? String ?? info["shortName"] as? String ?? "App",
+                              isWatchface: (info["watchapp"] as? [String: Any])?["watchface"] as? Bool ?? false)
         }
+        .sorted { $0.name < $1.name }
+
+    /// The apps that come with StoneFruit and aren't in the library: removed, so they can be
+    /// added again.
+    var missingBundled: [BundledApp] { Self.bundled.filter { app($0.uuid) == nil } }
+
+    private static let addedKey = "library.includedUUIDs"
+
+    /// Adds each app that comes with StoneFruit once, the first time this version has it; one
+    /// removed later stays removed until it's added again from My Apps. Returns the apps added.
+    @discardableResult
+    func addIncludedApps() -> [PebbleApp] {
+        let defaults = UserDefaults.standard
+        var added = Set(defaults.stringArray(forKey: Self.addedKey) ?? [])
+        if defaults.bool(forKey: "library.includedAdded") && added.isEmpty {
+            // Before each was tracked, StoneFruit Face was the only one.
+            added.insert("5F0E5D3C-7A1B-4E8E-9B0A-570E5F7A11FE")
+        }
+        var new: [PebbleApp] = []
+        for bundled in Self.bundled where !added.contains(bundled.uuid.uuidString) {
+            added.insert(bundled.uuid.uuidString)
+            if let app = addBundled(bundled) { new.append(app) }
+        }
+        defaults.set(Array(added).sorted(), forKey: Self.addedKey)
+        defaults.set(true, forKey: "library.includedAdded")
+        return new
+    }
+
+    /// Adds an app that comes with StoneFruit to the library.
+    @discardableResult
+    func addBundled(_ bundled: BundledApp) -> PebbleApp? {
+        guard let data = try? Data(contentsOf: bundled.url), var app = try? add(pbw: data) else { return nil }
+        app.included = true
+        if let i = apps.firstIndex(where: { $0.uuid == app.uuid }) { apps[i] = app }
         save()
+        return app
     }
 
     func remove(_ app: PebbleApp) {

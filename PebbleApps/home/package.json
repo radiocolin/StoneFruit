@@ -1,0 +1,47 @@
+{
+  "name": "home",
+  "author": "StoneFruit",
+  "version": "1.0.0",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Home",
+    "uuid": "5f0e5d3c-7a1b-4e8e-9b0a-0000686f6d65",
+    "sdkVersion": "3",
+    "enableMultiJS": false,
+    "targetPlatforms": [
+      "emery"
+    ],
+    "capabilities": [],
+    "watchapp": {
+      "watchface": false
+    },
+    "messageKeys": [
+      "Command",
+      "Index",
+      "Count",
+      "Kind",
+      "Name",
+      "Room",
+      "State",
+      "Flags",
+      "Level",
+      "Status",
+      "Toast"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "IMAGE_MENU_ICON",
+          "file": "images/menu_icon.png",
+          "menuIcon": true
+        }
+      ]
+    },
+    "usesPermissions": []
+  }
+}
