@@ -28,4 +28,19 @@ final class SettingsTests: XCTestCase {
         sleep(1)
         shot("4-bottom")
     }
+
+    /// Screenshots of the whole settings page, top to bottom.
+    func testAllSettings() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Watch"].firstMatch.tap()
+        app.staticTexts["Pebble Settings"].firstMatch.tap()
+        sleep(2)
+        for n in 0..<9 {
+            let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            a.name = "page-\(n)"; a.lifetime = .keepAlways; add(a)
+            app.swipeUp(velocity: .slow)
+            sleep(1)
+        }
+    }
 }

@@ -57,6 +57,26 @@ struct PebbleSettingsView: View {
                 }
                 ColorRow(title: "Accent color", key: "themeHighlightColor", defaultValue: 0b1100_1011, settings: settings)
                 Toggle("Menus wrap around", isOn: bool("menuScrollWrapAround", false))
+                Picker("Vibrate when scrolling", selection: int("menuScrollVibeBehavior", 0)) {
+                    Text("Never").tag(0)
+                    Text("When wrapping around").tag(1)
+                    Text("At the ends").tag(2)
+                }
+                Picker("Older apps", selection: int("legacyAppRenderMode", 1)) {
+                    Text("Original size").tag(0)
+                    Text("Fill the screen").tag(1)
+                    Text("Fill the screen, smoothed").tag(2)
+                }
+            }
+
+            Section {
+                Toggle("Touch", isOn: bool("touchEnabled", true))
+                Toggle("Touch in menus", isOn: bool("touchNavMenuEnabled", true))
+                    .disabled(!settings.bool("touchEnabled", default: true))
+            } header: {
+                Text("Touch")
+            } footer: {
+                Text("Tap and swipe the Pebble screen. The buttons and the Digital Crown work either way.")
             }
 
             Section("Notifications") {
@@ -82,6 +102,20 @@ struct PebbleSettingsView: View {
                     Text("Classic").tag(0)
                     Text("Flat black").tag(1)
                 }
+                Picker("Status bar", selection: int("notifStatusBarStyle", 0)) {
+                    Text("Standard").tag(0)
+                    Text("Bold").tag(1)
+                    Text("Large").tag(2)
+                    Text("Extra large").tag(3)
+                    Text("Huge").tag(4)
+                }
+                Picker("Group by app", selection: int("notifGroupingRange", 0)) {
+                    Text("Never").tag(0)
+                    Text("Within a day").tag(1)
+                    Text("Within a week").tag(2)
+                    Text("Always").tag(3)
+                }
+                Toggle("Vibrate after the animation", isOn: bool("notifVibeDelay", true))
             }
 
             Section("Vibrations") {
@@ -98,6 +132,8 @@ struct PebbleSettingsView: View {
                            options: VibePicker.alarms, settings: settings)
                 VibePicker(title: "Hourly", key: "vibeScoreHourly", defaultValue: 1,
                            options: VibePicker.notifications, settings: settings)
+                VibePicker(title: "Phone disconnected", key: "vibeScoreOnDisconnect", defaultValue: 1,
+                           options: VibePicker.disconnect, settings: settings)
             }
 
             Section {
@@ -111,9 +147,14 @@ struct PebbleSettingsView: View {
                 if settings.bool("dndWeekendScheduleEnabled", default: false) {
                     ScheduleRows(key: "dndWeekendSchedule", defaultValue: [0, 0, 6, 0], settings: settings)
                 }
-                Picker("Notifications", selection: int("dndShowNotifications", 1)) {
+                Picker("Notifications", selection: dndNotifications) {
                     Text("Show silently").tag(1)
+                    Text("Show, then dismiss").tag(2)
                     Text("Hide").tag(0)
+                }
+                Picker("Let through", selection: int("dndInterruptionsMask", 0)) {
+                    Text("Nothing").tag(0)
+                    Text("Phone calls").tag(2)
                 }
             } header: {
                 Text("Quiet Time")
@@ -132,10 +173,36 @@ struct PebbleSettingsView: View {
                 .disabled(!settings.bool("timelineQuickViewEnabled", default: true))
             }
 
+            Section {
+                Toggle("Activity insights", isOn: activityByte(5)).disabled(!healthTracking)
+                Toggle("Sleep insights", isOn: activityByte(6)).disabled(!healthTracking)
+                Picker("Insight style", selection: int("activityInsightsStyle", 0)) {
+                    Text("Standard").tag(0)
+                    Text("Playful").tag(1)
+                }
+                DatePicker("Daily summary", selection: minuteOfDay("activitySummaryMinute", 20 * 60 + 30),
+                           displayedComponents: .hourAndMinute)
+            } header: {
+                Text("Pebble Health")
+            } footer: {
+                Text("Steps, sleep and heart rate come from Apple Health; turn Pebble Health on in StoneFruit's settings on the watch.")
+            }
+
             Section("Music") {
                 Toggle("Volume controls", isOn: bool("musicShowVolumeControls", true))
                 Toggle("Progress bar", isOn: bool("musicShowProgressBar", true))
                 Toggle("Album art", isOn: bool("musicShowAlbumArt", false))
+            }
+
+            Section {
+                QuickLaunchPicker(title: "Press Up", key: "qlSingleClickUp", settings: settings, library: library,
+                                  defaultApp: QuickLaunchPicker.health)
+                QuickLaunchPicker(title: "Press Down", key: "qlSingleClickDown", settings: settings, library: library,
+                                  defaultApp: QuickLaunchPicker.timeline)
+            } header: {
+                Text("Watchface Buttons")
+            } footer: {
+                Text("Press a button on the watchface to open an app.")
             }
 
             Section {
@@ -149,9 +216,60 @@ struct PebbleSettingsView: View {
             } footer: {
                 Text("Hold a button on the watchface to open an app.")
             }
+
+            Section {
+                QuickLaunchPicker(title: "Back + Up", key: "qlComboBackUp", settings: settings, library: library)
+                QuickLaunchPicker(title: "Up + Down", key: "qlComboUpDown", settings: settings, library: library)
+            } header: {
+                Text("Button Combos")
+            } footer: {
+                Text("Hold two buttons together on the watchface to open an app.")
+            }
         }
         .navigationTitle("Pebble Settings")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Quiet Time notifications: hidden (0), shown (1), or shown and dismissed by themselves (2).
+    private var dndNotifications: Binding<Int> {
+        Binding(get: {
+            if settings.int("dndShowNotifications", default: 1) == 0 { return 0 }
+            return settings.bool("dndAutoDismiss", default: false) ? 2 : 1
+        }, set: { v in
+            settings.set("dndShowNotifications", int: v == 0 ? 0 : 1)
+            settings.set("dndAutoDismiss", bool: v == 2)
+        })
+    }
+
+    private var healthTracking: Bool {
+        let b = settings.values["activityPreferences"].map { [UInt8]($0) } ?? []
+        return b.count == 9 && b[4] != 0
+    }
+
+    /// A flag in ActivitySettings: height, weight (int16 each), tracking, activity insights,
+    /// sleep insights, age, gender.
+    private func activityByte(_ at: Int) -> Binding<Bool> {
+        let fallback: [UInt8] = [0x54, 0x06, 0x73, 0x02, 0, 0, 0, 30, 0]
+        return Binding(get: {
+            let b = settings.bytes("activityPreferences", default: fallback)
+            return b.count > at && b[at] != 0
+        }, set: { on in
+            var b = settings.bytes("activityPreferences", default: fallback)
+            guard b.count > at else { return }
+            b[at] = on ? 1 : 0
+            settings.write("activityPreferences", Data(b))
+        })
+    }
+
+    /// A minute of the day, little-endian uint16.
+    private func minuteOfDay(_ key: String, _ fallback: Int) -> Binding<Date> {
+        Binding(get: {
+            let m = settings.int(key, default: fallback)
+            return Calendar.current.date(from: DateComponents(hour: m / 60, minute: m % 60)) ?? Date()
+        }, set: { date in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+            settings.set(key, int: (c.hour ?? 0) * 60 + (c.minute ?? 0), width: 2)
+        })
     }
 
     private func bool(_ key: String, _ value: Bool) -> Binding<Bool> {
@@ -236,6 +354,7 @@ private struct VibePicker: View {
                                           (15, "Double Pulse"), (16, "Pebble Morse"), (17, "Heartbeat"),
                                           (18, "Double Tap"), (19, "Wave"), (20, "Imperial")]
     static let notifications = [(1, "Off"), (2, "Standard – Low"), (4, "Standard – High")] + common
+    static let disconnect = [(1, "Off"), (2, "Standard – Low"), (4, "Standard – High")]
     static let calls = [(1, "Off"), (3, "Standard – Low"), (5, "Standard – High")] + common
     static let alarms = [(3, "Standard – Low"), (5, "Standard – High"), (11, "Reveille"), (14, "Gentle")] + common
 
@@ -256,6 +375,8 @@ private struct QuickLaunchPicker: View {
     var defaultApp: UUID?
 
     static let quietTime = UUID(uuidString: "2220D805-CF9A-4E12-92B9-5CA778AFF6BB")!
+    static let health = UUID(uuidString: "36D8C6ED-4C83-4FA1-A9E2-8F12DC941F8C")!
+    static let timeline = UUID(uuidString: "79C76B48-6111-4E80-8DEB-3119EEBEF33E")!
     static let systemApps: [(String, UUID)] = [
         ("Quiet Time toggle", quietTime),
         ("Health", UUID(uuidString: "36D8C6ED-4C83-4FA1-A9E2-8F12DC941F8C")!),

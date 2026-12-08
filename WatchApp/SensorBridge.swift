@@ -226,11 +226,17 @@ final class SensorBridge: @unchecked Sendable {
             var prefs = Data()
             prefs.appendLE(heightMM)
             prefs.appendLE(weightDag)
-            prefs.append(contentsOf: [enabled ? 1 : 0, enabled ? 1 : 0, enabled ? 1 : 0])
-            prefs.append(UInt8(bitPattern: age))
-            prefs.append(UInt8(bitPattern: sex))
             guard self != nil else { return }
             Task { @MainActor in
+                // Insights are chosen in Pebble Settings on the iPhone: keep them; turn them on
+                // with tracking the first time.
+                let current = WatchSettings.shared.values["activityPreferences"].map { [UInt8]($0) }
+                let insights: [UInt8] = current.flatMap { $0.count >= 7 && $0[4] != 0 ? [$0[5], $0[6]] : nil }
+                    ?? [enabled ? 1 : 0, enabled ? 1 : 0]
+                prefs.append(enabled ? 1 : 0)
+                prefs.append(contentsOf: insights)
+                prefs.append(UInt8(bitPattern: age))
+                prefs.append(UInt8(bitPattern: sex))
                 Notifications.blobInsert(on: PebbleEngine.shared.phone, db: 7,
                                          key: Data("activityPreferences".utf8), value: prefs)
             }
