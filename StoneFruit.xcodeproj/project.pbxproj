@@ -74,6 +74,7 @@
 		AE33D253CB65481E40AA7273 /* LauncherOrder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8338F9D26A51E49659010402 /* LauncherOrder.swift */; };
 		B2FCB012461378761D4E0268 /* PhoneLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04F9CC679143CC9D515DABD5 /* PhoneLink.swift */; };
 		B94BE8BF6ECD8B5ACE7E59D4 /* QuickJSBridge.c in Sources */ = {isa = PBXBuildFile; fileRef = 6E4DE751869D15CED4FF661E /* QuickJSBridge.c */; };
+		BE920C1FD9BD9D898DE0D778 /* Poe.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 3F3F3F8672A6F6D64B4B07FD /* Poe.pbw */; };
 		C4BD9B9743756729DF78D021 /* Chronometrics.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 1A38BBD96F9E93E6D87654F0 /* Chronometrics.pbw */; };
 		C580D4D165128BAF3C4EF693 /* Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE94DB029DE3374E633996B7 /* Notifications.swift */; };
 		CAA1B64359CF53DFD7615741 /* AppleWeather.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C137A4125C84C1B5C45A3CD /* AppleWeather.swift */; };
@@ -190,6 +191,7 @@
 		396BDFA1AD7EE6B308F0559D /* StoreAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreAPI.swift; sourceTree = "<group>"; };
 		3A0F2894A2F34C444F895624 /* list.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = list.h; sourceTree = "<group>"; };
 		3D96B6F57A6D2DFAF520B3DF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		3F3F3F8672A6F6D64B4B07FD /* Poe.pbw */ = {isa = PBXFileReference; path = Poe.pbw; sourceTree = "<group>"; };
 		40E7942F47B56F3CFE465BAE /* StoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreTests.swift; sourceTree = "<group>"; };
 		43338902951D712CA79A7DFD /* WatchAppSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchAppSettingsTests.swift; sourceTree = "<group>"; };
 		439B8503DD4A8D212CC1230F /* SettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTests.swift; sourceTree = "<group>"; };
@@ -344,6 +346,7 @@
 				26805C20E60D3EE5ED6D98F4 /* Luna.pbw */,
 				AACC4D9D70410587271CBDD7 /* Orrery.pbw */,
 				80C6B65808EB4C82D3A53ABD /* Planisphere.pbw */,
+				3F3F3F8672A6F6D64B4B07FD /* Poe.pbw */,
 				DF364B536E35792544007111 /* Revolution.pbw */,
 				88C6E12D502AE015A91401FA /* Solar.pbw */,
 				5393AED264E81E4092956E74 /* StoneFruit Face.pbw */,
@@ -727,6 +730,7 @@
 				86E3E8328DCC2AE11EE117E6 /* Luna.pbw in Resources */,
 				F0381A31B4D713EA6C1D4173 /* Orrery.pbw in Resources */,
 				3451B199A7AA07FACF357655 /* Planisphere.pbw in Resources */,
+				BE920C1FD9BD9D898DE0D778 /* Poe.pbw in Resources */,
 				6E63FF273D2FEB4768A07319 /* Revolution.pbw in Resources */,
 				D70AEAB771F9D5DBE6B865C0 /* Solar.pbw in Resources */,
 				FC9F8C9EBF6E6C8AE9FCC2BB /* StoneFruit Face.pbw in Resources */,

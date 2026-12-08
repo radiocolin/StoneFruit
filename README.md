@@ -43,7 +43,7 @@ StoneFruit comes with eleven watchfaces of its own, built on the time, the weath
 where you are: Solar, Luna, Orrery, Planisphere, Forecast, Gale, Almanac, Révolution,
 Chronometrics, Eclipse and Lido. Each has settings for the clock, the date and the weather, and
 its own options. Their source is in `PebbleApps/faces`, and `PebbleApps/faces/build.py` builds
-them into the iPhone app.
+them into the iPhone app. Poe is an additional face featuring the character from STRAY SHEEP The Screen Mate.
 
 ## Building
 

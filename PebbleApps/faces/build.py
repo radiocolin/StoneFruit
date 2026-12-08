@@ -31,6 +31,7 @@ FACES = [
     ("chronometrics", "Chronometrics", "fa0000000009"),
     ("eclipse", "Eclipse", "fa000000000a"),
     ("lido", "Lido", "fa000000000b"),
+    ("poe", "Poe", "fa000000000c"),
 ]
 
 MESSAGE_KEYS = [
@@ -48,7 +49,7 @@ include(../common/face.cmake)
 
 
 def package(directory, name, uuid):
-    return {
+    result = {
         "name": directory,
         "author": "StoneFruit",
         "version": "1.0.0",
@@ -67,6 +68,10 @@ def package(directory, name, uuid):
             "resources": {"media": []},
         },
     }
+    if directory == "poe":
+        result["pebble"]["capabilities"] = []
+        result["pebble"]["resources"]["media"] = [{"type": "bitmap", "name": "POE", "file": "poe.png"}]
+    return result
 
 
 def build(directory, name, uuid):
@@ -75,7 +80,7 @@ def build(directory, name, uuid):
         json.dump(package(directory, name, uuid), f, indent=2, ensure_ascii=False)
         f.write("\n")
     with open(os.path.join(src, "CMakeLists.txt"), "w") as f:
-        f.write(CMAKE % directory)
+        f.write(("cmake_minimum_required(VERSION 3.20)\nfind_package(PebbleSDK REQUIRED HINTS $ENV{PEBBLE_SDK})\nproject(poe C)\npebble_app(SOURCES src/c/main.c)\n" if directory == "poe" else CMAKE % directory))
     env = dict(os.environ)
     env["PATH"] = os.path.join(ROOT, ".build", "arm-shim") + os.pathsep + env["PATH"]
     out = os.path.join(src, "build")
