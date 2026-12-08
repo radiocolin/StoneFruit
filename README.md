@@ -1,23 +1,24 @@
 # StoneFruit — PebbleOS on Apple Watch
 
 StoneFruit runs the open-source [PebbleOS](https://github.com/coredevices/PebbleOS) as a
-watchOS app. The firmware isn't emulated: it's compiled for the Apple Watch (`arm64` and
-`arm64_32`), with its kernel threads on pthreads. Pebble apps (`.pbw`, ARM Thumb code) run in
-the firmware's own Samsa interpreter. An iPhone app installs apps, runs their JavaScript and
-feeds the watch notifications, calendar, reminders, weather, health and music.
+watchOS app. The firmware isn't emulated. It is compiled for the Apple Watch (`arm64` and
+`arm64_32`), and its kernel threads run on pthreads. Pebble apps are ARM Thumb code, and they
+run in the firmware's own Samsa interpreter. A companion iPhone app installs apps, runs their
+JavaScript, and gives the watch notifications, calendar events, reminders, weather, health
+data and music.
 
 ## Screenshots
 
 <table>
 <tr>
-<td align="center"><img src="docs/screenshots/watch-bezel.png" width="200"><br>Pebble buttons</td>
-<td align="center"><img src="docs/screenshots/watch-bezel-fill.png" width="200"><br>Pebble buttons, Fill screen</td>
-<td align="center"><img src="docs/screenshots/watch-fullscreen.png" width="200"><br>Full screen</td>
+<td align="center"><img src="docs/screenshots/watch-bezel.png" width="220"><br>Pebble buttons</td>
+<td align="center"><img src="docs/screenshots/watch-bezel-fill.png" width="220"><br>Pebble buttons, Fill screen</td>
+<td align="center"><img src="docs/screenshots/watch-fullscreen.png" width="220"><br>Full screen</td>
 </tr>
 <tr>
-<td align="center"><img src="docs/screenshots/watch-lcd.png" width="200"><br>Pebble LCD</td>
-<td align="center"><img src="docs/screenshots/watch-pixels.png" width="200"><br>Raw pixels</td>
-<td align="center"><img src="docs/screenshots/watch-sunlight.png" width="200"><br>Sunlight colors</td>
+<td align="center"><img src="docs/screenshots/watch-lcd.png" width="220"><br>Pebble LCD</td>
+<td align="center"><img src="docs/screenshots/watch-pixels.png" width="220"><br>Raw pixels</td>
+<td align="center"><img src="docs/screenshots/watch-sunlight.png" width="220"><br>Sunlight colors</td>
 </tr>
 </table>
 
@@ -48,86 +49,88 @@ feeds the watch notifications, calendar, reminders, weather, health and music.
 
 ## The watch app
 
-| Apple Watch | Pebble |
-| --- | --- |
-| Left edge | Back |
-| Right edge | Up / Select / Down (press and hold work) |
-| Digital Crown | Up / Down |
-| Double tap (Series 9 and later) | Select |
-| Touch | The touchscreen |
+The Pebble's four buttons are along the edges of the screen. Back is on the left, and Up,
+Select and Down are on the right. Pressing and holding works as it does on a Pebble. The
+Digital Crown also moves up and down, double tap on a Series 9 or later presses Select, and
+touching the screen uses the Pebble's touchscreen.
 
-The gear opens the settings; with **Controls** set to **Full screen**, hold the bottom-left
-corner instead.
+The gear in the bottom-left corner opens the settings. When **Controls** is set to **Full
+screen**, the buttons and the gear are hidden, and you hold the bottom-left corner to open
+the settings instead.
 
-- **Screen:** **Sharp** keeps every Pebble pixel the same size; **Pebble LCD** adds the pixel
-  grid and paper-white tone of the Pebble's panel; **Raw pixels** is nearest-neighbour.
-- **Fill screen:** fills the watch's screen, cropping a few Pebble pixels off each side.
-- **Sunlight colors:** the panel's 64 colours as they look in sunlight.
-- **Controls:** **Pebble buttons** draws the buttons at the edges; **Full screen** hides them.
-- **Pebble Health:** fills the Pebble's Health app from Apple Health.
-- **Quiet Time follows Focus:** Quiet Time turns on while a Focus is on, and off when it ends.
-- **Weather:** Apple Weather for the watch's location, every 30 minutes.
+**Screen** chooses how the Pebble's pixels are drawn. **Sharp** keeps every pixel the same
+size, **Pebble LCD** adds the pixel grid and paper-white tone of the Pebble's panel, and
+**Raw pixels** draws them unsmoothed. **Fill screen** makes the Pebble's screen fill the
+watch's, at the cost of a few pixels at each side. **Sunlight colors** shows the colours as a
+Pebble's screen looks in sunlight.
 
-From Apple's services:
+**Pebble Health** fills the Pebble's Health app from Apple Health. It brings in today's steps,
+distance, calories and exercise minutes, last night's sleep, and heart rate minute by minute.
 
-- **Health:** today's steps, distance, calories and exercise minutes, last night's sleep
-  stages, heart rate by the minute, and height, weight, age and sex.
-- **Weather:** WeatherKit, or Open-Meteo where WeatherKit isn't available. It fills the Weather
-  app, the launcher and weather-aware watchfaces.
-- **Alarms:** Pebble alarms are also watchOS notifications, so they ring with StoneFruit closed.
-- **Workouts:** a Pebble workout runs as a watchOS workout, saved to Apple Health.
-- **Compass, battery, motion and haptics** from the watch's own hardware.
+**Quiet Time follows Focus** turns on Quiet Time while a Focus is on, and turns it off when
+the Focus ends.
+
+**Weather** gets Apple Weather for the watch's location every 30 minutes. It fills the
+Weather app, the launcher and watchfaces that show the weather.
+
+Pebble alarms are also scheduled as watchOS notifications, so they ring even when StoneFruit
+isn't open. A workout started in the Pebble's Workout app runs as a watchOS workout and is
+saved to Apple Health. The compass, battery level, motion and vibrations all come from the
+Apple Watch's own hardware.
 
 ## The iPhone app
 
-- **Store:** the Pebble and Rebble app stores, with search and filters. Install sends the app
-  to the watch. `pebble://appstore/<id>` links and `.pbw` files open here too.
-- **My Apps:** your apps and watchfaces, with updates at the top. Each has a page to open it on
-  the watch, change its settings, reinstall or remove it. **Arrange** orders the watch's
-  launcher and picks the watchface. Removed apps that come with StoneFruit are listed under
-  **Included with StoneFruit**, with **Add**.
-- **Watch:**
-  - **Live Screen:** the watch's screen and buttons on the iPhone.
-  - **Pebble Settings:** PebbleOS's own settings: time, display, notifications, vibrations,
-    Quiet Time, timeline, music and Quick Launch.
-  - **Apple Watch:** the watch app's settings.
-  - **Calendar on timeline** and **Reminders on timeline:** the next three days as timeline
-    pins, with their alerts. Complete on a reminder completes it in Reminders.
-  - **Home:** lets Pebble apps control HomeKit accessories and scenes.
-  - **Music controls:** the Pebble's Music app controls Apple Music.
-  - **Update apps automatically.**
-  - **Developer Connection:** the Pebble SDK's `pebble install --phone <ip>` and `pebble logs`.
+The **Store** tab browses the Pebble and Rebble app stores. Installing an app sends it to the
+watch. `pebble://appstore/` links and `.pbw` files open in StoneFruit too.
 
-Included with StoneFruit:
+**My Apps** lists your watchfaces and apps, with any updates at the top. Each app has a page
+where you can open it on the watch, change its settings, reinstall it or remove it.
+**Arrange** sets the order of the watch's launcher and picks the watchface. If you remove an
+app that comes with StoneFruit, it appears under **Included with StoneFruit**, where **Add**
+puts it back.
 
-- **StoneFruit**, a watchface (`PebbleApps/stonefruit-face`).
-- **Home** (`PebbleApps/home`): scenes, then accessories by room. Select runs a scene, switches
-  an accessory, or locks and unlocks; hold Select on a light to set its brightness.
+The **Watch** tab shows whether the watch is connected, and has these settings:
 
-### For Pebble apps
+- **Live Screen** shows the watch's screen on the iPhone, and you can press its buttons there.
+- **Pebble Settings** changes PebbleOS's own settings, such as time, display, notifications,
+  vibrations, Quiet Time, timeline, music and Quick Launch.
+- **Apple Watch** changes the watch app's settings from the iPhone.
+- **Calendar on timeline** and **Reminders on timeline** put the next three days of events and
+  reminders on the Pebble's timeline, with their alerts. Completing a reminder on the watch
+  completes it in Reminders.
+- **Home** lets Pebble apps control your HomeKit accessories and scenes.
+- **Music controls** lets the Pebble's Music app control Apple Music.
+- **Update apps automatically** installs app updates as they come out.
+- **Developer Connection** lets the Pebble SDK install apps and read logs with
+  `pebble install --phone <ip>` and `pebble logs`.
 
-- **PebbleKit JS** on JavaScriptCore: AppMessage, XMLHttpRequest, fetch, WebSocket,
-  localStorage, timers, geolocation and settings pages.
-- **Timeline:** `Pebble.insertTimelinePin` and `deleteTimelinePin`, and the timeline web API
-  answered on the phone, so apps that push pins to it still work.
-- **Plugins** from the store's Plugins tab, and built-in ones: Phone, Weather, Music, Calendar,
-  Watch State, Preferences and Home. Apps use them through `subscribeToSource`, `readSource`
-  and `invokeAction`.
+Two apps come with StoneFruit. **StoneFruit** is a watchface. **Home** lists your scenes and
+then your accessories, room by room. Select runs a scene, turns an accessory on or off, or
+locks and unlocks a lock, and holding Select on a light lets you set its brightness.
+
+Pebble apps' JavaScript runs on the iPhone, with AppMessage, XMLHttpRequest, fetch,
+WebSocket, localStorage, timers, geolocation and settings pages. Apps can add timeline pins
+with `Pebble.insertTimelinePin`, and pins sent to the old timeline web service are handled on
+the phone. Plugins from the store's Plugins tab work, and so do built-in plugins for the
+phone's battery, weather, music, calendar, the watch's apps, units and Home.
 
 ## How it works
 
-- **Firmware:** a `CONFIG_POSIX_EMBEDDED` option turns PebbleOS's native simulator into
-  `PebbleOS.framework`, driven through a C API (`soc/native/posix/embed/pebbleos_embed.h`):
-  run, frames, buttons, touch, serial pipes, app install, and hooks for the compass, alarms,
-  workouts, Quiet Time and health. Flash is a 32 MB file, so apps and settings persist. The
-  port is `patches/pebbleos-watchos.patch`.
-- **Pebble Protocol:** the watch app plays the phone's part over the firmware's console
-  transport, writes notifications, pins and weather into BlobDB, and relays app traffic to the
-  iPhone over WatchConnectivity. Sensors go in through the QEMU serial protocol.
-- **Rendering:** SpriteKit shaders (watchOS has no Metal for apps). Frames are drawn only when
-  PebbleOS redraws, at most every 5 s with the wrist down, and not at all in the background.
-- **Battery:** the firmware sleeps until it has work; idle on a watchface it wakes about 6–9
-  times a second. The accelerometer and compass run only while an app uses them.
+A `CONFIG_POSIX_EMBEDDED` option turns PebbleOS's native simulator into `PebbleOS.framework`,
+which the watch app drives through a C API in `soc/native/posix/embed/pebbleos_embed.h`. The
+API covers frames, buttons, touch, app installs and serial pipes, and it has hooks for the
+compass, alarms, workouts, Quiet Time and health. The firmware's flash is a 32 MB file, so
+apps and settings persist. The port is kept as `patches/pebbleos-watchos.patch`.
+
+The watch app takes the phone's part in the Pebble Protocol. It writes notifications, pins
+and weather into the firmware's databases, and it relays app messages to the iPhone over
+WatchConnectivity. Sensor readings go in through the firmware's simulated drivers.
+
+The screen is drawn with SpriteKit shaders, because watchOS doesn't give apps Metal. A frame
+is drawn only when PebbleOS redraws. With the wrist down it's drawn at most every 5 seconds,
+and in the background it isn't drawn at all. The firmware sleeps until it has work, so on a
+watchface it wakes only about 6 to 9 times a second, and the accelerometer and compass run
+only while an app uses them.
 
 ## Building
 
@@ -138,34 +141,39 @@ scripts/setup.sh                    # PebbleOS + the patch, tools, the framework
 open StoneFruit.xcodeproj           # set your team, run the StoneFruit scheme
 ```
 
-Rebuild the firmware with `scripts/build-pebbleos.sh [emery|gabbro|flint]`. Change the bundle
-IDs in `project.yml` for your own account. The watch app's App ID needs WeatherKit, HealthKit,
-Time Sensitive Notifications and Communication Notifications; the iPhone app's needs HomeKit.
+To rebuild the firmware, run `scripts/build-pebbleos.sh [emery|gabbro|flint]`. To build for
+your own account, change the bundle IDs in `project.yml`. The watch app's App ID needs
+WeatherKit, HealthKit, Time Sensitive Notifications and Communication Notifications, and the
+iPhone app's needs HomeKit.
 
-Tests: `StoneFruitWatchUITests` (scheme `StoneFruitWatch`) and `StoneFruitUITests` (scheme
-`StoneFruit`). Debug builds take simulator commands through `scripts/sim-cmd.sh`, e.g.
-`"click select"`, `"notify Hi|there"`, `"install /path.pbw"`. `scripts/frame-watch.py` puts watch
-screenshots in an Apple Watch frame.
+The watch UI tests are in the `StoneFruitWatch` scheme, and the iPhone UI tests are in the
+`StoneFruit` scheme. Debug builds accept simulator commands through `scripts/sim-cmd.sh`, for
+example `"click select"`, `"notify Hi|there"` or `"install /path.pbw"`.
+`scripts/frame-screenshot.py` puts screenshots in one of Apple's product bezels.
 
-**Xcode Cloud:** `ci_scripts/ci_post_clone.sh` builds the firmware. Archive the `StoneFruit`
-scheme and deploy to TestFlight. Register all three bundle IDs in the developer portal first,
-or the export fails with "No profiles for …".
+On Xcode Cloud, `ci_scripts/ci_post_clone.sh` builds the firmware. Archive the `StoneFruit`
+scheme and deploy it to TestFlight. Register all three bundle IDs in the developer portal
+first, or the export fails with "No profiles for …".
 
 ## Limitations
 
-- StoneFruit runs while it's in front, as any watchOS app. *Settings → General → Return to
-  Clock → StoneFruit* keeps it there longer.
+- StoneFruit runs while it's in front, like any watchOS app. Setting *Settings → General →
+  Return to Clock → StoneFruit* keeps it there longer.
 - The Digital Crown press and the side button belong to watchOS.
-- A PebbleOS reboot (factory reset, language change) needs the app reopened.
-- iOS doesn't share other apps' notifications, so only what StoneFruit sends arrives.
-- Music controls only Apple Music.
-- PebbleKit JS needs the iPhone nearby. Phone apps built with PebbleKit iOS can't connect.
-- Pins an app's own server pushes to the timeline service, and plugin sign-in through Pebble
-  accounts, need Pebble's servers.
-- Quiet Time follows Focus within a minute while StoneFruit runs: watchOS only says whether a
-  Focus is on, when asked.
-- Many store apps depend on services that are gone.
+- After a PebbleOS reboot, such as a factory reset or a language change, you have to reopen
+  the app.
+- iOS doesn't let apps read other apps' notifications, so the watch only gets the ones
+  StoneFruit sends.
+- Music controls only work with Apple Music.
+- Pebble apps' JavaScript needs the iPhone nearby, and phone apps built with PebbleKit iOS
+  can't connect.
+- Pins that an app's own server sends to the timeline service, and plugins that sign in with a
+  Pebble account, need Pebble's servers.
+- watchOS only tells apps whether a Focus is on when they ask, so Quiet Time can take up to a
+  minute to follow it.
+- Many store apps depend on web services that no longer exist.
 
 ## License
 
-Apache License 2.0; see `LICENSE` and `NOTICE`. PebbleOS is Apache 2.0 as well.
+StoneFruit is under the Apache License 2.0; see `LICENSE` and `NOTICE`. PebbleOS is under the
+Apache License 2.0 as well.
