@@ -166,7 +166,7 @@ void face_clock_at(char *buf, size_t n, time_t utc) {
 void face_date(char *buf, size_t n, const struct tm *t) {
   switch (face_settings.date_format) {
     case 1: {
-      char m[8];
+      char m[16];
       strftime(m, sizeof(m), "%a, %b", t);
       snprintf(buf, n, "%s %d", m, t->tm_mday);
       break;
