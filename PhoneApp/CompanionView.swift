@@ -176,6 +176,7 @@ struct LibraryRow: View {
 
     private var subtitle: String {
         if link.pendingInstalls.contains(app.uuid) { return "Waiting for your watch" }
+        if !app.isPluginOnly && WatchSync.shared.isOnWatch(app.uuid) == false { return "Not on your watch" }
         if app.isWatchface && LauncherOrder.shared.defaultFace == app.uuid { return "Current watchface" }
         return [app.author, app.version.map { "v\($0)" }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -261,10 +262,12 @@ struct LibraryAppView: View {
                     }
                 }
                 if !app.isPluginOnly {
+                    let missing = WatchSync.shared.isOnWatch(app.uuid) == false
                     Button {
                         link.send(app)
                     } label: {
-                        Label("Reinstall on watch", systemImage: "arrow.clockwise")
+                        Label(missing ? "Install on watch" : "Reinstall on watch",
+                              systemImage: missing ? "applewatch.radiowaves.left.and.right" : "arrow.clockwise")
                     }
                 }
             } footer: {
@@ -446,10 +449,40 @@ struct StatusCard: View {
 
 struct DiagnosticsView: View {
     @State private var pkjs = PKJSManager.shared
+    @State private var sync = WatchSync.shared
     @State private var resyncing = false
+    @State private var confirmRestore = false
 
     var body: some View {
         List {
+            Section {
+                if let backup = sync.backup {
+                    LabeledContent("Last backup", value: backup.date.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: Int64(backup.size), countStyle: .file))
+                } else {
+                    Text("No backup yet").foregroundStyle(.secondary)
+                }
+                Button {
+                    sync.backUpNow()
+                    WatchLink.shared.show("Asked your watch for a backup")
+                } label: {
+                    Label("Back up now", systemImage: "arrow.up.doc")
+                }
+                Button {
+                    confirmRestore = true
+                } label: {
+                    Label("Restore watch from backup", systemImage: "arrow.counterclockwise")
+                }
+                .disabled(sync.backup == nil)
+            } header: {
+                Text("Backup")
+            } footer: {
+                Text("Your watch backs up its Pebble here: apps, their data, settings and Health. If StoneFruit is installed on the watch again, it offers to restore the backup, and the iPhone puts back anything newer.")
+            }
+            .confirmationDialog("Send the backup to your watch? It asks before restoring, and what changed on the watch since the backup is lost.",
+                                isPresented: $confirmRestore, titleVisibility: .visible) {
+                Button("Send backup") { sync.sendRestore(force: true) }
+            }
             Section {
                 Button {
                     resyncing = true

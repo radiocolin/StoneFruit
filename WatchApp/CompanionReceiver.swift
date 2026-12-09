@@ -90,6 +90,8 @@ final class CompanionReceiver: NSObject {
         #endif
     }
 
+    private let fileChunks = FileChunks.Receiver()
+
     fileprivate func handle(message: [String: Any]) -> [String: Any] {
         switch message[CompanionKeys.kind] as? String {
         case CompanionKeys.notification:
@@ -120,6 +122,7 @@ final class CompanionReceiver: NSObject {
         case CompanionKeys.appDelete:
             guard let id = (message[CompanionKeys.identifier] as? String).flatMap(UUID.init(uuidString:)) else { return ["ok": false] }
             Notifications.blobDelete(on: PebbleEngine.shared.phone, db: 2, key: Notifications.uuidKey(id))
+            WatchState.shared.refreshApps()
             lastEvent = "Removed an app"
             return ["ok": true]
         case CompanionKeys.launch:
@@ -145,7 +148,7 @@ final class CompanionReceiver: NSObject {
             if index + 1 == count, let data = chunks?.data {
                 chunks = nil
                 let name = message[CompanionKeys.name] as? String ?? "app"
-                let ok = PebbleEngine.shared.install(pbw: data)
+                let ok = PebbleEngine.shared.install(pbw: data, quiet: message[CompanionKeys.quiet] as? Bool ?? false)
                 lastEvent = ok ? "Installing \(name)" : "Busy: \(name) not installed"
                 // PebbleOS installs it in a few seconds; then the screen may dim.
                 KeepAwake.shared.hold(for: 10)
@@ -169,6 +172,22 @@ final class CompanionReceiver: NSObject {
                 return ["ok": false]
             }
             WatchAppPrefs.set(key, value)
+            return ["ok": true]
+        case FileChunks.kind:
+            let (reply, file) = fileChunks.take(message)
+            if let (data, metadata) = file, metadata[CompanionKeys.kind] as? String == CompanionKeys.restore {
+                let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sfbak")
+                if (try? data.write(to: copy)) != nil {
+                    WatchState.shared.received(restore: copy, date: metadata[CompanionKeys.date] as? Date ?? Date(),
+                                               force: metadata[CompanionKeys.force] as? Bool ?? false)
+                }
+            }
+            return reply
+        case CompanionKeys.backupNow:
+            WatchState.shared.backUp(force: true)
+            return ["ok": true]
+        case CompanionKeys.noRestore:
+            WatchState.shared.noBackup()
             return ["ok": true]
         case CompanionKeys.weatherRefresh:
             WeatherService.shared.refresh(force: true)
@@ -217,17 +236,32 @@ extension CompanionReceiver: WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
         // The file goes away when this returns: keep a copy first.
-        let name = file.metadata?[CompanionKeys.name] as? String ?? file.fileURL.lastPathComponent
-        let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pbw")
+        let metadata = file.metadata ?? [:]
+        let restore = metadata[CompanionKeys.kind] as? String == CompanionKeys.restore
+        let name = metadata[CompanionKeys.name] as? String ?? file.fileURL.lastPathComponent
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + (restore ? ".sfbak" : ".pbw"))
         do {
             try FileManager.default.copyItem(at: file.fileURL, to: copy)
         } catch {
+            return
+        }
+        if restore {
+            let date = metadata[CompanionKeys.date] as? Date ?? Date()
+            let force = metadata[CompanionKeys.force] as? Bool ?? false
+            Task { @MainActor in WatchState.shared.received(restore: copy, date: date, force: force) }
             return
         }
         Task { @MainActor in
             self.installPBW(at: copy, name: name)
             try? FileManager.default.removeItem(at: copy)
         }
+    }
+
+    nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+        #if DEBUG
+        print("state: file transfer finished\(error.map { ": \($0)" } ?? "")")
+        #endif
+        WatchState.transferFinished(fileTransfer.file.fileURL)
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],

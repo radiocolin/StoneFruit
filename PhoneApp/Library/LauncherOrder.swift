@@ -27,6 +27,7 @@ final class LauncherOrder {
         .init(id: UUID(uuidString: "61B22BC8-1E29-460D-A236-3FE409A439FF")!, name: "Weather", symbol: "cloud.sun"),
         .init(id: UUID(uuidString: "FEF82C82-7176-4E22-88DE-35A3FC18D43F")!, name: "Workout", symbol: "figure.run"),
         .init(id: UUID(uuidString: "36D8C6ED-4C83-4FA1-A9E2-8F12DC941F8C")!, name: "Health", symbol: "heart"),
+        .init(id: UUID(uuidString: "426CCD53-B380-4D83-8D06-9893DE3477CE")!, name: "Timeline", symbol: "calendar.day.timeline.left"),
     ]
 
     static let systemFaces: [Entry] = [
@@ -44,7 +45,9 @@ final class LauncherOrder {
     var faces: [Entry] { arranged(Self.systemFaces + installed(faces: true)) }
 
     private func installed(faces: Bool) -> [Entry] {
-        AppLibrary.shared.apps.filter { $0.isWatchface == faces }.map { Entry(id: $0.uuid, name: $0.name, symbol: nil) }
+        AppLibrary.shared.apps
+            .filter { $0.isWatchface == faces && !$0.isPluginOnly && WatchSync.shared.isOnWatch($0.uuid) != false }
+            .map { Entry(id: $0.uuid, name: $0.name, symbol: nil) }
     }
 
     private func arranged(_ entries: [Entry]) -> [Entry] {

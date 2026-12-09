@@ -9,6 +9,7 @@ enum ControlLayout: String, CaseIterable, Identifiable {
 
 struct WatchRootView: View {
     @State private var engine = PebbleEngine.shared
+    @State private var watchState = WatchState.shared
     @AppStorage("controlLayout") private var layout = ControlLayout.bezel
     @AppStorage("fillScreen") private var fill = false
     @State private var showSettings = false
@@ -17,6 +18,8 @@ struct WatchRootView: View {
         ZStack {
             Color.black
             switch engine.state {
+            case _ where watchState.restartNeeded:
+                RebootView(title: "Ready to restore", detail: "Open StoneFruit again to restore your Pebble.")
             case .rebootRequired:
                 RebootView()
             case .failed(let message):
@@ -36,6 +39,10 @@ struct WatchRootView: View {
         ._statusBarHidden(true)
         .sheet(isPresented: $showSettings) {
             SettingsView(engine: engine, layout: $layout)
+        }
+        .sheet(isPresented: Binding(get: { watchState.offer != nil && !watchState.restartNeeded },
+                                    set: { if !$0 && watchState.offer != nil { watchState.declineRestore() } })) {
+            RestoreOfferView(state: watchState)
         }
     }
 }
@@ -310,12 +317,37 @@ extension View {
     }
 }
 
+/// A backup of this Pebble on the iPhone, for a watch whose Pebble is new.
+struct RestoreOfferView: View {
+    let state: WatchState
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                Image(systemName: "arrow.counterclockwise.circle").font(.largeTitle)
+                Text("Restore your Pebble?").font(.headline)
+                if let date = state.offer?.date {
+                    Text("Your iPhone has a backup from \(date.formatted(date: .abbreviated, time: .shortened)): apps, their data and settings.")
+                        .font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                }
+                Button("Restore") { state.acceptRestore() }
+                    .buttonStyle(.borderedProminent)
+                Button("Start fresh", role: .destructive) { state.declineRestore() }
+            }
+            .padding()
+        }
+    }
+}
+
 struct RebootView: View {
+    var title = "PebbleOS restarted"
+    var detail = "Open StoneFruit again to boot it."
+
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: "arrow.clockwise.circle").font(.largeTitle)
-            Text("PebbleOS restarted").font(.headline)
-            Text("Open StoneFruit again to boot it.")
+            Text(title).font(.headline)
+            Text(detail)
                 .font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
             Button("Close") { exit(0) }
         }

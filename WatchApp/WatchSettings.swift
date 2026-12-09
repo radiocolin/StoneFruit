@@ -111,7 +111,7 @@ final class WatchSettings {
     }
 
     /// Sends the snapshot to the iPhone, a moment after the last change of a burst: PebbleOS's
-    /// settings and StoneFruit's own.
+    /// settings, StoneFruit's own, and which Pebble this is with its apps.
     func publish() {
         guard !publishScheduled else { return }
         publishScheduled = true
@@ -119,8 +119,10 @@ final class WatchSettings {
             self.publishScheduled = false
             let session = WCSession.default
             guard session.activationState == .activated else { return }
-            try? session.updateApplicationContext([CompanionKeys.settings: self.values,
-                                                   CompanionKeys.appPrefs: WatchAppPrefs.snapshot()])
+            var context: [String: Any] = [CompanionKeys.settings: self.values,
+                                          CompanionKeys.appPrefs: WatchAppPrefs.snapshot()]
+            context.merge(WatchState.shared.context) { _, new in new }
+            try? session.updateApplicationContext(context)
         }
     }
 }

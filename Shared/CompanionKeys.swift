@@ -51,6 +51,27 @@ enum CompanionKeys {
     static let appPrefSet = "appPrefSet"
     static let key = "key"
     static let value = "value"
+    /// Which Pebble the watch runs, in its application context, so that the iPhone can put back
+    /// what a new one lacks: `flashID` changes whenever the flash is new or restored; `apps`,
+    /// the UUIDs PebbleOS has installed (absent until it says); `fresh`, the flash started
+    /// empty and the iPhone hasn't said whether to restore it; `reset`, it was erased on purpose.
+    static let flashID = "flashID"
+    static let apps = "apps"
+    static let fresh = "fresh"
+    static let reset = "reset"
+    /// Files between them, by their metadata's `kind`: `backup`, watch → iPhone, the Pebble's
+    /// flash and the apps' scripts, with `flashID` and `date`; `restore`, iPhone → watch, one of
+    /// those to put back, with `date` and `force` to offer it to a watch that isn't fresh.
+    static let backup = "backup"
+    static let restore = "restore"
+    static let date = "date"
+    static let force = "force"
+    /// iPhone → watch: back up now.
+    static let backupNow = "backupNow"
+    /// iPhone → watch: there is no backup to restore a fresh watch from.
+    static let noRestore = "noRestore"
+    /// In a pbwChunk: install without launching it or changing the watchface, as when restoring.
+    static let quiet = "quiet"
     /// Part of a .pbw sent live: transfer id, index, count, data.
     static let pbwChunk = "pbwChunk"
     static let transfer = "transfer"

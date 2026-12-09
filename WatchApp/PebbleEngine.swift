@@ -68,6 +68,7 @@ final class PebbleEngine {
 
     /// Wipes the watch's flash: a factory reset that takes effect on the next launch.
     static func eraseFlash() {
+        WatchState.markErased()
         try? FileManager.default.removeItem(at: dataDirectory.appendingPathComponent("flash.bin"))
         try? FileManager.default.removeItem(at: dataDirectory.appendingPathComponent("retained.bin"))
     }
@@ -77,6 +78,8 @@ final class PebbleEngine {
     func start() {
         guard state == .idle else { return }
         loadSnapshot()
+        // A backup to restore goes in before PebbleOS reads the flash.
+        WatchState.shared.prepare()
         guard let resources = Self.resourcesPath else {
             state = .failed("system_resources.pbpack is missing from PebbleOS.framework")
             return
@@ -141,6 +144,7 @@ final class PebbleEngine {
         }
         phone.start()
         WeatherService.shared.start()
+        WatchState.shared.start()
     }
 
     private func firmwareExited(_ result: Int32) {
@@ -175,10 +179,15 @@ final class PebbleEngine {
         pbl_embed_touch(pressed, x, y)
     }
 
-    func install(pbw: Data) -> Bool {
+    /// A quiet install neither opens the app nor makes a watchface the default, as when the
+    /// iPhone puts apps back.
+    func install(pbw: Data, quiet: Bool = false) -> Bool {
         // Its JavaScript too, to run here when the iPhone isn't reachable.
         DispatchQueue.global(qos: .utility).async { WatchPKJS.remember(pbw: pbw) }
-        return pbw.withUnsafeBytes { pbl_embed_install_pbw($0.baseAddress, $0.count) }
+        return pbw.withUnsafeBytes {
+            quiet ? pbl_embed_install_pbw_quietly($0.baseAddress, $0.count)
+                  : pbl_embed_install_pbw($0.baseAddress, $0.count)
+        }
     }
 
     // MARK: Frames
@@ -273,6 +282,7 @@ final class PebbleEngine {
             // the screen is kept to show at once on the next launch.
             pbl_embed_flush()
             saveSnapshot()
+            WatchState.shared.backUp()
         @unknown default:
             break
         }

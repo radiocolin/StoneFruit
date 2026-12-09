@@ -48,8 +48,10 @@ final class WatchLink: NSObject, WCSessionDelegate {
     private(set) var connection = Connection.notPaired
     /// Apps waiting for StoneFruit to be open on the watch, by UUID.
     private(set) var pendingInstalls: [UUID] = []
+    /// Of those, the ones put back rather than chosen: installed without opening them.
+    private var quietInstalls: Set<UUID> = []
     /// An app being sent: its name and progress, 0 to 1.
-    private(set) var sending: (name: String, progress: Double)?
+    private(set) var sending: (uuid: UUID, name: String, progress: Double)?
     private(set) var toast: Toast?
 
     struct Toast: Identifiable, Equatable {
@@ -176,32 +178,35 @@ final class WatchLink: NSObject, WCSessionDelegate {
         }
     }
 
-    /// Installs an app on the watch now, or as soon as StoneFruit is open there.
-    func send(_ app: PebbleApp, completion: ((Bool) -> Void)? = nil) {
+    /// Installs an app on the watch now, or as soon as StoneFruit is open there. A quiet one,
+    /// put back on a new Pebble, neither opens nor becomes the watchface.
+    func send(_ app: PebbleApp, quiet: Bool = false, completion: ((Bool) -> Void)? = nil) {
         // A plugin runs on the phone: there's nothing for the watch.
         if app.isPluginOnly {
             show("\(app.name) added to your iPhone", symbol: "puzzlepiece.extension.fill")
             completion?(true)
             return
         }
-        guard connection == .connected,
+        if quiet { quietInstalls.insert(app.uuid) } else { quietInstalls.remove(app.uuid) }
+        // One at a time: the rest wait their turn.
+        guard connection == .connected, sending == nil || sending?.uuid == app.uuid,
               let data = try? Data(contentsOf: AppLibrary.shared.pbwURL(for: app.uuid)) else {
-            queue(app)
+            queue(app, quietly: quiet || connection == .connected)
             completion?(false)
             return
         }
         // Live messages, in chunks: fast, and what the simulators deliver.
         let chunk = 48 * 1024
         let count = (data.count + chunk - 1) / chunk
-        sending = (app.name, 0)
+        sending = (app.uuid, app.name, 0)
         sendChunk(0, of: count, data: data, chunk: chunk, transfer: UUID().uuidString, app: app,
                   completion: completion)
     }
 
-    private func queue(_ app: PebbleApp) {
+    private func queue(_ app: PebbleApp, quietly: Bool = false) {
         if !pendingInstalls.contains(app.uuid) { pendingInstalls.append(app.uuid) }
         savePending()
-        show("\(app.name) will install when StoneFruit is open on your watch", symbol: "clock.fill")
+        if !quietly { show("\(app.name) will install when StoneFruit is open on your watch", symbol: "clock.fill") }
     }
 
     private func sendChunk(_ i: Int, of count: Int, data: Data, chunk: Int, transfer: String, app: PebbleApp,
@@ -209,26 +214,30 @@ final class WatchLink: NSObject, WCSessionDelegate {
         let part = data.subdata(in: i * chunk ..< min(data.count, (i + 1) * chunk))
         let message: [String: Any] = [CompanionKeys.kind: CompanionKeys.pbwChunk, CompanionKeys.transfer: transfer,
                                       CompanionKeys.index: i, CompanionKeys.count: count,
-                                      CompanionKeys.name: app.name, CompanionKeys.data: part]
+                                      CompanionKeys.name: app.name, CompanionKeys.data: part,
+                                      CompanionKeys.quiet: quietInstalls.contains(app.uuid)]
         WCSession.default.sendMessage(message, replyHandler: { _ in
             Task { @MainActor in
                 if i + 1 < count {
-                    self.sending = (app.name, Double(i + 1) / Double(count))
+                    self.sending = (app.uuid, app.name, Double(i + 1) / Double(count))
                     self.sendChunk(i + 1, of: count, data: data, chunk: chunk, transfer: transfer, app: app,
                                    completion: completion)
                 } else {
                     self.sending = nil
                     self.pendingInstalls.removeAll { $0 == app.uuid }
                     self.savePending()
-                    self.show("\(app.name) installed on your watch")
+                    let quiet = self.quietInstalls.remove(app.uuid) != nil
+                    WatchSync.shared.sent(app.uuid)
+                    if !quiet { self.show("\(app.name) installed on your watch") }
                     completion?(true)
                     self.flushPending()
+                    if self.pendingInstalls.isEmpty { WatchSync.shared.installsFinished() }
                 }
             }
         }, errorHandler: { _ in
             Task { @MainActor in
                 self.sending = nil
-                self.queue(app)
+                self.queue(app, quietly: self.quietInstalls.contains(app.uuid))
                 completion?(false)
             }
         })
@@ -244,7 +253,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
         savePending()
         guard sending == nil, connection == .connected, let next = pendingInstalls.first,
               let app = AppLibrary.shared.app(next) else { return }
-        send(app)
+        send(app, quiet: quietInstalls.contains(next))
     }
 
     /// Takes an app off the watch and out of the library.
@@ -254,12 +263,18 @@ final class WatchLink: NSObject, WCSessionDelegate {
         }
         pendingInstalls.removeAll { $0 == app.uuid }
         savePending()
+        WatchSync.shared.removed(app.uuid)
         AppLibrary.shared.remove(app)
         show("\(app.name) removed")
     }
 
+    /// Opens an app on the watch, installing it first if it isn't there: installing opens it.
     func launch(_ app: PebbleApp) {
-        launch(uuid: app.uuid)
+        if WatchSync.shared.isOnWatch(app.uuid) == false {
+            send(app)
+        } else {
+            launch(uuid: app.uuid)
+        }
     }
 
     /// Opens an app on the watch; a watchface opened this way becomes the default.
@@ -330,14 +345,27 @@ final class WatchLink: NSObject, WCSessionDelegate {
         let context = UncheckedSendable(session.receivedApplicationContext)
         Task { @MainActor in
             self.updateState(session)
-            PebbleSettings.shared.update(from: context.value)
+            if WatchSync.shared.update(from: context.value) { PebbleSettings.shared.update(from: context.value) }
         }
     }
 
     /// The watch's latest PebbleOS settings.
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         let context = UncheckedSendable(applicationContext)
-        Task { @MainActor in PebbleSettings.shared.update(from: context.value) }
+        Task { @MainActor in
+            if WatchSync.shared.update(from: context.value) { PebbleSettings.shared.update(from: context.value) }
+        }
+    }
+
+    private let fileChunks = FileChunks.Receiver()
+
+    /// Backups of the watch's Pebble.
+    nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        #if DEBUG
+        print("watch sync: file from the watch, \(file.metadata ?? [:])")
+        #endif
+        guard file.metadata?[CompanionKeys.kind] as? String == CompanionKeys.backup else { return }
+        WatchSync.received(backup: file.fileURL, metadata: file.metadata ?? [:])
     }
 
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
@@ -362,6 +390,18 @@ final class WatchLink: NSObject, WCSessionDelegate {
     /// Frames for the live view come with a reply handler: the reply tells the watch to send the next.
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
                              replyHandler: @escaping ([String: Any]) -> Void) {
+        if message[CompanionKeys.kind] as? String == FileChunks.kind {
+            let box = UncheckedSendable(message)
+            let reply = UncheckedSendable(replyHandler)
+            Task { @MainActor in
+                let (answer, file) = self.fileChunks.take(box.value)
+                reply.value(answer)
+                if let (data, metadata) = file, metadata[CompanionKeys.kind] as? String == CompanionKeys.backup {
+                    WatchSync.shared.received(backup: data, metadata: metadata)
+                }
+            }
+            return
+        }
         Self.receive(message)
         replyHandler([:])
     }

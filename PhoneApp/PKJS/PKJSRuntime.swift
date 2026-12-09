@@ -61,6 +61,11 @@ enum PKJSStorage {
         }
     }
 
+    /// Every app's, e.g. to a watch whose Pebble is new.
+    static func sendAllToWatch(_ uuids: [UUID]) {
+        for uuid in uuids where !load(uuid).isEmpty { sendToWatch(uuid) }
+    }
+
     static func clear(_ uuid: UUID) {
         lock.withLock {
             cache[uuid] = nil

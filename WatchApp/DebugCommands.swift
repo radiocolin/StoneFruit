@@ -169,6 +169,17 @@ enum DebugCommands {
                 msg.append(withUnsafeBytes(of: uuid.uuid) { Data($0) })
                 engine.phone.send(rawEndpoint: 0x34, msg)
             }
+        case "order":
+            // order <uuid> <uuid> …: the launcher's order, as the iPhone's Arrange sends it.
+            let ids = parts.dropFirst().compactMap { UUID(uuidString: $0) }
+            var msg = Data([0x01, UInt8(ids.count)])
+            for id in ids { msg.append(withUnsafeBytes(of: id.uuid) { Data($0) }) }
+            engine.phone.send(rawEndpoint: 0xABCD, msg)
+        case "backup":
+            WatchState.shared.backUp(force: true)
+        case "restore":
+            // restore yes|no: answers the offer of a backup from the iPhone.
+            if parts.count > 1, parts[1] == "yes" { WatchState.shared.acceptRestore() } else { WatchState.shared.declineRestore() }
         case "shake":
             engine.sensors.simulateTap()
         case "time":

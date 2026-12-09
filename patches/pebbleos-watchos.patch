@@ -145,10 +145,10 @@ index 0f386d8..7e50e7c 100644
  pbl_library_sources_ifdef(CONFIG_DISPLAY_SF32LB57_LCDC sf32lb/sf32lb57_lcdc.c)
  pbl_library_sources_ifdef(CONFIG_DISPLAY_SF32LB57_LCDC_JDI sf32lb/sf32lb57_lcdc_jdi.c)
 diff --git a/drivers/flash/posix.c b/drivers/flash/posix.c
-index fdc4843..d5537c5 100644
+index fdc4843..36ffd14 100644
 --- a/drivers/flash/posix.c
 +++ b/drivers/flash/posix.c
-@@ -142,6 +142,13 @@ static int prv_erase(const struct pbl_flash *flash, uint32_t addr, uint32_t size
+@@ -142,6 +142,22 @@ static int prv_erase(const struct pbl_flash *flash, uint32_t addr, uint32_t size
    return 0;
  }
  
@@ -157,6 +157,15 @@ index fdc4843..d5537c5 100644
 +  if (s_flash != nullptr) {
 +    (void)msync(s_flash, s_geometry.size, MS_ASYNC);
 +  }
++}
++
++void pbl_flash_posix_snapshot(void (*cb)(const void *data, size_t len, void *ctx), void *ctx) {
++  if (s_flash == nullptr) {
++    return;
++  }
++  pbl_mutex_lock(&pbl_flash_posix.state->lock, PBL_FOREVER);
++  cb(s_flash, s_geometry.size, ctx);
++  pbl_mutex_unlock(&pbl_flash_posix.state->lock);
 +}
 +
  static const struct pbl_flash_ops s_ops = {
@@ -499,6 +508,22 @@ index e17df49..67b165b 100644
    // The console always reaches stdout, so that a log of the process has it.
    if (id == PBL_UART_POSIX__CONSOLE) {
      (void)write(STDOUT_FILENO, &c, 1);
+diff --git a/include/pbl/drivers/flash/posix.h b/include/pbl/drivers/flash/posix.h
+index 3e6c7e1..4ab503d 100644
+--- a/include/pbl/drivers/flash/posix.h
++++ b/include/pbl/drivers/flash/posix.h
+@@ -21,4 +21,11 @@ extern const struct pbl_flash pbl_flash_posix;
+ /** @brief The native external flash. */
+ #define POSIX_FLASH (&pbl_flash_posix)
+ 
++/**
++ * @brief Hands the whole flash to @p cb, unchanged while it runs: no write or erase is half done.
++ *
++ * Call it from a firmware task; @p cb must not use the flash itself.
++ */
++void pbl_flash_posix_snapshot(void (*cb)(const void *data, size_t len, void *ctx), void *ctx);
++
+ /** @} */
 diff --git a/pebble/applib/CMakeLists.txt b/pebble/applib/CMakeLists.txt
 index eaec218..0670b8a 100644
 --- a/pebble/applib/CMakeLists.txt
@@ -868,8 +893,131 @@ index 4d0c5eb..3b3aeb9 100644
    ecompass_service_init();
  #endif
    tick_timer_service_init();
+diff --git a/pebble/samsa/samsa_pbw.c b/pebble/samsa/samsa_pbw.c
+index 0cb6d05..75317f8 100644
+--- a/pebble/samsa/samsa_pbw.c
++++ b/pebble/samsa/samsa_pbw.c
+@@ -12,6 +12,7 @@
+ #include <stdio.h>
+ #include <string.h>
+ 
++#include <pbl/drivers/flash/posix.h>
+ #include <pbl/fs/fs.h>
+ #include <pbl/kernel/malloc.h>
+ #include <pbl/kernel/work.h>
+@@ -81,6 +82,7 @@ typedef struct {
+   ZipEntry res;
+   PebbleProcessInfo info;
+   AppInstallId id;
++  bool quiet;
+ } Install;
+ 
+ static Install s_install;
+@@ -289,9 +291,13 @@ static bool prv_write_file(const char *name, const ZipEntry *entry) {
+ // ----------------------------------------------------------------------------
+ // Installing
+ 
++static void prv_list_apps(void *data);
++
+ static void prv_finish(Install *install) {
+   samsa_pbw_release((void *)install->pbw);
+   *install = (Install){};
++  // The host keeps track of what is installed.
++  pbl_sys_work_call(prv_list_apps, nullptr);
+ }
+ 
+ //! Write the files and launch, on KernelMain, after the app database's
+@@ -314,7 +320,9 @@ static void prv_install_files(void *data) {
+     const uint32_t total = install->app.size + install->worker.size + install->res.size;
+     ok = app_cache_add_entry(install->id, total) == 0;
+   }
+-  if (ok) {
++  if (ok && install->quiet) {
++    PBL_LOG_INFO("Installed %s as app %" PRId32 ", quietly", install->info.name, install->id);
++  } else if (ok) {
+     PBL_LOG_INFO("Installed %s as app %" PRId32, install->info.name, install->id);
+     if (install->info.flags & PROCESS_INFO_WATCH_FACE) {
+       watchface_set_default_install_id(install->id);
+@@ -477,12 +485,76 @@ static void prv_install_isr(void *arg) {
+   }
+ }
+ 
+-bool samsa_pbw_install(const void *pbw, size_t len) {
++bool samsa_pbw_install(const void *pbw, size_t len, bool quiet) {
+   bool accepted = false;
+   if (!s_install.busy) {
+     s_install.pbw = pbw;
+     s_install.len = len;
++    s_install.quiet = quiet;
+     pbl_posix_irq_run(prv_install_isr, &accepted);
+   }
+   return accepted;
+ }
++
++// ----------------------------------------------------------------------------
++// What the host keeps of the watch: the installed apps, and the flash
++
++typedef struct {
++  uint8_t *uuids;
++  size_t count;
++  size_t capacity;
++} AppList;
++
++static void prv_count_app(AppInstallId install_id, AppDBEntry *entry, void *data) {
++  ((AppList *)data)->capacity++;
++}
++
++static void prv_add_app(AppInstallId install_id, AppDBEntry *entry, void *data) {
++  AppList *list = data;
++  if (list->count < list->capacity) {
++    memcpy(&list->uuids[list->count++ * sizeof(Uuid)], &entry->uuid, sizeof(Uuid));
++  }
++}
++
++//! On the background work queue.
++static void prv_list_apps(void *data) {
++  AppList list = {};
++  app_db_enumerate_entries(prv_count_app, &list);
++  list.uuids = list.capacity ? pbl_malloc(list.capacity * sizeof(Uuid)) : nullptr;
++  if (list.capacity && !list.uuids) {
++    PBL_LOG_ERR("No memory to list %zu apps", list.capacity);
++    return;
++  }
++  app_db_enumerate_entries(prv_add_app, &list);
++  samsa_pbw_apps_listed(list.uuids, list.count);
++  pbl_free(list.uuids);
++}
++
++static void prv_snapshot_taken(const void *data, size_t len, void *ctx) {
++  samsa_flash_snapshot_taken(data, len);
++}
++
++//! On the background work queue.
++static void prv_snapshot(void *data) {
++  pbl_flash_posix_snapshot(prv_snapshot_taken, nullptr);
++}
++
++//! On KernelMain, once the services the work needs have started.
++static void prv_work_when_ready(void *data) {
++  pbl_sys_work_call((void (*)(void *))data, nullptr);
++}
++
++static void prv_work_isr(void *arg) {
++  event_put_isr(&(PebbleEvent){
++    .type = PEBBLE_CALLBACK_EVENT,
++    .callback = {.callback = prv_work_when_ready, .data = arg},
++  });
++}
++
++void samsa_pbw_list_apps(void) {
++  pbl_posix_irq_run(prv_work_isr, (void *)prv_list_apps);
++}
++
++void samsa_flash_snapshot(void) {
++  pbl_posix_irq_run(prv_work_isr, (void *)prv_snapshot);
++}
 diff --git a/pebble/samsa/samsa_pbw_bottom.c b/pebble/samsa/samsa_pbw_bottom.c
-index 65a3cec..c3a58ea 100644
+index 65a3cec..79b566b 100644
 --- a/pebble/samsa/samsa_pbw_bottom.c
 +++ b/pebble/samsa/samsa_pbw_bottom.c
 @@ -9,8 +9,10 @@
@@ -883,14 +1031,17 @@ index 65a3cec..c3a58ea 100644
  
  #ifdef __EMSCRIPTEN__
  #include <emscripten.h>
-@@ -23,16 +25,22 @@ static struct {
+@@ -21,33 +23,127 @@
+ static struct {
+   void *pbw;
    size_t len;
++  bool quiet;
  } s_pending[MAX_PENDING];
  static unsigned s_num_pending;
 +static pthread_mutex_t s_pending_lock = PTHREAD_MUTEX_INITIALIZER;
  
 -static void prv_offer(void *pbw, size_t len) {
-+static bool prv_offer(void *pbw, size_t len) {
++static bool prv_offer(void *pbw, size_t len, bool quiet) {
 +  pthread_mutex_lock(&s_pending_lock);
    if (s_num_pending == MAX_PENDING) {
 +    pthread_mutex_unlock(&s_pending_lock);
@@ -901,6 +1052,7 @@ index 65a3cec..c3a58ea 100644
    }
    s_pending[s_num_pending].pbw = pbw;
    s_pending[s_num_pending].len = len;
++  s_pending[s_num_pending].quiet = quiet;
    s_num_pending++;
 +  pthread_mutex_unlock(&s_pending_lock);
 +  posix_host_wake();
@@ -908,12 +1060,25 @@ index 65a3cec..c3a58ea 100644
  }
  
  void samsa_pbw_release(void *pbw) {
-@@ -40,14 +48,33 @@ void samsa_pbw_release(void *pbw) {
+   free(pbw);
  }
  
++// Requests from the host's threads, for the main loop to pass on.
++static bool s_want_apps;
++static bool s_want_snapshot;
++
  static void prv_poll(void) {
+-  if (s_num_pending && samsa_pbw_install(s_pending[0].pbw, s_pending[0].len)) {
 +  pthread_mutex_lock(&s_pending_lock);
-   if (s_num_pending && samsa_pbw_install(s_pending[0].pbw, s_pending[0].len)) {
++  if (s_want_apps) {
++    s_want_apps = false;
++    samsa_pbw_list_apps();
++  }
++  if (s_want_snapshot) {
++    s_want_snapshot = false;
++    samsa_flash_snapshot();
++  }
++  if (s_num_pending && samsa_pbw_install(s_pending[0].pbw, s_pending[0].len, s_pending[0].quiet)) {
      s_num_pending--;
      for (unsigned i = 0; i < s_num_pending; i++) {
        s_pending[i] = s_pending[i + 1];
@@ -924,24 +1089,129 @@ index 65a3cec..c3a58ea 100644
 +    posix_host_poll_soon();
 +  }
 +  pthread_mutex_unlock(&s_pending_lock);
- }
- 
++}
++
 +#ifdef POSIX_HOST_EMBEDDED
 +#include <pebbleos_embed.h>
 +
-+bool pbl_embed_install_pbw(const void *data, size_t len) {
++static bool prv_offer_copy(const void *data, size_t len, bool quiet) {
 +  void *pbw = malloc(len);
 +  if (!pbw) {
 +    return false;
 +  }
 +  memcpy(pbw, data, len);
-+  return prv_offer(pbw, len);
++  return prv_offer(pbw, len, quiet);
++}
++
++bool pbl_embed_install_pbw(const void *data, size_t len) {
++  return prv_offer_copy(data, len, false);
++}
++
++bool pbl_embed_install_pbw_quietly(const void *data, size_t len) {
++  return prv_offer_copy(data, len, true);
++}
++
++static pbl_embed_apps_cb s_apps_cb;
++static void *s_apps_ctx;
++static pbl_embed_snapshot_cb s_snapshot_cb;
++static void *s_snapshot_ctx;
++
++void pbl_embed_set_apps_callback(pbl_embed_apps_cb cb, void *ctx) {
++  s_apps_ctx = ctx;
++  s_apps_cb = cb;
++}
++
++void pbl_embed_list_apps(void) {
++  pthread_mutex_lock(&s_pending_lock);
++  s_want_apps = true;
++  pthread_mutex_unlock(&s_pending_lock);
++  posix_host_wake();
++}
++
++void samsa_pbw_apps_listed(const uint8_t *uuids, size_t count) {
++  if (s_apps_cb) {
++    s_apps_cb(uuids, (int)count, s_apps_ctx);
++  }
++}
++
++void pbl_embed_set_snapshot_callback(pbl_embed_snapshot_cb cb, void *ctx) {
++  s_snapshot_ctx = ctx;
++  s_snapshot_cb = cb;
+ }
+ 
++void pbl_embed_snapshot_flash(void) {
++  pthread_mutex_lock(&s_pending_lock);
++  s_want_snapshot = true;
++  pthread_mutex_unlock(&s_pending_lock);
++  posix_host_wake();
++}
++
++void samsa_flash_snapshot_taken(const void *data, size_t len) {
++  if (s_snapshot_cb) {
++    s_snapshot_cb(data, len, s_snapshot_ctx);
++  }
++}
++#else
++void samsa_pbw_apps_listed(const uint8_t *uuids, size_t count) {
++}
++
++void samsa_flash_snapshot_taken(const void *data, size_t len) {
 +}
 +#endif
 +
  POSIX_HOST_HOOK(.poll = prv_poll)
  
  static void prv_install_file(const char *path) {
+@@ -68,7 +164,7 @@ static void prv_install_file(const char *path) {
+     fprintf(stderr, "Could not read %s\n", path);
+     exit(EXIT_FAILURE);
+   }
+-  prv_offer(pbw, len);
++  prv_offer(pbw, len, false);
+ }
+ 
+ POSIX_HOST_OPTION(.flag = 'i', .arg = "app.pbw", .help = "install this app",
+@@ -84,6 +180,6 @@ EMSCRIPTEN_KEEPALIVE void samsa_pbw_install_from_page(size_t len) {
+     return;
+   }
+   prv_copy_from_page(pbw);
+-  prv_offer(pbw, len);
++  prv_offer(pbw, len, false);
+ }
+ #endif
+diff --git a/pebble/samsa/samsa_pbw_bottom.h b/pebble/samsa/samsa_pbw_bottom.h
+index 5324e9f..723c6f7 100644
+--- a/pebble/samsa/samsa_pbw_bottom.h
++++ b/pebble/samsa/samsa_pbw_bottom.h
+@@ -9,9 +9,26 @@
+ // Installing a .pbw from the host: the bottom half reads it, from a file or
+ // from the page, and offers it to the firmware.
+ 
++#include <stdint.h>
++
+ //! Start installing a .pbw, which stays the host's until released. False if
+-//! the firmware cannot take it yet: offer it again later.
+-bool samsa_pbw_install(const void *pbw, size_t len);
++//! the firmware cannot take it yet: offer it again later. A quiet install
++//! neither launches the app nor makes a watchface the default.
++bool samsa_pbw_install(const void *pbw, size_t len, bool quiet);
+ 
+ //! The firmware is done with a .pbw it took.
+ void samsa_pbw_release(void *pbw);
++
++//! Asks the firmware for the installed apps: it answers with
++//! samsa_pbw_apps_listed(), as it does after every install.
++void samsa_pbw_list_apps(void);
++
++//! The UUIDs of the installed apps, 16 bytes each. On a firmware task.
++void samsa_pbw_apps_listed(const uint8_t *uuids, size_t count);
++
++//! Asks the firmware for a snapshot of its flash: it answers with
++//! samsa_flash_snapshot_taken().
++void samsa_flash_snapshot(void);
++
++//! The flash, unchanging until this returns. On a firmware task.
++void samsa_flash_snapshot_taken(const void *data, size_t len);
 diff --git a/pebble/services/CMakeLists.txt b/pebble/services/CMakeLists.txt
 index e8b0aab..ea0ea7b 100644
 --- a/pebble/services/CMakeLists.txt
@@ -1820,10 +2090,10 @@ index 0000000..79d2bed
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 0000000..0e43d24
+index 0000000..d6c4487
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,182 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -1986,6 +2256,22 @@ index 0000000..0e43d24
 +
 +//! Installs a .pbw and launches it; the data is copied. Returns false if it cannot be queued.
 +bool pbl_embed_install_pbw(const void *data, size_t len);
++
++//! Installs a .pbw without launching it or making a watchface the default, as when restoring.
++bool pbl_embed_install_pbw_quietly(const void *data, size_t len);
++
++//! The installed apps: @p count UUIDs, 16 bytes each. Called on a firmware thread after
++//! pbl_embed_list_apps() and after every install, whether it worked or not.
++typedef void (*pbl_embed_apps_cb)(const uint8_t *uuids, int count, void *ctx);
++void pbl_embed_set_apps_callback(pbl_embed_apps_cb cb, void *ctx);
++void pbl_embed_list_apps(void);
++
++//! A consistent copy of the flash, as after a power cut: @p data does not change until the
++//! callback returns, which it should do soon; the firmware's flash waits meanwhile. Called on a
++//! firmware thread after pbl_embed_snapshot_flash().
++typedef void (*pbl_embed_snapshot_cb)(const void *data, size_t len, void *ctx);
++void pbl_embed_set_snapshot_callback(pbl_embed_snapshot_cb cb, void *ctx);
++void pbl_embed_snapshot_flash(void);
 +
 +#ifdef __cplusplus
 +}
