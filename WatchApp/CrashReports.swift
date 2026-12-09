@@ -5,9 +5,10 @@ import WatchKit
 
 /// Crash reports for the iPhone's Diagnostics: watchOS keeps none an app can read.
 ///
-/// CrashRecorder writes one when StoneFruit crashes. A crash it can't see (watchOS stopping
-/// StoneFruit for using too much memory, or for not responding) leaves the marker of an app
-/// that was open, which makes a shorter report. Each goes to the iPhone the next launch.
+/// StoneFruit marks itself open while it's in the foreground. A launch that finds the mark
+/// ended unexpectedly: it crashed, or watchOS stopped it. The report says so, with the last of
+/// PebbleOS's console, which CrashRecorder keeps in a file mapped into memory. It goes to the
+/// iPhone the next launch.
 enum CrashReports {
     private static var dir: URL {
         let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -16,7 +17,7 @@ enum CrashReports {
         return url
     }
 
-    private static var crashURL: URL { dir.appendingPathComponent("crash.txt") }
+    private static var recordURL: URL { dir.appendingPathComponent("record.bin") }
     private static var openURL: URL { dir.appendingPathComponent("open") }
     private static var outboxURL: URL {
         let url = dir.appendingPathComponent("outbox", isDirectory: true)
@@ -24,23 +25,26 @@ enum CrashReports {
         return url
     }
 
-    /// At launch, before anything else: keeps last time's report and starts recording.
+    /// At launch, before anything else: if StoneFruit ended last time while it was open, keeps a
+    /// report of it with what the record kept; then starts a new record.
     static func install() {
         let fm = FileManager.default
-        if let text = try? String(contentsOf: crashURL, encoding: .utf8) {
-            keep(readable(text))
-            try? fm.removeItem(at: crashURL)
-            try? fm.removeItem(at: openURL)
-        } else if fm.fileExists(atPath: openURL.path) {
+        if fm.fileExists(atPath: openURL.path) {
             let when = (try? fm.attributesOfItem(atPath: openURL.path)[.modificationDate] as? Date) ?? Date()
+            var buffer = [CChar](repeating: 0, count: 16 * 1024)
+            let length = crash_recorder_read(recordURL.path, &buffer, buffer.count)
+            let kept = String(decoding: buffer.prefix(length).map { UInt8(bitPattern: $0) }, as: UTF8.self)
             keep(header + "Opened: \(when.formatted(date: .abbreviated, time: .standard))\n\n"
-                 + "StoneFruit ended while it was open, without crashing. watchOS stops an app that uses "
-                 + "too much memory or stops responding, and an app being debugged from Xcode ends this way too.\n")
+                 + "StoneFruit ended while it was open: it crashed, or watchOS stopped it for using too much "
+                 + "memory or not responding. The watch's own crash log, with the backtrace, is on the iPhone in "
+                 + "Settings › Privacy & Security › Analytics & Improvements › Analytics Data, named "
+                 + "StoneFruitWatch and the date, if Share iPhone & Watch Analytics is on.\n\n"
+                 + "Last of PebbleOS's console:\n" + kept + "\n")
             try? fm.removeItem(at: openURL)
         }
-        crash_recorder_install(crashURL.path, header)
+        crash_recorder_install(recordURL.path)
         NSSetUncaughtExceptionHandler { exception in
-            crash_recorder_note("\(exception.name.rawValue): \(exception.reason ?? "")")
+            crash_recorder_note("Exception: \(exception.name.rawValue): \(exception.reason ?? "")")
         }
     }
 
@@ -83,14 +87,6 @@ enum CrashReports {
     private static func keep(_ text: String) {
         let file = outboxURL.appendingPathComponent("\(Int(Date().timeIntervalSince1970)).txt")
         try? text.write(to: file, atomically: true, encoding: .utf8)
-    }
-
-    /// The crash's time, which the handler can only write as seconds, as a date.
-    private static func readable(_ text: String) -> String {
-        text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
-            guard line.hasPrefix("Time: "), let seconds = TimeInterval(line.dropFirst(6)) else { return String(line) }
-            return "Time: " + Date(timeIntervalSince1970: seconds).formatted(date: .abbreviated, time: .standard)
-        }.joined(separator: "\n")
     }
 
     /// What the report is of, for reading its backtrace: the build, the watch, and where the

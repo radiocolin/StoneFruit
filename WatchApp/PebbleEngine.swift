@@ -433,9 +433,9 @@ final class PebbleEngine {
     /// On a firmware thread.
     nonisolated private func uartReceived(channel: Int32, bytes: UnsafeBufferPointer<UInt8>) {
         if channel == Int32(PBL_EMBED_UART_CONSOLE.rawValue) {
-            CrashReports.log(bytes)
             let text = phone.consume(bytes)
             if !text.isEmpty {
+                text.withUnsafeBufferPointer { CrashReports.log($0) }
                 Task { @MainActor in self.appendConsole(text) }
             }
         } else {
