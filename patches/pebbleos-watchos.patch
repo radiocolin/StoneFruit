@@ -842,6 +842,142 @@ index 4b8e8661f..16961a731 100644
      if (current == Card_ActivitySummary) {
        next = up ? Card_SleepSummary : BACK_TO_WATCHFACE;
      } else if (current == Card_SleepSummary) {
+diff --git a/pebble/apps/system/settings/certifications.h b/pebble/apps/system/settings/certifications.h
+index eb6f1fae6..dc479a88c 100644
+--- a/pebble/apps/system/settings/certifications.h
++++ b/pebble/apps/system/settings/certifications.h
+@@ -149,7 +149,7 @@ static const CertificationIds *prv_get_certification_ids(void) {
+ }
+ 
+ #define ID_GETTER(ID_KIND)                                                               \
+-  static const char *prv_get_##ID_KIND(void) {                                           \
++  __attribute__((unused)) static const char *prv_get_##ID_KIND(void) {                   \
+     return prv_get_certification_ids()->ID_KIND ?: s_certification_ids_fallback.ID_KIND; \
+   }
+ 
+@@ -174,6 +174,6 @@ ID_GETTER(canada_ised_id)
+ 
+ //! Get the model string from MFG storage
+ //! @param buffer a character array that's at least MFG_INFO_MODEL_STRING_LENGTH in size
+-static void prv_get_model(char *buffer) {
++__attribute__((unused)) static void prv_get_model(char *buffer) {
+   mfg_info_get_model(buffer);
+ }
+diff --git a/pebble/apps/system/settings/system.c b/pebble/apps/system/settings/system.c
+index 4f1f57391..bfa0a0ba5 100644
+--- a/pebble/apps/system/settings/system.c
++++ b/pebble/apps/system/settings/system.c
+@@ -57,7 +57,9 @@ enum {
+   SystemInformationItemFirmware,
+   SystemInformationItemLanguage,
+   SystemInformationItemRecovery,
++#ifndef CONFIG_POSIX_EMBEDDED
+   SystemInformationItemBootloader,
++#endif
+   SystemInformationItemHardware,
+   SystemInformationItemSerial,
+   SystemInformationItemUptime,
+@@ -213,6 +215,28 @@ static ConfirmationDialog *prv_settings_confirm(const char *title, const char *t
+   return confirmation_dialog;
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++// What a host application (pebbleos_embed.h) says of itself, for Information and Certification.
++#include <pebbleos_embed.h>
++
++static char s_host_name[24], s_host_version[24], s_host_device[40], s_host_type[24];
++static char s_host_regulatory[40];
++
++static void prv_host_copy(char *dst, size_t n, const char *src) {
++  strncpy(dst, src ? src : "", n - 1);
++  dst[n - 1] = '\0';
++}
++
++void pbl_embed_set_host_info(const char *name, const char *version, const char *device,
++                             const char *product_type, const char *regulatory) {
++  prv_host_copy(s_host_name, sizeof(s_host_name), name);
++  prv_host_copy(s_host_version, sizeof(s_host_version), version);
++  prv_host_copy(s_host_device, sizeof(s_host_device), device);
++  prv_host_copy(s_host_type, sizeof(s_host_type), product_type);
++  prv_host_copy(s_host_regulatory, sizeof(s_host_regulatory), regulatory);
++}
++#endif
++
+ // Information Window
+ //////////////////////
+ 
+@@ -220,8 +244,13 @@ static const char *s_information_titles[SystemInformationItem_Count] = {
+   [SystemInformationItemBtAddress] = pbl_i18n_noop("BT Address"),
+   [SystemInformationItemFirmware] = pbl_i18n_noop("Firmware"),
+   [SystemInformationItemLanguage] = pbl_i18n_noop("Language"),
++#ifdef CONFIG_POSIX_EMBEDDED
++  // The host application, in place of the recovery firmware; there's no bootloader.
++  [SystemInformationItemRecovery] = pbl_i18n_noop("App"),
++#else
+   [SystemInformationItemRecovery] = pbl_i18n_noop("Recovery"),
+   [SystemInformationItemBootloader] = pbl_i18n_noop("Bootloader"),
++#endif
+   [SystemInformationItemHardware] = pbl_i18n_noop("Hardware"),
+   [SystemInformationItemSerial] = pbl_i18n_noop("Serial"),
+   [SystemInformationItemUptime] = pbl_i18n_noop("Uptime"),
+@@ -328,10 +357,19 @@ static void prv_information_window_push(SettingsSystemData *data) {
+       (char *)(strlen(TINTIN_METADATA.version_tag) >= 2 ? TINTIN_METADATA.version_tag
+                                                         : TINTIN_METADATA.version_short);
+   info->subtitle_text[SystemInformationItemLanguage] = info->language_string;
++#ifdef CONFIG_POSIX_EMBEDDED
++  // No factory data: the host and its device, and the commit the firmware was built from.
++  snprintf(info->recovery_version_string, sizeof(info->recovery_version_string), "%s %s",
++           s_host_name, s_host_version);
++  info->subtitle_text[SystemInformationItemRecovery] = info->recovery_version_string;
++  info->subtitle_text[SystemInformationItemHardware] = s_host_device;
++  info->subtitle_text[SystemInformationItemSerial] = (char *)TINTIN_METADATA.version_short;
++#else
+   info->subtitle_text[SystemInformationItemRecovery] = info->recovery_version_string;
+   info->subtitle_text[SystemInformationItemBootloader] = info->boot_version_string;
+   info->subtitle_text[SystemInformationItemHardware] = info->hw_version_string;
+   info->subtitle_text[SystemInformationItemSerial] = info->serial_string;
++#endif
+   info->subtitle_text[SystemInformationItemUptime] = info->uptime_string;
+   info->subtitle_text[SystemInformationItemLegal] = "repebble.com/terms";
+ 
+@@ -1053,6 +1091,29 @@ static void prv_certification_window_load(Window *window) {
+   // Construct the certification menu
+   const RegulatoryFlags *flags = prv_get_regulatory_flags();
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  // The host application; the device it runs on has its own regulatory information.
++  prv_append_certification_menu(cd, &(SystemCertificationMenuItem){
++                                      .draw_cell_fn = prv_draw_regulatory_id_cell,
++                                      .arg1 = pbl_i18n_get("Company", data),
++                                      .arg2 = s_host_name,
++                                    });
++  prv_append_certification_menu(cd, &(SystemCertificationMenuItem){
++                                      .draw_cell_fn = prv_draw_regulatory_id_cell,
++                                      .arg1 = pbl_i18n_get("Product Model", data),
++                                      .arg2 = s_host_device,
++                                    });
++  prv_append_certification_menu(cd, &(SystemCertificationMenuItem){
++                                      .draw_cell_fn = prv_draw_regulatory_id_cell,
++                                      .arg1 = pbl_i18n_get("Product Type", data),
++                                      .arg2 = s_host_type,
++                                    });
++  prv_append_certification_menu(cd, &(SystemCertificationMenuItem){
++                                      .draw_cell_fn = prv_draw_regulatory_id_cell,
++                                      .arg1 = pbl_i18n_get("Regulatory", data),
++                                      .arg2 = s_host_regulatory,
++                                    });
++#else
+   // Add company name
+   prv_append_certification_menu(cd, &(SystemCertificationMenuItem){
+                                       .draw_cell_fn = prv_draw_regulatory_id_cell,
+@@ -1116,6 +1177,7 @@ static void prv_certification_window_load(Window *window) {
+                                       .arg1 = pbl_i18n_get("Watt-hour", data),
+                                       .arg2 = prv_get_watt_hour(),
+                                     });
++#endif
+ 
+   if (flags->has_usa_fcc) {
+     prv_append_certification_menu(cd, &(SystemCertificationMenuItem){
 diff --git a/pebble/debug/qemu/serial.c b/pebble/debug/qemu/serial.c
 index 924139fea..0d7b9566d 100644
 --- a/pebble/debug/qemu/serial.c
@@ -2141,10 +2277,10 @@ index 000000000..79d2beda9
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 000000000..fd0c6cda2
+index 000000000..fb03123dc
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,194 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -2296,6 +2432,13 @@ index 000000000..fd0c6cda2
 +typedef void (*pbl_embed_dictation_cb)(int session_type, void *ctx);
 +void pbl_embed_set_dictation_callback(pbl_embed_dictation_cb cb, void *ctx);
 +void pbl_embed_dictation_result(const char *text);
++
++//! What Settings › System says of the host, copied: its @p name and @p version (e.g.
++//! "StoneFruit", "1.0 (38)"), the @p device it runs on (e.g. "Apple Watch Series 7, 41mm"), its
++//! @p product_type (e.g. "watchOS app"), and @p regulatory, where the device's own regulatory
++//! information is. Set it before pbl_embed_run().
++void pbl_embed_set_host_info(const char *name, const char *version, const char *device,
++                             const char *product_type, const char *regulatory);
 +
 +//! Battery saver: watchfaces get one tick a minute instead of one a second.
 +void pbl_embed_set_battery_saver(bool enabled);

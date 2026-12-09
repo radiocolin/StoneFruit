@@ -158,7 +158,10 @@ final class PebbleEngine {
             "-f", dir.appendingPathComponent("flash.bin").path,
             "-r", resources,
             "-R", dir.appendingPathComponent("retained.bin").path,
+            "-a", HostInfo.bluetoothAddress,
         ]
+        pbl_embed_set_host_info("StoneFruit", HostInfo.version, HostInfo.device, "watchOS app",
+                                "Watch Settings > General")
         // Before the firmware's thread: PebbleOS reports its alarms when its alarm service starts.
         Alarms.shared.start()
         let thread = Thread {
