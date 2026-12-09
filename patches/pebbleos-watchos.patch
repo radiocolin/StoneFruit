@@ -1,6 +1,6 @@
 diff --git a/boards/native/defconfig.watchos b/boards/native/defconfig.watchos
 new file mode 100644
-index 0000000..aea385e
+index 000000000..aea385e2e
 --- /dev/null
 +++ b/boards/native/defconfig.watchos
 @@ -0,0 +1,4 @@
@@ -9,7 +9,7 @@ index 0000000..aea385e
 +CONFIG_POSIX_EMBEDDED=y
 +
 diff --git a/boards/native/native.yml b/boards/native/native.yml
-index ca41b9e..baa3c8c 100644
+index ca41b9e94..baa3c8ceb 100644
 --- a/boards/native/native.yml
 +++ b/boards/native/native.yml
 @@ -3,6 +3,7 @@
@@ -22,7 +22,7 @@ index ca41b9e..baa3c8c 100644
    - native
 diff --git a/boards/native/toolchain.watchos.cmake b/boards/native/toolchain.watchos.cmake
 new file mode 100644
-index 0000000..452dd7c
+index 000000000..452dd7c3a
 --- /dev/null
 +++ b/boards/native/toolchain.watchos.cmake
 @@ -0,0 +1,4 @@
@@ -31,7 +31,7 @@ index 0000000..452dd7c
 +
 +include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/toolchain/watchos.cmake)
 diff --git a/cmake/modules/firmware.cmake b/cmake/modules/firmware.cmake
-index 1cc63f8..fc33b07 100644
+index 1cc63f8b1..fc33b0793 100644
 --- a/cmake/modules/firmware.cmake
 +++ b/cmake/modules/firmware.cmake
 @@ -20,8 +20,41 @@ function(pbl_link_native)
@@ -80,7 +80,7 @@ index 1cc63f8..fc33b07 100644
    foreach(lib ${object_libs})
 diff --git a/cmake/toolchain/watchos.cmake b/cmake/toolchain/watchos.cmake
 new file mode 100644
-index 0000000..7b98d24
+index 000000000..7b98d2492
 --- /dev/null
 +++ b/cmake/toolchain/watchos.cmake
 @@ -0,0 +1,45 @@
@@ -130,7 +130,7 @@ index 0000000..7b98d24
 +set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 +set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 diff --git a/drivers/display/CMakeLists.txt b/drivers/display/CMakeLists.txt
-index 0f386d8..7e50e7c 100644
+index 0f386d811..7e50e7c33 100644
 --- a/drivers/display/CMakeLists.txt
 +++ b/drivers/display/CMakeLists.txt
 @@ -5,7 +5,9 @@ pbl_library()
@@ -145,7 +145,7 @@ index 0f386d8..7e50e7c 100644
  pbl_library_sources_ifdef(CONFIG_DISPLAY_SF32LB57_LCDC sf32lb/sf32lb57_lcdc.c)
  pbl_library_sources_ifdef(CONFIG_DISPLAY_SF32LB57_LCDC_JDI sf32lb/sf32lb57_lcdc_jdi.c)
 diff --git a/drivers/flash/posix.c b/drivers/flash/posix.c
-index fdc4843..36ffd14 100644
+index fdc484399..36ffd149b 100644
 --- a/drivers/flash/posix.c
 +++ b/drivers/flash/posix.c
 @@ -142,6 +142,22 @@ static int prv_erase(const struct pbl_flash *flash, uint32_t addr, uint32_t size
@@ -172,7 +172,7 @@ index fdc4843..36ffd14 100644
    .init = prv_init,
    .read = prv_read,
 diff --git a/drivers/input/CMakeLists.txt b/drivers/input/CMakeLists.txt
-index 00e724a..6623a50 100644
+index 00e724aab..6623a5055 100644
 --- a/drivers/input/CMakeLists.txt
 +++ b/drivers/input/CMakeLists.txt
 @@ -8,5 +8,7 @@ pbl_library_sources_ifdef(CONFIG_INPUT_GPIO_KEYS gpio_keys.c)
@@ -185,7 +185,7 @@ index 00e724a..6623a50 100644
 +endif()
  pbl_add_subdirectory_ifdef(CONFIG_TOUCH touch)
 diff --git a/drivers/input/touch/CMakeLists.txt b/drivers/input/touch/CMakeLists.txt
-index 0b2208d..a3c36be 100644
+index 0b2208d23..a3c36bef4 100644
 --- a/drivers/input/touch/CMakeLists.txt
 +++ b/drivers/input/touch/CMakeLists.txt
 @@ -7,5 +7,7 @@ pbl_library_sources_ifdef(CONFIG_TOUCH_CST816 cst816/cst816.c)
@@ -198,7 +198,7 @@ index 0b2208d..a3c36be 100644
 +endif()
  pbl_library_sources_ifdef(CONFIG_TOUCH_SHELL shell.c)
 diff --git a/drivers/rng/posix.c b/drivers/rng/posix.c
-index 4c5d586..adb1a3a 100644
+index 4c5d58630..adb1a3a23 100644
 --- a/drivers/rng/posix.c
 +++ b/drivers/rng/posix.c
 @@ -7,12 +7,21 @@
@@ -224,7 +224,7 @@ index 4c5d586..adb1a3a 100644
    return 0;
  }
 diff --git a/drivers/sensor/accel/sim.c b/drivers/sensor/accel/sim.c
-index d230924..d382684 100644
+index d23092435..d38268418 100644
 --- a/drivers/sensor/accel/sim.c
 +++ b/drivers/sensor/accel/sim.c
 @@ -28,6 +28,9 @@ static size_t s_queue_count;
@@ -312,7 +312,7 @@ index d230924..d382684 100644
 +}
 +#endif
 diff --git a/drivers/timer/posix.c b/drivers/timer/posix.c
-index 2479b7c..b8de47e 100644
+index 2479b7ce0..b8de47e61 100644
 --- a/drivers/timer/posix.c
 +++ b/drivers/timer/posix.c
 @@ -93,6 +93,7 @@ POSIX_HOST_HOOK(.poll = prv_poll)
@@ -357,7 +357,7 @@ index 2479b7c..b8de47e 100644
      pthread_mutex_unlock(&s_lock);
  
 diff --git a/drivers/uart/posix/bottom.c b/drivers/uart/posix/bottom.c
-index e17df49..67b165b 100644
+index e17df4940..67b165bb4 100644
 --- a/drivers/uart/posix/bottom.c
 +++ b/drivers/uart/posix/bottom.c
 @@ -221,8 +221,8 @@ void pbl_uart_posix__bottom_start(enum pbl_uart_posix__channel id) {
@@ -509,7 +509,7 @@ index e17df49..67b165b 100644
    if (id == PBL_UART_POSIX__CONSOLE) {
      (void)write(STDOUT_FILENO, &c, 1);
 diff --git a/include/pbl/drivers/flash/posix.h b/include/pbl/drivers/flash/posix.h
-index 3e6c7e1..4ab503d 100644
+index 3e6c7e14a..4ab503d3f 100644
 --- a/include/pbl/drivers/flash/posix.h
 +++ b/include/pbl/drivers/flash/posix.h
 @@ -21,4 +21,11 @@ extern const struct pbl_flash pbl_flash_posix;
@@ -525,7 +525,7 @@ index 3e6c7e1..4ab503d 100644
 +
  /** @} */
 diff --git a/pebble/applib/CMakeLists.txt b/pebble/applib/CMakeLists.txt
-index eaec218..0670b8a 100644
+index eaec2183b..0670b8ac8 100644
 --- a/pebble/applib/CMakeLists.txt
 +++ b/pebble/applib/CMakeLists.txt
 @@ -63,8 +63,12 @@ add_dependencies(pbl_generated_headers pbl_applib_malloc)
@@ -544,7 +544,7 @@ index eaec218..0670b8a 100644
  pbl_library_sources_ifndef(CONFIG_TOUCH touch_service_stub.c)
  pbl_library_sources_ifdef(CONFIG_PLATFORM_ROUND ui/window_stack_animation_round.c)
 diff --git a/pebble/applib/compass_service.c b/pebble/applib/compass_service.c
-index c4d6245..195d8e5 100644
+index c4d6245a7..195d8e5d0 100644
 --- a/pebble/applib/compass_service.c
 +++ b/pebble/applib/compass_service.c
 @@ -1,7 +1,7 @@
@@ -557,7 +557,7 @@ index c4d6245..195d8e5 100644
  #endif
  
 diff --git a/pebble/applib/compass_service_stub.c b/pebble/applib/compass_service_stub.c
-index 0d885c0..11d0b70 100644
+index 0d885c049..11d0b7052 100644
 --- a/pebble/applib/compass_service_stub.c
 +++ b/pebble/applib/compass_service_stub.c
 @@ -1,7 +1,7 @@
@@ -570,7 +570,7 @@ index 0d885c0..11d0b70 100644
  #endif
  
 diff --git a/pebble/applib/tick_timer_service.c b/pebble/applib/tick_timer_service.c
-index 590a2b2..7c59535 100644
+index 590a2b272..7c59535d1 100644
 --- a/pebble/applib/tick_timer_service.c
 +++ b/pebble/applib/tick_timer_service.c
 @@ -19,6 +19,17 @@
@@ -605,7 +605,7 @@ index 590a2b2..7c59535 100644
    bool format_changed = (is_24h != state->last_is_24h);
    state->last_is_24h = is_24h;
 diff --git a/pebble/applib/voice/dictation_session.c b/pebble/applib/voice/dictation_session.c
-index 1cd2fb1..3dd0f39 100644
+index 1cd2fb14a..3dd0f3959 100644
 --- a/pebble/applib/voice/dictation_session.c
 +++ b/pebble/applib/voice/dictation_session.c
 @@ -64,6 +64,11 @@ DictationSession *dictation_session_create(uint32_t buffer_size,
@@ -621,7 +621,7 @@ index 1cd2fb1..3dd0f39 100644
      PBL_LOG_WRN(
          "No phone connected or phone app does not support app-initiated dictation sessions");
 diff --git a/pebble/applib/voice/voice_window.c b/pebble/applib/voice/voice_window.c
-index bc99881..4e65ad7 100644
+index bc99881ab..4e65ad724 100644
 --- a/pebble/applib/voice/voice_window.c
 +++ b/pebble/applib/voice/voice_window.c
 @@ -1347,6 +1347,93 @@ static void prv_voice_window_push(VoiceUiData *data) {
@@ -747,7 +747,7 @@ index bc99881..4e65ad7 100644
    prv_cancel_dictation(voice_window);
  
 diff --git a/pebble/applib/voice/voice_window_private.h b/pebble/applib/voice/voice_window_private.h
-index 53a58a2..1b415b4 100644
+index 53a58a2e7..1b415b410 100644
 --- a/pebble/applib/voice/voice_window_private.h
 +++ b/pebble/applib/voice/voice_window_private.h
 @@ -89,6 +89,11 @@ typedef struct VoiceUiData {
@@ -763,7 +763,7 @@ index 53a58a2..1b415b4 100644
  
  void voice_window_transcription_dialog_keep_alive_on_select(VoiceWindow *voice_window,
 diff --git a/pebble/apps/system/health/card_view.c b/pebble/apps/system/health/card_view.c
-index 4b8e866..16961a7 100644
+index 4b8e8661f..16961a731 100644
 --- a/pebble/apps/system/health/card_view.c
 +++ b/pebble/apps/system/health/card_view.c
 @@ -22,13 +22,22 @@
@@ -843,7 +843,7 @@ index 4b8e866..16961a7 100644
        next = up ? Card_SleepSummary : BACK_TO_WATCHFACE;
      } else if (current == Card_SleepSummary) {
 diff --git a/pebble/debug/qemu/serial.c b/pebble/debug/qemu/serial.c
-index 924139f..0d7b956 100644
+index 924139fea..0d7b9566d 100644
 --- a/pebble/debug/qemu/serial.c
 +++ b/pebble/debug/qemu/serial.c
 @@ -37,6 +37,7 @@
@@ -865,7 +865,7 @@ index 924139f..0d7b956 100644
      .type = PEBBLE_COMPASS_DATA_EVENT,
      .compass_data = {
 diff --git a/pebble/include/pebble/services/ecompass.h b/pebble/include/pebble/services/ecompass.h
-index e56dfbf..71f9760 100644
+index e56dfbf83..71f9760d3 100644
 --- a/pebble/include/pebble/services/ecompass.h
 +++ b/pebble/include/pebble/services/ecompass.h
 @@ -63,6 +63,11 @@ typedef struct {
@@ -881,7 +881,7 @@ index e56dfbf..71f9760 100644
   * @brief Process a new magnetometer sample.
   *
 diff --git a/pebble/kernel/event_loop.c b/pebble/kernel/event_loop.c
-index 4d0c5eb..3b3aeb9 100644
+index 4d0c5eb55..3b3aeb9a6 100644
 --- a/pebble/kernel/event_loop.c
 +++ b/pebble/kernel/event_loop.c
 @@ -623,7 +623,7 @@ static PBL_NOINLINE void prv_launcher_main_loop_init(void) {
@@ -894,7 +894,7 @@ index 4d0c5eb..3b3aeb9 100644
  #endif
    tick_timer_service_init();
 diff --git a/pebble/samsa/samsa_pbw.c b/pebble/samsa/samsa_pbw.c
-index 0cb6d05..a4b43b7 100644
+index 6f4534b4f..43f0e5da9 100644
 --- a/pebble/samsa/samsa_pbw.c
 +++ b/pebble/samsa/samsa_pbw.c
 @@ -12,6 +12,7 @@
@@ -913,7 +913,7 @@ index 0cb6d05..a4b43b7 100644
  } Install;
  
  static Install s_install;
-@@ -289,9 +291,13 @@ static bool prv_write_file(const char *name, const ZipEntry *entry) {
+@@ -338,9 +340,13 @@ static bool prv_write_file(const char *name, const ZipEntry *entry) {
  // ----------------------------------------------------------------------------
  // Installing
  
@@ -927,7 +927,7 @@ index 0cb6d05..a4b43b7 100644
  }
  
  //! Write the files and launch, on KernelMain, after the app database's
-@@ -314,7 +320,9 @@ static void prv_install_files(void *data) {
+@@ -363,7 +369,9 @@ static void prv_install_files(void *data) {
      const uint32_t total = install->app.size + install->worker.size + install->res.size;
      ok = app_cache_add_entry(install->id, total) == 0;
    }
@@ -938,7 +938,7 @@ index 0cb6d05..a4b43b7 100644
      PBL_LOG_INFO("Installed %s as app %" PRId32, install->info.name, install->id);
      if (install->info.flags & PROCESS_INFO_WATCH_FACE) {
        watchface_set_default_install_id(install->id);
-@@ -477,12 +485,87 @@ static void prv_install_isr(void *arg) {
+@@ -541,12 +549,87 @@ static void prv_install_isr(void *arg) {
    }
  }
  
@@ -1028,7 +1028,7 @@ index 0cb6d05..a4b43b7 100644
 +  pbl_posix_irq_run(prv_work_isr, (void *)prv_snapshot);
 +}
 diff --git a/pebble/samsa/samsa_pbw_bottom.c b/pebble/samsa/samsa_pbw_bottom.c
-index 65a3cec..1e16f0c 100644
+index 65a3cecbe..1e16f0cbb 100644
 --- a/pebble/samsa/samsa_pbw_bottom.c
 +++ b/pebble/samsa/samsa_pbw_bottom.c
 @@ -9,8 +9,10 @@
@@ -1191,7 +1191,7 @@ index 65a3cec..1e16f0c 100644
  }
  #endif
 diff --git a/pebble/samsa/samsa_pbw_bottom.h b/pebble/samsa/samsa_pbw_bottom.h
-index 5324e9f..b10ea30 100644
+index 5324e9fe8..b10ea3037 100644
 --- a/pebble/samsa/samsa_pbw_bottom.h
 +++ b/pebble/samsa/samsa_pbw_bottom.h
 @@ -9,9 +9,34 @@
@@ -1232,7 +1232,7 @@ index 5324e9f..b10ea30 100644
 +//! The flash, unchanging until this returns. On a firmware task.
 +void samsa_flash_snapshot_taken(const void *data, size_t len);
 diff --git a/pebble/services/CMakeLists.txt b/pebble/services/CMakeLists.txt
-index e8b0aab..ea0ea7b 100644
+index e8b0aab56..ea0ea7b3a 100644
 --- a/pebble/services/CMakeLists.txt
 +++ b/pebble/services/CMakeLists.txt
 @@ -24,7 +24,9 @@ pbl_add_subdirectory_ifdef(CONFIG_SERVICE_COMPOSITOR compositor)
@@ -1247,7 +1247,7 @@ index e8b0aab..ea0ea7b 100644
  pbl_add_subdirectory_ifdef(CONFIG_SERVICE_EVENTED_TIMER evented_timer)
  pbl_add_subdirectory_ifdef(CONFIG_SERVICE_FIRMWARE_UPDATE firmware_update)
 diff --git a/pebble/services/activity/activity.c b/pebble/services/activity/activity.c
-index d24d42d..dfb931e 100644
+index d24d42df7..dfb931e8c 100644
 --- a/pebble/services/activity/activity.c
 +++ b/pebble/services/activity/activity.c
 @@ -29,6 +29,7 @@
@@ -1558,7 +1558,7 @@ index d24d42d..dfb931e 100644
 +}
 +#endif
 diff --git a/pebble/services/activity/workout_service.c b/pebble/services/activity/workout_service.c
-index c6b2138..b70029a 100644
+index c6b2138e6..b70029a06 100644
 --- a/pebble/services/activity/workout_service.c
 +++ b/pebble/services/activity/workout_service.c
 @@ -95,7 +95,45 @@ static void prv_unlock(void) {
@@ -1608,7 +1608,7 @@ index c6b2138..b70029a 100644
      .type = PEBBLE_WORKOUT_EVENT,
      .workout = {
 diff --git a/pebble/services/alarms/alarm.c b/pebble/services/alarms/alarm.c
-index 759d7de..5822819 100644
+index 759d7dec2..582281968 100644
 --- a/pebble/services/alarms/alarm.c
 +++ b/pebble/services/alarms/alarm.c
 @@ -417,6 +417,79 @@ static int prv_remove_untracked_alarm_pins(struct pbl_settings_file *file) {
@@ -1702,7 +1702,7 @@ index 759d7de..5822819 100644
  }
  
 diff --git a/pebble/services/blob_db/settings_blob_db.c b/pebble/services/blob_db/settings_blob_db.c
-index 28a25f7..76466a5 100644
+index 28a25f706..76466a5d8 100644
 --- a/pebble/services/blob_db/settings_blob_db.c
 +++ b/pebble/services/blob_db/settings_blob_db.c
 @@ -134,6 +134,11 @@ static const char *s_syncable_settings[] = {
@@ -1718,7 +1718,7 @@ index 28a25f7..76466a5 100644
    "musicShowVolumeControls",
    "musicShowProgressBar",
 diff --git a/pebble/services/ecompass/CMakeLists.txt b/pebble/services/ecompass/CMakeLists.txt
-index 432e605..7033995 100644
+index 432e605ed..70339952c 100644
 --- a/pebble/services/ecompass/CMakeLists.txt
 +++ b/pebble/services/ecompass/CMakeLists.txt
 @@ -7,4 +7,7 @@ if(CONFIG_SENSOR_MAG)
@@ -1731,7 +1731,7 @@ index 432e605..7033995 100644
  endif()
 diff --git a/pebble/services/ecompass/embed.c b/pebble/services/ecompass/embed.c
 new file mode 100644
-index 0000000..88dedd6
+index 000000000..88dedd6c4
 --- /dev/null
 +++ b/pebble/services/ecompass/embed.c
 @@ -0,0 +1,72 @@
@@ -1808,7 +1808,7 @@ index 0000000..88dedd6
 +  };
 +}
 diff --git a/pebble/services/notifications/do_not_disturb.c b/pebble/services/notifications/do_not_disturb.c
-index bc6167e..0a7880a 100644
+index bc6167e90..0a7880ab8 100644
 --- a/pebble/services/notifications/do_not_disturb.c
 +++ b/pebble/services/notifications/do_not_disturb.c
 @@ -280,6 +280,24 @@ void do_not_disturb_set_manually_enabled(bool enable) {
@@ -1837,7 +1837,7 @@ index bc6167e..0a7880a 100644
    FirstUseSource first_use_source = (FirstUseSource)source;
    if (!alerts_preferences_check_and_set_first_use_complete(first_use_source)) {
 diff --git a/soc/native/posix/CMakeLists.txt b/soc/native/posix/CMakeLists.txt
-index 7f2aced..f746a4a 100644
+index 7f2acedec..f746a4af4 100644
 --- a/soc/native/posix/CMakeLists.txt
 +++ b/soc/native/posix/CMakeLists.txt
 @@ -11,4 +11,13 @@ pbl_library_sources(
@@ -1856,7 +1856,7 @@ index 7f2aced..f746a4a 100644
 +  pbl_add_subdirectory_ifdef(CONFIG_SDL sdl)
 +endif()
 diff --git a/soc/native/posix/Kconfig b/soc/native/posix/Kconfig
-index ee8bc83..84df119 100644
+index ee8bc8380..84df119d1 100644
 --- a/soc/native/posix/Kconfig
 +++ b/soc/native/posix/Kconfig
 @@ -16,3 +16,14 @@ config SDL
@@ -1876,7 +1876,7 @@ index ee8bc83..84df119 100644
 +      own; nothing uses SDL or the terminal.
 diff --git a/soc/native/posix/embed/embed_bottom.c b/soc/native/posix/embed/embed_bottom.c
 new file mode 100644
-index 0000000..79d2bed
+index 000000000..79d2beda9
 --- /dev/null
 +++ b/soc/native/posix/embed/embed_bottom.c
 @@ -0,0 +1,259 @@
@@ -2141,7 +2141,7 @@ index 0000000..79d2bed
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 0000000..fd0c6cd
+index 000000000..fd0c6cda2
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
 @@ -0,0 +1,187 @@
@@ -2333,7 +2333,7 @@ index 0000000..fd0c6cd
 +}
 +#endif
 diff --git a/soc/native/posix/host/main.c b/soc/native/posix/host/main.c
-index 6f02ea9..b0f2c3c 100644
+index 6f02ea9db..b0f2c3c58 100644
 --- a/soc/native/posix/host/main.c
 +++ b/soc/native/posix/host/main.c
 @@ -21,6 +21,9 @@
@@ -2477,7 +2477,7 @@ index 6f02ea9..b0f2c3c 100644
 +#endif
  }
 diff --git a/soc/native/posix/include/posix_host.h b/soc/native/posix/include/posix_host.h
-index aac96ea..dece70d 100644
+index aac96ea8c..dece70dea 100644
 --- a/soc/native/posix/include/posix_host.h
 +++ b/soc/native/posix/include/posix_host.h
 @@ -57,6 +57,10 @@ void posix_host_hook_register(const struct posix_host_hook *hook);

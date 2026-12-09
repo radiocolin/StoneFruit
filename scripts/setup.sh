@@ -8,16 +8,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 echo "==> PebbleOS"
-git submodule update --init PebbleOS
+scripts/pebbleos-source.sh
 cd PebbleOS
-if ! git apply --check --reverse "$ROOT/patches/pebbleos-watchos.patch" 2>/dev/null; then
-  git apply "$ROOT/patches/pebbleos-watchos.patch"
-fi
-for s in nimble/mynewt-nimble nanopb/nanopb tinymt/TinyMT qr_code_generator/QR-Code-generator \
-         speex/speex resources/iconography mbedtls/mbedtls uzlib/uzlib upng/upng samsa/samsa \
-         devicetree/devicetree-rebasing fff/fff nonfree/pebbleos-nonfree moddable/moddable; do
-  git submodule update --init --depth 1 -- "third_party/$s"
-done
 
 echo "==> Build tools"
 brew install $(cat requirements-brew.txt) python@3.13 xcodegen
