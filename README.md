@@ -78,6 +78,11 @@ Set your development team and run the `StoneFruit` scheme on your iPhone. To use
 account, change the bundle IDs in `project.yml`. The port of PebbleOS to watchOS is kept in
 `patches/pebbleos-watchos.patch`.
 
+StoneFruit tracks the `main` branch of PebbleOS rather than its releases, and the submodule
+is pinned to a commit on it. If `main` ever stops building, StoneFruit stays on the last commit
+that built until it's fixed. PebbleOS's *Build Firmware (native)* workflow builds the same
+native port on every push to `main`, so a failure there is the first sign.
+
 ## Limitations
 
 Like any watchOS app, StoneFruit only runs while it's in front, so set *Return to Clock* to
