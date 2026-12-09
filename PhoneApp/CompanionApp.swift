@@ -25,9 +25,12 @@ struct CompanionApp: App {
                 .sheet(item: $pkjs.configRequest) { request in ConfigPageView(request: request) }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { link.becameActive() }
-                    // A system sheet over the app (.inactive) leaves it open.
-                    if phase != .inactive { link.setOpen(phase == .active) }
                     if phase == .background { WatchLink.scheduleBackgroundRefresh() }
+                }
+                // From launch too, when the app opens already active. A system sheet over the
+                // app (.inactive) leaves it open.
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    if phase != .inactive { link.setOpen(phase == .active) }
                 }
         }
     }
