@@ -197,6 +197,16 @@ final class CompanionReceiver: NSObject {
         case CompanionKeys.weatherRefresh:
             WeatherService.shared.refresh(force: true)
             return ["ok": true]
+        case CompanionKeys.phoneOpen:
+            #if DEBUG
+            print("keepawake: iPhone app \(message[CompanionKeys.open] as? Bool == true ? "open" : "closed")")
+            #endif
+            if message[CompanionKeys.open] as? Bool == true {
+                KeepAwake.shared.hold(for: 45)
+            } else {
+                KeepAwake.shared.letGo()
+            }
+            return ["ok": true]
         case CompanionKeys.mirror:
             PebbleEngine.shared.mirror(for: 6)
             return ["ok": true]

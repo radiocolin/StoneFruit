@@ -25,6 +25,7 @@ struct CompanionApp: App {
                 .sheet(item: $pkjs.configRequest) { request in ConfigPageView(request: request) }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { link.becameActive() }
+                    link.setOpen(phase == .active)
                     if phase == .background { WatchLink.scheduleBackgroundRefresh() }
                 }
         }
@@ -129,6 +130,28 @@ final class WatchLink: NSObject, WCSessionDelegate {
             }
         }
         #endif
+    }
+
+    /// Whether StoneFruit is open on the iPhone. While it is, the watch hears so every 20
+    /// seconds and stays awake with its screen dimmed, for apps arriving and settings pages.
+    private var isOpen = false
+    private var openBeat: Timer?
+
+    func setOpen(_ open: Bool) {
+        guard open != isOpen else { return }
+        isOpen = open
+        openBeat?.invalidate()
+        openBeat = nil
+        if open {
+            openBeat = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in
+                MainActor.assumeIsolated { self.tellOpen() }
+            }
+        }
+        tellOpen()
+    }
+
+    private func tellOpen() {
+        deliverLive([CompanionKeys.kind: CompanionKeys.phoneOpen, CompanionKeys.open: isOpen])
     }
 
     func becameActive() {
@@ -350,6 +373,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
         let connected = state == .connected && connection != .connected
         connection = state
         if connected {
+            if isOpen { tellOpen() }
             PKJSManager.shared.requestRunState()
             DeveloperConnection.shared.watchConnected()
             MusicBridge.shared.resume()

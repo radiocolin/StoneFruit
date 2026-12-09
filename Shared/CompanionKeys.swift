@@ -89,6 +89,10 @@ enum CompanionKeys {
     /// The iPhone wants the watch's screen for a few seconds more (the live view): the watch
     /// sends `frame` messages (PNG `data`) until the requests stop.
     static let mirror = "mirror"
+    /// The iPhone app is open (`open` true, repeated while it is) or has closed (false): the
+    /// watch stays awake after its screen dims only while it hears the first.
+    static let phoneOpen = "phoneOpen"
+    static let open = "open"
     static let frame = "frame"
     /// A button pressed from the iPhone: `button` (0 back, 1 up, 2 select, 3 down), `pressed`.
     static let button = "button"

@@ -2,19 +2,17 @@ import Foundation
 import Observation
 import WatchKit
 
-/// Keeps StoneFruit running, and the iPhone connected, for a while after the screen dims. watchOS
-/// cannot keep an app's screen lit, but an extended runtime session (self-care, up to 10 minutes,
-/// `WKBackgroundModes` in the watch app's Info.plist) keeps it running when the wrist drops.
+/// Keeps StoneFruit running, and the iPhone connected, after the screen dims while there's work
+/// with the iPhone: StoneFruit open there, or an app arriving. watchOS cannot keep an app's screen
+/// lit, but an extended runtime session (self-care, up to 10 minutes, `WKBackgroundModes` in the
+/// watch app's Info.plist) keeps it running when the wrist drops.
 ///
 /// A session can only start while StoneFruit is on screen, so one is started every time it
-/// becomes active, ready for the screen dimming. Once dimmed, StoneFruit stays up for
-/// `afterDimming`, or longer while work such as an app arriving from the iPhone asks to `hold`.
+/// becomes active, ready for the screen dimming. Once dimmed, it's let go at once unless
+/// something has asked to `hold`, and then when the hold runs out.
 @MainActor @Observable
 final class KeepAwake: NSObject, WKExtendedRuntimeSessionDelegate {
     static let shared = KeepAwake()
-
-    /// How long StoneFruit stays connected after the screen dims, with nothing to finish.
-    static let afterDimming: TimeInterval = 120
 
     /// What the session is doing, for Settings.
     private(set) var status = "Not started"
@@ -35,7 +33,16 @@ final class KeepAwake: NSObject, WKExtendedRuntimeSessionDelegate {
     /// The screen dimmed, or StoneFruit went behind something else.
     func resignedActive() {
         active = false
-        hold(for: Self.afterDimming)
+        hold(for: 0)
+    }
+
+    /// Nothing more to wait for: if the screen is dimmed, StoneFruit suspends now.
+    func letGo() {
+        until = .distantPast
+        if !active {
+            expiry?.invalidate()
+            expired()
+        }
     }
 
     /// Stays running at least @p seconds more, as long as the session lasts.
