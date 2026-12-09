@@ -22,6 +22,8 @@ struct WatchRootView: View {
                 RebootView(title: "Ready to restore", detail: "Open StoneFruit again to restore your Pebble.")
             case .rebootRequired:
                 RebootView()
+            case .bootFailed:
+                BootFailedView(engine: engine)
             case .failed(let message):
                 Text(message).font(.footnote).multilineTextAlignment(.center).padding()
             default:
@@ -43,6 +45,12 @@ struct WatchRootView: View {
         .sheet(isPresented: Binding(get: { watchState.offer != nil && !watchState.restartNeeded },
                                     set: { if !$0 && watchState.offer != nil { watchState.declineRestore() } })) {
             RestoreOfferView(state: watchState)
+        }
+        .alert("Can't restore this backup", isPresented: Binding(get: { watchState.tooNew != nil },
+                                                                  set: { if !$0 { watchState.tooNew = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("It was made by StoneFruit \(watchState.tooNew ?? ""), which is newer than the StoneFruit on this watch. Update StoneFruit, then restore it from Diagnostics on your iPhone.")
         }
     }
 }
@@ -313,6 +321,28 @@ extension View {
             }
         } else {
             self
+        }
+    }
+}
+
+/// PebbleOS stopped twice in a row while starting.
+struct BootFailedView: View {
+    let engine: PebbleEngine
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(.yellow)
+                Text("PebbleOS didn't start").font(.headline)
+                Text("It stopped twice while starting. Your Pebble's storage may be damaged.")
+                    .font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                Button("Try again") { engine.tryAgain() }
+                Button("Start a new Pebble") { engine.startNewPebble() }
+                    .buttonStyle(.borderedProminent)
+                Text("A new Pebble starts empty, and your iPhone offers to restore its latest backup.")
+                    .font(.caption2).multilineTextAlignment(.center).foregroundStyle(.secondary)
+            }
+            .padding()
         }
     }
 }

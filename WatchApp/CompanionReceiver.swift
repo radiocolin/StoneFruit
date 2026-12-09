@@ -230,9 +230,11 @@ extension CompanionReceiver: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         let reachable = session.isReachable
         Task { @MainActor in self.isReachable = reachable }
+        if reachable { CrashReports.send() }
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        if session.isReachable { CrashReports.send() }
         let reachable = session.isReachable
         Task { @MainActor in self.isReachable = reachable }
     }

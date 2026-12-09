@@ -45,6 +45,17 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "485629047D1B146E8C47FDFF"
+               BuildableName = "StoneFruitTests.xctest"
+               BlueprintName = "StoneFruitTests"
+               ReferencedContainer = "container:StoneFruit.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "D50953380DCF3A0F76BB10FF"
                BuildableName = "StoneFruitUITests.xctest"
                BlueprintName = "StoneFruitUITests"

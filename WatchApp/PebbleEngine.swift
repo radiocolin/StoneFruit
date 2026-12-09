@@ -19,6 +19,8 @@ final class PebbleEngine {
 
     enum State: Equatable {
         case idle, booting, running, rebootRequired, failed(String)
+        /// PebbleOS stopped twice in a row while starting.
+        case bootFailed
     }
 
     private(set) var state: State = .idle
@@ -75,11 +77,46 @@ final class PebbleEngine {
 
     // MARK: Lifecycle
 
+    private static let bootAttemptsKey = "boot.attempts"
+
+    /// PebbleOS is up: this launch doesn't count against it.
+    private func booted() {
+        UserDefaults.standard.set(0, forKey: Self.bootAttemptsKey)
+    }
+
+    /// After two launches that stopped while starting: start PebbleOS again as it is.
+    func tryAgain() {
+        UserDefaults.standard.set(0, forKey: Self.bootAttemptsKey)
+        start()
+    }
+
+    /// After two launches that stopped while starting: sets the flash aside, as flash-damaged.bin
+    /// beside it, and starts a new Pebble, which the iPhone offers to restore.
+    func startNewPebble() {
+        let fm = FileManager.default
+        let flash = Self.dataDirectory.appendingPathComponent("flash.bin")
+        let aside = Self.dataDirectory.appendingPathComponent("flash-damaged.bin")
+        try? fm.removeItem(at: aside)
+        try? fm.moveItem(at: flash, to: aside)
+        try? fm.removeItem(at: Self.dataDirectory.appendingPathComponent("retained.bin"))
+        UserDefaults.standard.set(0, forKey: Self.bootAttemptsKey)
+        start()
+    }
+
     func start() {
-        guard state == .idle else { return }
+        guard state == .idle || state == .bootFailed else { return }
         loadSnapshot()
         // A backup to restore goes in before PebbleOS reads the flash.
         WatchState.shared.prepare()
+        // Two launches in a row that ended before PebbleOS was up: its flash may be damaged,
+        // and starting it again would only stop again.
+        let attempts = UserDefaults.standard.integer(forKey: Self.bootAttemptsKey)
+        if attempts >= 2, state == .idle,
+           FileManager.default.fileExists(atPath: Self.dataDirectory.appendingPathComponent("flash.bin").path) {
+            state = .bootFailed
+            return
+        }
+        UserDefaults.standard.set(attempts + 1, forKey: Self.bootAttemptsKey)
         guard let resources = Self.resourcesPath else {
             state = .failed("system_resources.pbpack is missing from PebbleOS.framework")
             return
@@ -267,6 +304,7 @@ final class PebbleEngine {
         switch phase {
         case .active:
             visibility = .active
+            CrashReports.setOpen(true)
             sensors.resumeMotion()
             sensors.refresh()
             FocusBridge.shared.check()
@@ -283,6 +321,10 @@ final class PebbleEngine {
             pbl_embed_flush()
             saveSnapshot()
             WatchState.shared.backUp()
+            CrashReports.setOpen(false)
+            CrashReports.send(queue: true)
+            // Suspended, not stopped while starting: an end from here isn't PebbleOS's.
+            if state == .running { booted() }
         @unknown default:
             break
         }
@@ -304,7 +346,13 @@ final class PebbleEngine {
         guard seq != 0, seq != lastSeq else { return }
         lastSeq = seq
         lastRender = Date()
-        if state == .booting { state = .running }
+        if state == .booting {
+            state = .running
+            // Up long enough to count as started.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+                if self?.state == .running { self?.booted() }
+            }
+        }
 
         let data = Data(bytes: fb, count: width * height * 4) as CFData
         guard let provider = CGDataProvider(data: data) else { return }
@@ -374,6 +422,7 @@ final class PebbleEngine {
     /// On a firmware thread.
     nonisolated private func uartReceived(channel: Int32, bytes: UnsafeBufferPointer<UInt8>) {
         if channel == Int32(PBL_EMBED_UART_CONSOLE.rawValue) {
+            CrashReports.log(bytes)
             let text = phone.consume(bytes)
             if !text.isEmpty {
                 Task { @MainActor in self.appendConsole(text) }

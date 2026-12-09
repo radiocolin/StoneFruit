@@ -18,6 +18,7 @@ struct StoneFruitApp: App {
 
 final class AppDelegate: NSObject, WKApplicationDelegate {
     func applicationDidFinishLaunching() {
+        CrashReports.install()
         Task { @MainActor in
             PebbleEngine.shared.start()
             CompanionReceiver.shared.activate()

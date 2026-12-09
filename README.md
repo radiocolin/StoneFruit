@@ -45,7 +45,9 @@ Chronometrics, Eclipse and Lido. Each has settings for the clock, the date and t
 its own options. Their source is in `PebbleApps/faces`, and `PebbleApps/faces/build.py` builds
 them into the iPhone app. Poe is an additional face featuring the character from STRAY SHEEP The Screen Mate.
 
-The watch backs its Pebble up to the iPhone: apps, their data, settings and Health. If
+The watch backs its Pebble up to the iPhone, which keeps a copy in iCloud: apps, their data,
+settings and Health. It does this when StoneFruit goes to the background, and every hour while it
+runs, whenever something changed. If
 StoneFruit is deleted from the watch and installed again, it offers to restore the latest backup,
 and the iPhone then puts back anything newer, such as apps installed since and the timeline. If
 you choose Start fresh, or erase the Pebble with Factory reset, the iPhone puts back your apps
@@ -57,6 +59,11 @@ are but that it lacks, such as after StoneFruit is installed on a new iPhone: St
 from the app, others from the store. Apps that neither has are listed under Only on your watch,
 where you can remove them. Diagnostics shows the last backup, with Back up now and Restore
 watch from backup.
+
+If PebbleOS stops twice in a row while starting, the watch doesn't try a third time. It offers
+Try again, or Start a new Pebble, which sets the old storage aside and lets you restore the
+backup. When StoneFruit crashes on the watch, or watchOS stops it, the watch sends a report to
+the iPhone the next time it opens, and Diagnostics lists them under Watch crash reports.
 
 ## Building
 

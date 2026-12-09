@@ -74,6 +74,8 @@ enum CompanionKeys {
     static let backupNow = "backupNow"
     /// iPhone → watch: send the application context again, as the iPhone has none.
     static let report = "report"
+    /// Watch → iPhone: a crash report, its text in `body`, with `date`.
+    static let crashReport = "crashReport"
     /// iPhone → watch: there is no backup to restore a fresh watch from.
     static let noRestore = "noRestore"
     /// In a pbwChunk: install without launching it or changing the watchface, as when restoring.

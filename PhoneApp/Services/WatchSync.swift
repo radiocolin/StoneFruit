@@ -49,6 +49,16 @@ final class WatchSync {
     struct Backup: Codable {
         let date: Date
         let size: Int
+        /// The StoneFruit that made it; nil for one from before backups said.
+        var made: String?
+        /// Also in iCloud.
+        var inICloud: Bool?
+    }
+
+    /// Whether this StoneFruit's PebbleOS can read a backup.
+    private func backupFits(_ backup: Backup?) -> Bool {
+        guard let made = backup?.made else { return true }
+        return PebbleBackup.canRestore(made: made)
     }
 
     private let defaults = UserDefaults.standard
@@ -68,15 +78,6 @@ final class WatchSync {
 
     func offer(_ uuids: [UUID]) {
         offered.formUnion(uuids)
-    }
-
-    private func sendOffered(_ apps: Set<UUID>) {
-        let send = offered.subtracting(apps).compactMap { AppLibrary.shared.app($0) }
-        offered = []
-        for app in send {
-            wanted.insert(app.uuid)
-            WatchLink.shared.send(app, quiet: true)
-        }
     }
 
     /// Apps taken off the watch that it may still list, until it says they're gone: a report
@@ -129,6 +130,7 @@ final class WatchSync {
            FileManager.default.fileExists(atPath: Self.backupURL.path) {
             backup = try? JSONDecoder().decode(Backup.self, from: data)
         }
+        if backup == nil { Task { await restoreFromICloud() } }
     }
 
     // MARK: What's on the watch
@@ -154,6 +156,22 @@ final class WatchSync {
 
     // MARK: The watch's report
 
+    /// What the iPhone remembers of the watch, for SyncRules.
+    private var syncState: SyncRules.State {
+        get {
+            SyncRules.State(flashID: flashID, wanted: wanted, deleted: deleted, offered: offered,
+                            restoreOffered: restoreOffered, catchingUp: catchUp != nil)
+        }
+        set {
+            flashID = newValue.flashID
+            wanted = newValue.wanted
+            deleted = newValue.deleted
+            offered = newValue.offered
+            restoreOffered = newValue.restoreOffered
+            if !newValue.catchingUp { catchUp = nil }
+        }
+    }
+
     /// The watch's application context, before PebbleSettings takes the settings in it: those
     /// it held are what a new Pebble gets back. False while a new Pebble waits to be restored
     /// or not: its settings mustn't replace those it may get back.
@@ -161,59 +179,46 @@ final class WatchSync {
     func update(from context: [String: Any]) -> Bool {
         // A watch app from before StoneFruit kept track says nothing of this.
         guard let id = context[CompanionKeys.flashID] as? String else { return true }
-        let watchSettings = context[CompanionKeys.settings] as? [String: Data] ?? [:]
-        let fresh = context[CompanionKeys.fresh] as? Bool ?? false
-        let reset = context[CompanionKeys.reset] as? Bool ?? false
-        let reported = (context[CompanionKeys.apps] as? [String]).map { Set($0.compactMap(UUID.init(uuidString:))) }
-        if let reported { deleted = deleted.intersection(reported) }
-        let apps = reported?.subtracting(deleted)
-        if let apps {
+        let report = SyncRules.Report(
+            flashID: id, fresh: context[CompanionKeys.fresh] as? Bool ?? false,
+            reset: context[CompanionKeys.reset] as? Bool ?? false,
+            apps: (context[CompanionKeys.apps] as? [String]).map { Set($0.compactMap(UUID.init(uuidString:))) })
+        let library = AppLibrary.shared
+        let known = SyncRules.Context(hasBackup: backup != nil && backupFits(backup),
+                                      library: Set(library.apps.filter { !$0.isPluginOnly }.map(\.uuid)),
+                                      pending: Set(WatchLink.shared.pendingInstalls))
+        let pendingSettings = catchUp
+        let decision = SyncRules.decide(syncState, report, known)
+        if let apps = decision.apps {
             watchApps = apps
             remember(context[CompanionKeys.appInfo] as? [[String: Any]] ?? [])
         }
-
-        if id != flashID {
-            guard let known = flashID else {
-                // The first report, once it says which apps it has: My Apps and the watch get
-                // each other's, so both have them all.
-                guard let apps else { return true }
-                flashID = id
-                let library = Set(AppLibrary.shared.apps.filter { !$0.isPluginOnly }.map(\.uuid))
-                wanted = apps.union(library)
-                let missing = library.subtracting(apps).compactMap { AppLibrary.shared.app($0) }
-                log("first report from the watch: \(missing.count) apps to send it")
-                for app in missing { WatchLink.shared.send(app, quiet: true) }
-                offered = []
-                adopt(apps)
-                return true
-            }
-            if fresh {
-                if !reset, backup != nil {
-                    if restoreOffered != id {
-                        restoreOffered = id
-                        sendRestore(force: false)
-                    }
-                    // The watch restores it, or starts fresh; either way its id changes.
-                    return false
-                }
+        syncState = decision.state
+        let watchSettings = context[CompanionKeys.settings] as? [String: Data] ?? [:]
+        for action in decision.actions {
+            switch action {
+            case .offerRestore:
+                sendRestore(force: false)
+            case .noRestore:
                 WatchLink.shared.deliver([CompanionKeys.kind: CompanionKeys.noRestore])
+            case .newPebble:
+                log("a new Pebble: \(id.prefix(8))")
+                catchUp = (PebbleSettings.shared.values, PebbleSettings.shared.app)
+            case .send(let uuids):
+                log("sending the watch \(uuids.count) apps it lacks")
+                for app in uuids.compactMap({ library.app($0) }) where !app.isPluginOnly {
+                    WatchLink.shared.send(app, quiet: true)
+                }
+            case .putBack(let missing):
+                let snapshot = catchUp ?? pendingSettings ?? (PebbleSettings.shared.values, PebbleSettings.shared.app)
+                catchUp = nil
+                putBack(missing: missing, settings: snapshot.settings, appPrefs: snapshot.appPrefs,
+                        watchSettings: watchSettings)
+            case .adopt(let apps):
+                adopt(apps)
             }
-            log("a new Pebble (was \(known.prefix(8)), now \(id.prefix(8)))")
-            flashID = id
-            catchUp = (PebbleSettings.shared.values, PebbleSettings.shared.app)
         }
-        if let pending = catchUp, let apps {
-            catchUp = nil
-            putBack(apps: apps, settings: pending.settings, appPrefs: pending.appPrefs, watchSettings: watchSettings)
-        } else if let apps, catchUp == nil {
-            // The same Pebble: what it has is the truth, with what's still on its way.
-            wanted = apps.union(WatchLink.shared.pendingInstalls)
-        }
-        if let apps {
-            adopt(apps)
-            sendOffered(apps)
-        }
-        return true
+        return decision.takeSettings
     }
 
     private func remember(_ info: [[String: Any]]) {
@@ -260,10 +265,10 @@ final class WatchSync {
     }
 
     /// Fills in a Pebble the iPhone hasn't seen: restored from an older backup, or new.
-    private func putBack(apps: Set<UUID>, settings: [String: Data], appPrefs: [String: Any],
+    private func putBack(missing uuids: Set<UUID>, settings: [String: Data], appPrefs: [String: Any],
                          watchSettings: [String: Data]) {
         let library = AppLibrary.shared
-        let missing = wanted.subtracting(apps).compactMap { library.app($0) }.filter { !$0.isPluginOnly }
+        let missing = uuids.compactMap { library.app($0) }.filter { !$0.isPluginOnly }
         log("putting back \(missing.count) apps, the timeline and settings")
         for app in missing { WatchLink.shared.send(app, quiet: true) }
 
@@ -338,9 +343,73 @@ final class WatchSync {
             return log("could not keep the backup: \(error)")
         }
         let size = (try? fm.attributesOfItem(atPath: Self.backupURL.path)[.size] as? Int) ?? 0
-        backup = Backup(date: date, size: size)
-        if let data = try? JSONEncoder().encode(backup) { defaults.set(data, forKey: Self.backupInfoKey) }
+        let info = (try? Data(contentsOf: Self.backupURL)).flatMap(PebbleBackup.info(of:))
+        setBackup(Backup(date: date, size: size, made: info?.made, inICloud: false))
         log("backup of \(size / 1024) KB from \(date)")
+        Task { await copyToICloud() }
+    }
+
+    private func setBackup(_ new: Backup?) {
+        backup = new
+        if let data = try? JSONEncoder().encode(new) { defaults.set(data, forKey: Self.backupInfoKey) }
+    }
+
+    // MARK: iCloud
+
+    /// The backup in the person's iCloud, which outlives this app: deleting StoneFruit from the
+    /// iPhone deletes it from the watch too, and both lose what they kept.
+    private nonisolated static func iCloudURL() -> URL? {
+        // Off the main thread: finding the container can take a while.
+        FileManager.default.url(forUbiquityContainerIdentifier: nil)?
+            .appendingPathComponent("Backups", isDirectory: true)
+            .appendingPathComponent("pebble.sfbak")
+    }
+
+    private func copyToICloud() async {
+        let local = Self.backupURL
+        let copied: Bool = await Task.detached(priority: .utility) {
+            guard let cloud = Self.iCloudURL() else { return false }
+            try? FileManager.default.createDirectory(at: cloud.deletingLastPathComponent(), withIntermediateDirectories: true)
+            var error: NSError?
+            var ok = false
+            NSFileCoordinator().coordinate(writingItemAt: cloud, options: .forReplacing, error: &error) { url in
+                try? FileManager.default.removeItem(at: url)
+                ok = (try? FileManager.default.copyItem(at: local, to: url)) != nil
+            }
+            return ok
+        }.value
+        if copied, var b = backup {
+            b.inICloud = true
+            setBackup(b)
+            log("backup copied to iCloud")
+        }
+    }
+
+    /// With no backup here, as after StoneFruit is installed again, takes the one in iCloud.
+    private func restoreFromICloud() async {
+        let found: Data? = await Task.detached(priority: .utility) {
+            guard let cloud = Self.iCloudURL() else { return nil }
+            let fm = FileManager.default
+            // Not yet on this iPhone: ask for it, and wait a little.
+            try? fm.startDownloadingUbiquitousItem(at: cloud)
+            for _ in 0 ..< 30 {
+                let status = try? cloud.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey])
+                    .ubiquitousItemDownloadingStatus
+                if status == .current || fm.fileExists(atPath: cloud.path) && status == nil { break }
+                if status == nil, !fm.fileExists(atPath: cloud.path) { return nil }
+                try? await Task.sleep(for: .seconds(1))
+            }
+            var data: Data?
+            var error: NSError?
+            NSFileCoordinator().coordinate(readingItemAt: cloud, options: [], error: &error) { url in
+                data = try? Data(contentsOf: url)
+            }
+            return data
+        }.value
+        guard backup == nil, let found, let info = PebbleBackup.info(of: found),
+              (try? found.write(to: Self.backupURL)) != nil else { return }
+        setBackup(Backup(date: info.date, size: found.count, made: info.made, inICloud: true))
+        log("took the backup from \(info.date) from iCloud")
     }
 
     /// Asks the watch for a backup now.

@@ -477,9 +477,29 @@ struct StatusCard: View {
     }
 }
 
+struct CrashReportView: View {
+    let report: WatchCrashes.Report
+
+    var body: some View {
+        ScrollView {
+            Text(report.text)
+                .font(.system(.caption2, design: .monospaced))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+        }
+        .navigationTitle(report.summary)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ShareLink(item: WatchCrashes.shared.file(for: report))
+        }
+    }
+}
+
 struct DiagnosticsView: View {
     @State private var pkjs = PKJSManager.shared
     @State private var sync = WatchSync.shared
+    @State private var crashes = WatchCrashes.shared
     @State private var resyncing = false
     @State private var confirmRestore = false
 
@@ -489,6 +509,8 @@ struct DiagnosticsView: View {
                 if let backup = sync.backup {
                     LabeledContent("Last backup", value: backup.date.formatted(date: .abbreviated, time: .shortened))
                     LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: Int64(backup.size), countStyle: .file))
+                    if let made = backup.made { LabeledContent("Made by", value: "StoneFruit \(made)") }
+                    LabeledContent("In iCloud", value: backup.inICloud == true ? "Yes" : "No")
                 } else {
                     Text("No backup yet").foregroundStyle(.secondary)
                 }
@@ -507,7 +529,30 @@ struct DiagnosticsView: View {
             } header: {
                 Text("Backup")
             } footer: {
-                Text("Your watch backs up its Pebble here: apps, their data, settings and Health. If StoneFruit is installed on the watch again, it offers to restore the backup, and the iPhone puts back anything newer.")
+                Text("Your watch backs up its Pebble here, and to iCloud: apps, their data, settings and Health. If StoneFruit is installed on the watch again, it offers to restore the backup, and the iPhone puts back anything newer.")
+            }
+            Section {
+                if crashes.reports.isEmpty {
+                    Text("No crashes").foregroundStyle(.secondary)
+                }
+                ForEach(crashes.reports) { report in
+                    NavigationLink {
+                        CrashReportView(report: report)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(report.summary).lineLimit(1)
+                            Text(report.date.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if !crashes.reports.isEmpty {
+                    Button("Clear crash reports", role: .destructive) { crashes.clear() }
+                }
+            } header: {
+                Text("Watch crash reports")
+            } footer: {
+                Text("When StoneFruit crashes on your watch, or watchOS stops it, the watch sends a report here the next time it opens.")
             }
             .confirmationDialog("Send the backup to your watch? It asks before restoring, and what changed on the watch since the backup is lost.",
                                 isPresented: $confirmRestore, titleVisibility: .visible) {

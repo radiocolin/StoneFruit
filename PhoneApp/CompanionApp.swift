@@ -416,7 +416,18 @@ final class WatchLink: NSObject, WCSessionDelegate {
         replyHandler([:])
     }
 
+    /// Crash reports, queued while the iPhone wasn't reachable.
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        Self.receive(userInfo)
+    }
+
     nonisolated private static func receive(_ message: [String: Any]) {
+        if message[CompanionKeys.kind] as? String == CompanionKeys.crashReport {
+            let text = message[CompanionKeys.body] as? String ?? ""
+            let date = message[CompanionKeys.date] as? Date ?? Date()
+            Task { @MainActor in WatchCrashes.shared.add(text, date: date) }
+            return
+        }
         guard let data = message[CompanionKeys.data] as? Data else { return }
         switch message[CompanionKeys.kind] as? String {
         case CompanionKeys.pp:

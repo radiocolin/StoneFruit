@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Observation
+import os
 import PebbleOS
 import WatchConnectivity
 
@@ -38,6 +39,8 @@ final class WatchState {
     private(set) var offer: (file: URL, date: Date)?
     /// Restoring is chosen: StoneFruit has to be opened again.
     private(set) var restartNeeded = false
+    /// The version of StoneFruit that made a backup this one couldn't restore.
+    var tooNew: String?
 
     private static var dir: URL { PebbleEngine.dataDirectory }
     private static var identityURL: URL { dir.appendingPathComponent("identity.json") }
@@ -62,6 +65,7 @@ final class WatchState {
                 try PebbleBackup.restore(try Data(contentsOf: Self.restoreURL), flash: Self.flashURL,
                                          scripts: Self.scriptsURL)
                 try? fm.removeItem(at: Self.dir.appendingPathComponent("retained.bin"))
+                UserDefaults.standard.set(0, forKey: "boot.attempts")
                 identity = Identity(id: UUID().uuidString, fresh: false, reset: false)
                 save()
                 try? fm.removeItem(at: Self.erasedURL)
@@ -114,12 +118,25 @@ final class WatchState {
         }, ctx)
         pbl_embed_set_snapshot_callback({ data, len, _ in
             // On a firmware thread, with the flash held still: compress it and let go.
-            let archive = try? PebbleBackup.make(flash: UnsafeRawBufferPointer(start: data, count: len),
-                                                 scripts: WatchState.scriptsURL)
-            Task { @MainActor in WatchState.shared.snapshotTaken(archive) }
+            let request = WatchState.snapshotRequest.withLock { $0 }
+            let flash = UnsafeRawBufferPointer(start: data, count: len)
+            // The flash alone says whether anything changed: the archive has its date in it.
+            let hash = SHA256.hash(data: flash).map { String(format: "%02x", $0) }.joined()
+            guard let request,
+                  request.force || hash != UserDefaults.standard.string(forKey: WatchState.lastHashKey) else {
+                Task { @MainActor in WatchState.shared.snapshotTaken(nil, hash: hash) }
+                return
+            }
+            let archive = try? PebbleBackup.make(flash: flash, scripts: WatchState.scriptsURL, info: request.info)
+            Task { @MainActor in WatchState.shared.snapshotTaken(archive, hash: hash) }
         }, ctx)
         pbl_embed_list_apps()
         installNextDefault()
+        // Now and then while it runs too: a crash before it goes to the background would lose
+        // everything since the last backup. Only if something changed.
+        Timer.scheduledTimer(withTimeInterval: 60 * 60, repeats: true) { _ in
+            Task { @MainActor in WatchState.shared.backUp() }
+        }
     }
 
     /// The .pbw files the watch app carries: the same as the iPhone's included apps.
@@ -178,9 +195,11 @@ final class WatchState {
     // MARK: Backups
 
     private var backingUp = false
+    /// What the next backup is, for the firmware thread that takes it.
+    private nonisolated static let snapshotRequest =
+        OSAllocatedUnfairLock<(info: PebbleBackup.Info, force: Bool)?>(initialState: nil)
     private static let lastBackupKey = "backup.last"
-    private static let lastHashKey = "backup.hash"
-    private var forceNext = false
+    nonisolated static let lastHashKey = "backup.hash"
 
     /// Backs the Pebble up to the iPhone if it changed, at most every quarter of an hour unless
     /// asked. Not while it's fresh: an empty Pebble mustn't replace the backup it may be
@@ -192,17 +211,16 @@ final class WatchState {
         let last = UserDefaults.standard.object(forKey: Self.lastBackupKey) as? Date ?? .distantPast
         guard force || Date().timeIntervalSince(last) > 15 * 60 else { return }
         backingUp = true
-        forceNext = force
+        let request = (info: PebbleBackup.Info(flashID: identity.id, date: Date(), made: PebbleBackup.version), force: force)
+        Self.snapshotRequest.withLock { $0 = request }
         pbl_embed_snapshot_flash()
     }
 
-    private func snapshotTaken(_ archive: Data?) {
-        let force = forceNext
+    /// A backup taken, or nil if the flash is as it was last time.
+    private func snapshotTaken(_ archive: Data?, hash: String) {
         backingUp = false
-        guard let archive else { return log("backup failed") }
         UserDefaults.standard.set(Date(), forKey: Self.lastBackupKey)
-        let hash = SHA256.hash(data: archive).map { String(format: "%02x", $0) }.joined()
-        guard force || hash != UserDefaults.standard.string(forKey: Self.lastHashKey) else { return }
+        guard let archive else { return }
         let metadata: [String: Any] = [CompanionKeys.kind: CompanionKeys.backup, CompanionKeys.flashID: identity.id,
                                        CompanionKeys.date: Date()]
         if WCSession.default.isReachable {
@@ -249,6 +267,15 @@ final class WatchState {
         log("backup from \(date) offered\(identity.fresh || force ? "" : ", but this Pebble isn't new")")
         guard identity.fresh || force else {
             try? FileManager.default.removeItem(at: file)
+            return
+        }
+        // One from a newer StoneFruit may have a flash this PebbleOS can't read.
+        if let info = (try? Data(contentsOf: file)).flatMap(PebbleBackup.info(of:)),
+           !PebbleBackup.canRestore(made: info.made) {
+            log("backup made by StoneFruit \(info.made), newer than this one")
+            try? FileManager.default.removeItem(at: file)
+            tooNew = info.made
+            if identity.fresh { settle() }
             return
         }
         if let old = offer?.file { try? FileManager.default.removeItem(at: old) }

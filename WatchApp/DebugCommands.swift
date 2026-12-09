@@ -175,6 +175,9 @@ enum DebugCommands {
             var msg = Data([0x01, UInt8(ids.count)])
             for id in ids { msg.append(withUnsafeBytes(of: id.uuid) { Data($0) }) }
             engine.phone.send(rawEndpoint: 0xABCD, msg)
+        case "crash":
+            // Tests CrashReports: the next launch sends the iPhone a report.
+            fatalError("crash command")
         case "backup":
             WatchState.shared.backUp(force: true)
         case "restore":
