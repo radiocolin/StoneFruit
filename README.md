@@ -78,10 +78,11 @@ Set your development team and run the `StoneFruit` scheme on your iPhone. To use
 account, change the bundle IDs in `project.yml`. The port of PebbleOS to watchOS is kept in
 `patches/pebbleos-watchos.patch`.
 
-StoneFruit tracks the `main` branch of PebbleOS rather than its releases, and the submodule
-is pinned to a commit on it. If `main` ever stops building, StoneFruit stays on the last commit
-that built until it's fixed. PebbleOS's *Build Firmware (native)* workflow builds the same
-native port on every push to `main`, so a failure there is the first sign.
+StoneFruit follows the `main` branch of PebbleOS rather than its releases: `scripts/setup.sh`
+and Xcode Cloud build the tip of `main` with the patch. If the patch doesn't apply there, or
+`main` doesn't build, they build the commit the submodule records instead, the last one known
+to work. PebbleOS's *Build Firmware (native)* workflow builds the same native port on every
+push to `main`, so a failure there is the first sign of trouble.
 
 ## Limitations
 
