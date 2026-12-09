@@ -4,14 +4,17 @@ import UniformTypeIdentifiers
 struct RootView: View {
     let link: WatchLink
     @State private var updater = AppUpdater.shared
+    // A -StoneFruitTab store|apps|watch launch argument opens on that tab, for screenshots.
+    @State private var tab = UserDefaults.standard.string(forKey: "StoneFruitTab") ?? "store"
 
     var body: some View {
-        TabView {
-            StoreView().tabItem { Label("Store", systemImage: "storefront") }
+        TabView(selection: $tab) {
+            StoreView().tabItem { Label("Store", systemImage: "storefront") }.tag("store")
             MyAppsView(link: link)
                 .tabItem { Label("My Apps", systemImage: "square.grid.2x2") }
                 .badge(updater.available.count)
-            WatchView(link: link).tabItem { Label("Watch", systemImage: "applewatch") }
+                .tag("apps")
+            WatchView(link: link).tabItem { Label("Watch", systemImage: "applewatch") }.tag("watch")
         }
         .overlay(alignment: .top) {
             VStack(spacing: 8) {
@@ -238,8 +241,33 @@ struct IncludedIcon: View {
     var size: CGFloat = 40
 
     var body: some View {
+        if let preview = Self.preview(uuid) {
+            // A watchface's screen, as the store shows its faces.
+            Image(uiImage: preview)
+                .resizable()
+                .interpolation(.medium)
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.22))
+        } else {
+            symbol
+        }
+    }
+
+    /// PhoneApp/Previews: each included watchface's screen, by its UUID.
+    @MainActor private static func preview(_ uuid: UUID) -> UIImage? {
+        if let cached = previews[uuid] { return cached }
+        guard let url = Bundle.main.url(forResource: uuid.uuidString.lowercased(), withExtension: "png"),
+              let image = UIImage(contentsOfFile: url.path) else { return nil }
+        previews[uuid] = image
+        return image
+    }
+
+    @MainActor private static var previews: [UUID: UIImage] = [:]
+
+    private var symbol: some View {
         let home = uuid == HomePlugin.watchappUUID
-        Image(systemName: home ? "house.fill" : isWatchface ? "clock.fill" : "app.fill")
+        return Image(systemName: home ? "house.fill" : isWatchface ? "clock.fill" : "app.fill")
             .font(.system(size: size * 0.48, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)

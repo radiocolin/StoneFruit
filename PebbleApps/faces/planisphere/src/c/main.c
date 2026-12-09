@@ -171,6 +171,10 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   int in = face_inset(y + 4, 20);
   face_time(buf, sizeof(buf), &tm);
   face_text(ctx, buf, FONT_KEY_GOTHIC_28_BOLD, GRect(in, y - 4, 90, 32), GTextAlignmentLeft, GColorWhite);
+  // The rest of the row, after the time.
+  int after = in + graphics_text_layout_get_content_size(buf, fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD),
+                                                         GRect(0, 0, 90, 32), GTextOverflowModeTrailingEllipsis,
+                                                         GTextAlignmentLeft).w + 6;
   buf[0] = 0;
   if (face_settings.show_date) face_date(buf, sizeof(buf), &tm);
   if (face_has_weather()) {
@@ -178,7 +182,7 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     snprintf(t, sizeof(t), "  %d°", face_weather.temp);
     strncat(buf, t, sizeof(buf) - strlen(buf) - 1);
   }
-  face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(80, y + 4, w - 80 - in, 22), GTextAlignmentRight, GColorLightGray);
+  face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(after, y + 4, w - after - in, 22), GTextAlignmentRight, GColorLightGray);
 }
 
 int main(void) {

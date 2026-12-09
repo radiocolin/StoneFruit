@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import ImageIO
 import UserNotifications
 import SwiftUI
 
@@ -183,6 +184,14 @@ enum DebugCommands {
         case "restore":
             // restore yes|no: answers the offer of a backup from the iPhone.
             if parts.count > 1, parts[1] == "yes" { WatchState.shared.acceptRestore() } else { WatchState.shared.declineRestore() }
+        case "frame":
+            // frame <path>: the Pebble's screen as it is, as a PNG, for the iPhone app's previews.
+            let path = parts.dropFirst().joined(separator: " ")
+            if let image = engine.frame,
+               let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil) {
+                CGImageDestinationAddImage(dest, image, nil)
+                print("debug: frame \(path) -> \(CGImageDestinationFinalize(dest))")
+            }
         case "shake":
             engine.sensors.simulateTap()
         case "time":
