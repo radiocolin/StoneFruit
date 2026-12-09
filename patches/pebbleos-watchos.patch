@@ -1247,7 +1247,7 @@ index e8b0aab..ea0ea7b 100644
  pbl_add_subdirectory_ifdef(CONFIG_SERVICE_EVENTED_TIMER evented_timer)
  pbl_add_subdirectory_ifdef(CONFIG_SERVICE_FIRMWARE_UPDATE firmware_update)
 diff --git a/pebble/services/activity/activity.c b/pebble/services/activity/activity.c
-index d24d42d..114003e 100644
+index d24d42d..dfb931e 100644
 --- a/pebble/services/activity/activity.c
 +++ b/pebble/services/activity/activity.c
 @@ -29,6 +29,7 @@
@@ -1258,7 +1258,18 @@ index d24d42d..114003e 100644
  #include <pebble/services/alarms/alarm.h>
  #include <pebble/services/battery/battery_charger.h>
  #include <pebble/services/blob_db/health_db.h>
-@@ -1014,10 +1015,17 @@ static void prv_start_tracking_cb(void *context) {
+@@ -996,6 +997,10 @@ static void prv_stop_tracking_early(void) {
+ }
+ 
+ // ------------------------------------------------------------------------------------------------
++#ifdef CONFIG_POSIX_EMBEDDED
++static void prv_embed_sleep_pending(void);
++#endif
++
+ // Start activity tracking system callback
+ static void prv_start_tracking_cb(void *context) {
+   PBL_ASSERT_TASK(PebbleTask_SysWorkq);
+@@ -1014,10 +1019,17 @@ static void prv_start_tracking_cb(void *context) {
      // Subscribe to the accelerometer from SysWorkq
      s_activity_state.test_mode = test_mode;
      if (!test_mode) {
@@ -1276,7 +1287,18 @@ index d24d42d..114003e 100644
  
        // Subscribe to get heart rate updates and create our measurement logging
        // session if an hrm is present
-@@ -1403,10 +1411,20 @@ typedef struct {
+@@ -1037,6 +1049,10 @@ static void prv_start_tracking_cb(void *context) {
+     pbl_cron_job_schedule(&s_activity_job);
+     s_activity_state.started = true;
+     PBL_LOG_INFO("Activity tracking started");
++#ifdef CONFIG_POSIX_EMBEDDED
++    // The host's sleep, if it came before tracking started.
++    prv_embed_sleep_pending();
++#endif
+ 
+     PebbleEvent event = {
+       .type = PEBBLE_ACTIVITY_EVENT,
+@@ -1403,10 +1419,20 @@ typedef struct {
    HealthMinuteData minute_data[];
  } ActivityMinuteHistoryRequest;
  
@@ -1297,7 +1319,7 @@ index d24d42d..114003e 100644
  }
  
  bool activity_get_minute_history(HealthMinuteData *minute_data, uint32_t *num_records,
-@@ -1486,8 +1504,12 @@ typedef struct {
+@@ -1486,8 +1512,12 @@ typedef struct {
  
  static bool prv_get_minute_heart_rate_handler(ActivityBgRequest *base) {
    ActivityMinuteHeartRateRequest *req = (ActivityMinuteHeartRateRequest *)base;
@@ -1310,7 +1332,7 @@ index d24d42d..114003e 100644
  }
  
  bool activity_get_minute_heart_rate(uint8_t *heart_rate_bpm, uint32_t num_minutes,
-@@ -1906,3 +1928,213 @@ void activity_test_set_sleep_history() {
+@@ -1906,3 +1936,224 @@ void activity_test_set_sleep_history() {
  
    prv_write_metric_history(ActivitySettingsKeySleepTotalMinutesHistory, &sleep_history);
  }
@@ -1330,6 +1352,7 @@ index d24d42d..114003e 100644
 +
 +static EmbedSleepSpan s_embed_sleep[EMBED_MAX_SLEEP_SPANS];
 +static size_t s_embed_sleep_count;
++static bool s_embed_sleep_waiting;
 +static uint8_t s_embed_bpm;
 +static uint32_t s_embed_bpm_utc;
 +
@@ -1371,9 +1394,12 @@ index d24d42d..114003e 100644
 +}
 +
 +static void prv_embed_apply_sleep(void *data) {
-+  if (!s_activity_initialized) {
++  // The sleep algorithm exists only while tracking: it waits until then.
++  if (!activity_tracking_on()) {
++    s_embed_sleep_waiting = true;
 +    return;
 +  }
++  s_embed_sleep_waiting = false;
 +  ActivityState *state = activity_private_state();
 +  pbl_mutex_lock(&state->mutex, PBL_FOREVER);
 +  {
@@ -1400,6 +1426,13 @@ index d24d42d..114003e 100644
 +    activity_sessions_prv_add_activity_session(&session);
 +  }
 +  activity_sessions_prv_minute_handler(pbl_realtime());
++}
++
++//! On SysWorkq, once tracking has started.
++static void prv_embed_sleep_pending(void) {
++  if (s_embed_sleep_waiting) {
++    prv_embed_apply_sleep(nullptr);
++  }
 +}
 +
 +static void prv_embed_sleep_isr(void *arg) {
