@@ -77,16 +77,27 @@ final class PebbleEngine {
 
     // MARK: Lifecycle
 
-    private static let bootAttemptsKey = "boot.attempts"
+    /// Launches that started PebbleOS and ended before it was up, in a file: UserDefaults
+    /// writes later, and a crash at launch would lose the count.
+    static var bootAttempts: Int {
+        get {
+            (try? String(contentsOf: dataDirectory.appendingPathComponent("boot-attempts"), encoding: .utf8))
+                .flatMap { Int($0) } ?? 0
+        }
+        set {
+            try? String(newValue).write(to: dataDirectory.appendingPathComponent("boot-attempts"),
+                                        atomically: true, encoding: .utf8)
+        }
+    }
 
     /// PebbleOS is up: this launch doesn't count against it.
     private func booted() {
-        UserDefaults.standard.set(0, forKey: Self.bootAttemptsKey)
+        Self.bootAttempts = 0
     }
 
     /// After two launches that stopped while starting: start PebbleOS again as it is.
     func tryAgain() {
-        UserDefaults.standard.set(0, forKey: Self.bootAttemptsKey)
+        Self.bootAttempts = 0
         start()
     }
 
@@ -99,24 +110,23 @@ final class PebbleEngine {
         try? fm.removeItem(at: aside)
         try? fm.moveItem(at: flash, to: aside)
         try? fm.removeItem(at: Self.dataDirectory.appendingPathComponent("retained.bin"))
-        UserDefaults.standard.set(0, forKey: Self.bootAttemptsKey)
+        Self.bootAttempts = 0
         start()
     }
 
     func start() {
         guard state == .idle || state == .bootFailed else { return }
-        loadSnapshot()
-        // A backup to restore goes in before PebbleOS reads the flash.
-        WatchState.shared.prepare()
-        // Two launches in a row that ended before PebbleOS was up: its flash may be damaged,
-        // and starting it again would only stop again.
-        let attempts = UserDefaults.standard.integer(forKey: Self.bootAttemptsKey)
-        if attempts >= 2, state == .idle,
-           FileManager.default.fileExists(atPath: Self.dataDirectory.appendingPathComponent("flash.bin").path) {
+        // Two launches in a row that ended before PebbleOS was up: starting it again would only
+        // stop again. Counted from here, so a restore that fails counts too.
+        let attempts = Self.bootAttempts
+        if attempts >= 2, state == .idle {
             state = .bootFailed
             return
         }
-        UserDefaults.standard.set(attempts + 1, forKey: Self.bootAttemptsKey)
+        Self.bootAttempts = attempts + 1
+        loadSnapshot()
+        // A backup to restore goes in before PebbleOS reads the flash.
+        WatchState.shared.prepare()
         guard let resources = Self.resourcesPath else {
             state = .failed("system_resources.pbpack is missing from PebbleOS.framework")
             return
@@ -348,6 +358,7 @@ final class PebbleEngine {
         lastRender = Date()
         if state == .booting {
             state = .running
+            WatchState.shared.firmwareUp()
             // Up long enough to count as started.
             DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
                 if self?.state == .running { self?.booted() }

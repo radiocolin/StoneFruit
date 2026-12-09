@@ -65,7 +65,7 @@ final class WatchState {
                 try PebbleBackup.restore(try Data(contentsOf: Self.restoreURL), flash: Self.flashURL,
                                          scripts: Self.scriptsURL)
                 try? fm.removeItem(at: Self.dir.appendingPathComponent("retained.bin"))
-                UserDefaults.standard.set(0, forKey: "boot.attempts")
+                PebbleEngine.bootAttempts = 0
                 identity = Identity(id: UUID().uuidString, fresh: false, reset: false)
                 save()
                 try? fm.removeItem(at: Self.erasedURL)
@@ -130,14 +130,23 @@ final class WatchState {
             let archive = try? PebbleBackup.make(flash: flash, scripts: WatchState.scriptsURL, info: request.info)
             Task { @MainActor in WatchState.shared.snapshotTaken(archive, hash: hash) }
         }, ctx)
-        pbl_embed_list_apps()
-        installNextDefault()
         // Now and then while it runs too: a crash before it goes to the background would lose
         // everything since the last backup. Only if something changed.
         Timer.scheduledTimer(withTimeInterval: 60 * 60, repeats: true) { _ in
             Task { @MainActor in WatchState.shared.backUp() }
         }
     }
+
+    /// PebbleOS has drawn its first frame: it can take requests. Before, they could reach it
+    /// while it was still starting.
+    func firmwareUp() {
+        guard !up else { return }
+        up = true
+        pbl_embed_list_apps()
+        installNextDefault()
+    }
+
+    private var up = false
 
     /// The .pbw files the watch app carries: the same as the iPhone's included apps.
     private static func bundledApps() -> [URL] {
@@ -150,7 +159,7 @@ final class WatchState {
     /// Installs the next of the included apps: one at a time, as PebbleOS takes only a few at
     /// once. Each install ends with PebbleOS listing its apps, which brings the next.
     private func installNextDefault() {
-        guard let next = defaults.first else { return }
+        guard up, let next = defaults.first else { return }
         guard let pbw = try? Data(contentsOf: next) else {
             defaults.removeFirst()
             return installNextDefault()
@@ -166,6 +175,7 @@ final class WatchState {
 
     /// Asks PebbleOS again, e.g. after an app was removed. It says by itself after installs.
     func refreshApps() {
+        guard up else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { pbl_embed_list_apps() }
     }
 
@@ -206,7 +216,7 @@ final class WatchState {
     /// restored from.
     func backUp(force: Bool = false) {
         let session = WCSession.default
-        guard !identity.fresh, !backingUp, PebbleEngine.shared.state == .running,
+        guard up, !identity.fresh, !backingUp, PebbleEngine.shared.state == .running,
               session.activationState == .activated, session.isCompanionAppInstalled else { return }
         let last = UserDefaults.standard.object(forKey: Self.lastBackupKey) as? Date ?? .distantPast
         guard force || Date().timeIntervalSince(last) > 15 * 60 else { return }
