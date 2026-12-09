@@ -70,6 +70,18 @@ int face_local_minutes(time_t utc);
 // Local midnight that starts today.
 time_t face_midnight(time_t now);
 
+// What an Apple Watch shows of the Pebble's 200 x 228 screen. Filling the watch's screen crops
+// up to FACE_CROP pixels from each side, StoneFruit's buttons sit along the sides, and the
+// watch's corners are rounded, about a circle of FACE_CORNER pixels.
+#define FACE_CROP 7
+#define FACE_SIDE 16
+#define FACE_CORNER 48
+// How far from each side a row from y to y + h has to stay to be seen whole: FACE_SIDE, or more
+// near the top or bottom.
+int face_inset(int y, int h);
+// A row's box, from y to y + h, as wide as can be seen.
+GRect face_row(int y, int h);
+
 // A small weather icon centred on a point.
 void face_draw_cond(GContext *ctx, GPoint c, int size, uint8_t cond, GColor fg);
 // Text centred in a box.

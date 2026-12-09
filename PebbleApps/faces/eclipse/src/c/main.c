@@ -7,7 +7,7 @@
 #include "face.h"
 
 #define CX 100
-#define CY 118
+#define CY 114
 #define TRACK 64
 #define SUN_R 20
 #define MOON_R 19
@@ -88,19 +88,22 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   // Above: the date and the weather. Below: the time, or the next eclipse.
   char buf[40];
   GColor text = GColorWhite;
+  // Inside the screen's rounded corners.
+  int edge = face_inset(12, 14);
   if (face_settings.show_date) {
     face_date(buf, sizeof(buf), &tm);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(6, 0, 110, 22), GTextAlignmentLeft, text);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(edge, 6, 110, 22), GTextAlignmentLeft, text);
   }
   if (face_has_weather()) {
     face_temp(buf, sizeof(buf), face_weather.temp);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(w - 60, 0, 54, 22), GTextAlignmentRight, text);
-    face_draw_cond(ctx, GPoint(w - 64, 12), 16, face_weather.cond, text);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(w - 54 - edge, 6, 54, 22), GTextAlignmentRight, text);
+    face_draw_cond(ctx, GPoint(w - 58 - edge, 18), 16, face_weather.cond, text);
   }
-  int by = b.size.h - 24;
+  int by = b.size.h - 30;
+  int in = face_inset(by + 6, 14);
   if (face_settings.opt1) {
     face_time(buf, sizeof(buf), &tm);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(6, by, 80, 22), GTextAlignmentLeft, text);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(in, by, 80, 22), GTextAlignmentLeft, text);
   }
   if (face_settings.opt2) {
     // The hands meet every 12/11 hours from 12:00.
@@ -115,7 +118,7 @@ static void prv_draw(Layer *layer, GContext *ctx) {
       face_clock_at(clock, sizeof(clock), when);
       snprintf(buf, sizeof(buf), "Next eclipse %s", clock);
     }
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18, GRect(w - 150, by, 144, 22), GTextAlignmentRight, face_mix(text, bottom, 60));
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18, GRect(w - 144 - in, by, 144, 22), GTextAlignmentRight, face_mix(text, bottom, 60));
   }
 }
 

@@ -29,11 +29,13 @@ static void prv_compute(time_t now) {
 
 static int prv_y(double alt) { return HORIZON - (int)(alt * SCALE); }
 
+// The day, midnight to midnight, between the screen's sides as the watch shows them.
 static int prv_x(time_t t, int w) {
-  int x = w / 2 + (int)((t - s_noon) * (double)w / 86400);
-  while (x < 0) x += w;
-  while (x >= w) x -= w;
-  return x;
+  int span = w - 2 * FACE_SIDE;
+  int x = span / 2 + (int)((t - s_noon) * (double)span / 86400);
+  while (x < 0) x += span;
+  while (x >= span) x -= span;
+  return FACE_SIDE + x;
 }
 
 // The sky, top and horizon, at sun altitudes; mixed in between.
@@ -121,8 +123,9 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   // The day's curve: a bright band above the horizon, dots below it.
   for (int i = 1; i < SAMPLES; i++) {
     double a0 = s_alt[i - 1], a1 = s_alt[i];
-    GPoint p0 = GPoint((i - 1) * w / (SAMPLES - 1), prv_y(a0));
-    GPoint p1 = GPoint(i * w / (SAMPLES - 1), prv_y(a1));
+    int span = w - 2 * FACE_SIDE;
+    GPoint p0 = GPoint(FACE_SIDE + (i - 1) * span / (SAMPLES - 1), prv_y(a0));
+    GPoint p1 = GPoint(FACE_SIDE + i * span / (SAMPLES - 1), prv_y(a1));
     if (a0 > 0 || a1 > 0) {
       graphics_context_set_stroke_width(ctx, 3);
       graphics_context_set_stroke_color(ctx, GColorChromeYellow);
@@ -178,20 +181,22 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   }
 
   // Sunrise, the length of the day, and sunset.
-  int by = b.size.h - 24;
+  // Inside the screen's rounded bottom corners.
+  int by = b.size.h - 34;
+  int in = face_inset(by + 4, 16);
   if (face_settings.opt1) {
     graphics_context_set_fill_color(ctx, GColorChromeYellow);
     face_clock_at(buf, sizeof(buf), s_rise);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(14, by, 80, 22), GTextAlignmentLeft, GColorChromeYellow);
-    prv_arrow(ctx, GPoint(6, by + 12), true);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(in + 8, by, 80, 22), GTextAlignmentLeft, GColorChromeYellow);
+    prv_arrow(ctx, GPoint(in, by + 12), true);
     face_clock_at(buf, sizeof(buf), s_set);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(w - 94, by, 80, 22), GTextAlignmentRight, GColorChromeYellow);
-    prv_arrow(ctx, GPoint(w - 7, by + 12), false);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(w - in - 88, by, 80, 22), GTextAlignmentRight, GColorChromeYellow);
+    prv_arrow(ctx, GPoint(w - in - 1, by + 12), false);
   }
   if (face_settings.opt2 && s_rise && s_set) {
     int32_t len = s_set > s_rise ? s_set - s_rise : 86400 - (s_rise - s_set);
     face_duration(buf, sizeof(buf), len);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18, GRect(60, by, w - 120, 22), GTextAlignmentCenter, GColorLightGray);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18, GRect(in + 50, by, w - 2 * in - 100, 22), GTextAlignmentCenter, GColorLightGray);
   }
 }
 

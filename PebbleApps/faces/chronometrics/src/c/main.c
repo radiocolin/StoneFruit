@@ -22,13 +22,17 @@ static void prv_hms(char *buf, size_t n, double hours, bool seconds) {
   else snprintf(buf, n, "%02d:%02d", (int)(s / 3600), (int)(s / 60 % 60));
 }
 
+// Rows and bars as wide as the screen's rounded corners allow at their height.
 static void prv_row(GContext *ctx, int y, const char *label, const char *value, const Theme *t, int w) {
-  face_text(ctx, label, FONT_KEY_GOTHIC_14_BOLD, GRect(14, y + 3, 80, 18), GTextAlignmentLeft, (GColor){.argb = t->dim});
-  face_text(ctx, value, FONT_KEY_GOTHIC_18_BOLD, GRect(60, y, w - 74, 22), GTextAlignmentRight, (GColor){.argb = t->fg});
+  int in = face_inset(y + 4, 16);
+  face_text(ctx, label, FONT_KEY_GOTHIC_14_BOLD, GRect(in, y + 3, 80, 18), GTextAlignmentLeft, (GColor){.argb = t->dim});
+  face_text(ctx, value, FONT_KEY_GOTHIC_18_BOLD, GRect(46 + in, y, w - 46 - 2 * in, 22), GTextAlignmentRight,
+            (GColor){.argb = t->fg});
 }
 
 static void prv_bar(GContext *ctx, int y, int w, int per_mille, const Theme *t) {
-  GRect r = GRect(14, y, w - 28, 3);
+  int in = face_inset(y, 3);
+  GRect r = GRect(in, y, w - 2 * in, 3);
   graphics_context_set_fill_color(ctx, (GColor){.argb = t->dim});
   graphics_fill_rect(ctx, r, 0, GCornerNone);
   graphics_context_set_fill_color(ctx, (GColor){.argb = t->accent});
@@ -69,13 +73,13 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     y += 14;
   }
   graphics_context_set_stroke_color(ctx, (GColor){.argb = t->dim});
-  graphics_draw_line(ctx, GPoint(14, y + 2), GPoint(w - 14, y + 2));
+  graphics_draw_line(ctx, GPoint(FACE_SIDE, y + 2), GPoint(w - FACE_SIDE, y + 2));
   y += 4;
 
   double d = astro_days(now);
   double lon = face_lon();
   double utc_h = (now % 86400) / 3600.0;
-  const int step = face_settings.opt2 ? 19 : 21;
+  const int step = face_settings.opt2 ? 18 : 21;
 
   prv_hms(buf, sizeof(buf), utc_h, sec);
   prv_row(ctx, y, "UTC", buf, t, w);
@@ -113,9 +117,10 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   if (face_settings.opt2) {
     prv_bar(ctx, y + 1, w, year_pm, t);
     int day_pm = (tm.tm_hour * 3600 + tm.tm_min * 60 + tm.tm_sec) * 1000 / 86400;
-    face_text(ctx, "DAY", FONT_KEY_GOTHIC_14_BOLD, GRect(14, y + 5, 40, 18), GTextAlignmentLeft, (GColor){.argb = t->dim});
+    int in = face_inset(y + 8, 12);
+    face_text(ctx, "DAY", FONT_KEY_GOTHIC_14_BOLD, GRect(in, y + 5, 40, 18), GTextAlignmentLeft, (GColor){.argb = t->dim});
     snprintf(buf, sizeof(buf), "%d.%d%%", day_pm / 10, day_pm % 10);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_14_BOLD, GRect(w - 76, y + 5, 62, 18), GTextAlignmentRight, (GColor){.argb = t->fg});
+    face_text(ctx, buf, FONT_KEY_GOTHIC_14_BOLD, GRect(w - 62 - in, y + 5, 62, 18), GTextAlignmentRight, (GColor){.argb = t->fg});
     prv_bar(ctx, y + 22, w, day_pm, t);
   }
 }

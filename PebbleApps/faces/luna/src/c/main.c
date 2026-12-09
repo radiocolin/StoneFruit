@@ -140,10 +140,12 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     for (int i = 0; i < 4; i++)
       for (int j = i + 1; j < 4; j++)
         if (s_next[order[j]] < s_next[order[i]]) { int t = order[i]; order[i] = order[j]; order[j] = t; }
+    // Across the width the screen's rounded bottom corners leave.
+    GRect row = face_row(204, 16);
     for (int i = 0; i < 4; i++) {
       int k = order[i];
-      int x0 = i * w / 4;
-      GPoint mc = GPoint(x0 + 14, 216);
+      int x0 = row.origin.x + i * row.size.w / 4;
+      GPoint mc = GPoint(x0 + 7, 212);
       face_draw_moon(ctx, mc, 6, k * 0.25, (GColor){.argb = pal->lit},
                      GColorDarkGray, flip);
       if (k == 0) {
@@ -153,7 +155,7 @@ static void prv_draw(Layer *layer, GContext *ctx) {
       int32_t ahead = s_next[k] - now;
       if (ahead < 86400) snprintf(buf, sizeof(buf), "%dh", (int)(ahead / 3600));
       else snprintf(buf, sizeof(buf), "%dd", (int)((ahead + 43200) / 86400));
-      face_text(ctx, buf, FONT_KEY_GOTHIC_14, GRect(x0 + 23, 206, w / 4 - 23, 18), GTextAlignmentLeft, GColorLightGray);
+      face_text(ctx, buf, FONT_KEY_GOTHIC_14, GRect(x0 + 16, 202, row.size.w / 4 - 16, 18), GTextAlignmentLeft, GColorLightGray);
     }
   }
 }

@@ -92,14 +92,16 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   GColor dim = night ? GColorLightGray : GColorDarkGray;
   graphics_context_set_fill_color(ctx, bg);
   graphics_fill_rect(ctx, b, 0, GCornerNone);
-  // The tricolour, along the edge.
+  // The tricolour, along the top, between the screen's rounded corners.
+  GRect flag = face_row(0, 4);
+  int third = flag.size.w / 3;
   graphics_context_set_fill_color(ctx, blue);
-  graphics_fill_rect(ctx, GRect(0, 0, w / 3, 4), 0, GCornerNone);
+  graphics_fill_rect(ctx, GRect(flag.origin.x, 0, third, 4), 0, GCornerNone);
   graphics_context_set_fill_color(ctx, red);
-  graphics_fill_rect(ctx, GRect(w - w / 3, 0, w / 3 + 1, 4), 0, GCornerNone);
+  graphics_fill_rect(ctx, GRect(flag.origin.x + 2 * third, 0, third, 4), 0, GCornerNone);
   if (night) {
     graphics_context_set_fill_color(ctx, GColorWhite);
-    graphics_fill_rect(ctx, GRect(w / 3, 0, w / 3, 4), 0, GCornerNone);
+    graphics_fill_rect(ctx, GRect(flag.origin.x + third, 0, third, 4), 0, GCornerNone);
   }
 
   int32_t dec = prv_decimal(now, &tm);
@@ -142,16 +144,18 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     } else {
       snprintf(buf, sizeof(buf), "%s", s_festivals[r.day % 6]);
     }
-    face_text(ctx, buf, FONT_KEY_GOTHIC_24_BOLD, GRect(0, y, w, 28), GTextAlignmentCenter, fg);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_24_BOLD, face_row(y, 28), GTextAlignmentCenter, fg);
     prv_roman(roman, sizeof(roman), r.year);
     snprintf(buf, sizeof(buf), "%s de l'an %s", r.month < 12 ? s_seasons[r.month / 3] : "Sansculottides", roman);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18, GRect(0, y + 25, w, 22), GTextAlignmentCenter, dim);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18, face_row(y + 25, 22), GTextAlignmentCenter, dim);
   }
 
   // Decimal time in figures, then the ordinary time and the weather.
   snprintf(buf, sizeof(buf), "%d h %02d", dh, dm);
-  int by = b.size.h - 26;
-  face_text(ctx, buf, FONT_KEY_GOTHIC_24_BOLD, GRect(6, by - 2, 90, 28), GTextAlignmentLeft, blue);
+  // Inside the screen's rounded bottom corners.
+  int by = b.size.h - 32;
+  int in = face_inset(by + 4, 18);
+  face_text(ctx, buf, FONT_KEY_GOTHIC_24_BOLD, GRect(in, by - 2, 90, 28), GTextAlignmentLeft, blue);
   buf[0] = 0;
   if (face_settings.opt1) face_time(buf, sizeof(buf), &tm);
   if (face_has_weather()) {
@@ -159,7 +163,7 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     snprintf(t, sizeof(t), "%s%d°", buf[0] ? "  " : "", face_weather.temp);
     strncat(buf, t, sizeof(buf) - strlen(buf) - 1);
   }
-  face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(w - 110, by + 2, 104, 22), GTextAlignmentRight, dim);
+  face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(w - 104 - in, by + 2, 104, 22), GTextAlignmentRight, dim);
 
   // Wake at the next decimal minute (86.4 seconds).
   if (!s_timer) {

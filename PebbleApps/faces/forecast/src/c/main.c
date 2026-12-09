@@ -6,7 +6,8 @@
 
 #define CX 100
 #define CY 114
-#define R 96
+// Inside the sides the watch shows.
+#define R 84
 
 static GColor prv_rain(int p) {
   if (p < 15) return GColorClear;
@@ -115,11 +116,11 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   // The corners: the time in figures, the day's range and the next rain.
   if (face_settings.opt1) {
     face_time(buf, sizeof(buf), &tm);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(4, -4, 80, 22), GTextAlignmentLeft, fg);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(face_inset(10, 14), 4, 80, 22), GTextAlignmentLeft, fg);
   }
   if (weather) {
     snprintf(buf, sizeof(buf), "%d° / %d°", face_weather.high, face_weather.low);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(w - 84, -4, 80, 22), GTextAlignmentRight, dim);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(w - 80 - face_inset(10, 14), 4, 80, 22), GTextAlignmentRight, dim);
     if (face_settings.opt2) {
       if (rain_at >= 0) {
         char when[12];
@@ -129,7 +130,7 @@ static void prv_draw(Layer *layer, GContext *ctx) {
       } else {
         snprintf(buf, sizeof(buf), "Dry for 12 hours");
       }
-      face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(0, b.size.h - 22, w, 22), GTextAlignmentCenter,
+      face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, face_row(b.size.h - 28, 22), GTextAlignmentCenter,
                 rain_at >= 0 ? GColorVividCerulean : dim);
     }
   }

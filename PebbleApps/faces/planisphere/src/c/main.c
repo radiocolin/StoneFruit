@@ -7,8 +7,9 @@
 #include "face.h"
 
 #define CX 100
-#define CY 100
-#define R 96
+// Inside the sides the watch shows, with room below for the time.
+#define CY 92
+#define R 84
 
 typedef struct {
   int16_t ra, dec;  // tenths of a degree
@@ -166,9 +167,10 @@ static void prv_draw(Layer *layer, GContext *ctx) {
 
   // Below: the time, the date and the temperature.
   char buf[32];
-  int y = b.size.h - 30;
+  int y = b.size.h - 40;
+  int in = face_inset(y + 4, 20);
   face_time(buf, sizeof(buf), &tm);
-  face_text(ctx, buf, FONT_KEY_GOTHIC_28_BOLD, GRect(4, y - 4, 90, 32), GTextAlignmentLeft, GColorWhite);
+  face_text(ctx, buf, FONT_KEY_GOTHIC_28_BOLD, GRect(in, y - 4, 90, 32), GTextAlignmentLeft, GColorWhite);
   buf[0] = 0;
   if (face_settings.show_date) face_date(buf, sizeof(buf), &tm);
   if (face_has_weather()) {
@@ -176,7 +178,7 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     snprintf(t, sizeof(t), "  %d°", face_weather.temp);
     strncat(buf, t, sizeof(buf) - strlen(buf) - 1);
   }
-  face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(80, y + 4, w - 84, 22), GTextAlignmentRight, GColorLightGray);
+  face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(80, y + 4, w - 80 - in, 22), GTextAlignmentRight, GColorLightGray);
 }
 
 int main(void) {

@@ -77,7 +77,8 @@ static void prv_hours(char *buf, size_t n, int32_t s) {
 static int prv_para(GContext *ctx, const char *text, const char *font, int y, int bottom, GRect b,
                     GColor color) {
   GFont f = fonts_get_system_font(font);
-  GRect box = GRect(14, y, b.size.w - 28, bottom - y);
+  // Clear of the screen's rounded corners at the top and bottom.
+  GRect box = GRect(22, y, b.size.w - 44, bottom - y);
   GSize size = graphics_text_layout_get_content_size(text, f, GRect(0, 0, box.size.w, 400),
                                                      GTextOverflowModeWordWrap, GTextAlignmentLeft);
   if (y + size.h > bottom) return -1;
@@ -167,13 +168,13 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     else snprintf(season, sizeof(season), "%d day%s until the %s.", days, days == 1 ? "" : "s", north[name]);
   }
 
-  int bottom = b.size.h - 4;
-  int y = 4;
+  int bottom = b.size.h - 14;
+  int y = 12;
   y = prv_para(ctx, a, FONT_KEY_GOTHIC_28_BOLD, y, bottom, b, accent);
   if (y > 0) y = prv_para(ctx, p, FONT_KEY_GOTHIC_24_BOLD, y - 4, bottom, b, fg);
   if (y > 0) {
     graphics_context_set_stroke_color(ctx, dim);
-    graphics_draw_line(ctx, GPoint(14, y + 1), GPoint(44, y + 1));
+    graphics_draw_line(ctx, GPoint(22, y + 1), GPoint(52, y + 1));
     y += 4;
     int y2 = prv_para(ctx, s, FONT_KEY_GOTHIC_18, y, bottom, b, dim);
     if (y2 < 0) {

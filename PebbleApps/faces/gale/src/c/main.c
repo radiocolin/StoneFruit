@@ -131,18 +131,18 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   char buf[40];
   if (face_settings.show_date) {
     face_date(buf, sizeof(buf), &tm);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(0, 2, w, 22), GTextAlignmentCenter, dim);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, face_row(2, 22), GTextAlignmentCenter, dim);
   }
   face_time(buf, sizeof(buf), &tm);
   face_text(ctx, buf, FONT_KEY_ROBOTO_BOLD_SUBSET_49, GRect(0, 60, w, 56), GTextAlignmentCenter, fg);
   if (face_has_weather()) {
-    face_text(ctx, s_beaufort[force].name, FONT_KEY_GOTHIC_24_BOLD, GRect(0, 114, w, 28), GTextAlignmentCenter,
+    face_text(ctx, s_beaufort[force].name, FONT_KEY_GOTHIC_24_BOLD, face_row(114, 28), GTextAlignmentCenter,
               paper ? face_mix(accent, GColorBlack, 100) : accent);
     snprintf(buf, sizeof(buf), "%s %d %s  ·  %d°", face_compass(face_weather.wind_dir), face_weather.wind,
              face_weather.wind_unit, face_weather.temp);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18, GRect(0, 140, w, 22), GTextAlignmentCenter, dim);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18, face_row(140, 22), GTextAlignmentCenter, dim);
   } else {
-    face_text(ctx, "Waiting for the wind", FONT_KEY_GOTHIC_18, GRect(0, 120, w, 22), GTextAlignmentCenter, dim);
+    face_text(ctx, "Waiting for the wind", FONT_KEY_GOTHIC_18, face_row(120, 22), GTextAlignmentCenter, dim);
   }
 
   // A compass: the arrow points where the wind blows.

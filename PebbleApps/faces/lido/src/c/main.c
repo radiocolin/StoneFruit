@@ -9,8 +9,9 @@
 
 #define CX 100
 #define CY 114
-#define R 96
-#define DISC 86
+// Inside the sides the watch shows.
+#define R 84
+#define DISC 74
 
 static bool s_estimated;
 
@@ -231,7 +232,7 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   Tide tide = prv_tide(now);
   int range = tide.hi - tide.lo;
   int frac = range > 0 ? (tide.now - tide.lo) * 255 / range : 128;
-  int shore = -36 + frac * 96 / 255;
+  int shore = -31 + frac * 83 / 255;
   prv_beach(ctx, c, shore, tm.tm_min, night);
   graphics_context_set_stroke_color(ctx, GColorBlack);
   graphics_draw_circle(ctx, c, DISC);
@@ -239,7 +240,7 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   // A crab, out on the sand, if there's sand to be out on.
   if (shore < 50) {
     int along = (tm.tm_min % 20) * 2 - 20;
-    int p = 62, q = along;
+    int p = 53, q = along;
     GPoint at = GPoint(c.x + (p + q) * 181 / 256, c.y + (q - p) * 181 / 256);
     prv_crab(ctx, at);
   }
@@ -253,14 +254,16 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   prv_lilo(ctx, c, hour, shore > 0);
 
   // The corners: date and weather above, the tide below.
+  // Inside the screen's rounded corners.
   char buf[48];
+  int top = face_inset(10, 14);
   if (face_settings.show_date) {
     face_date(buf, sizeof(buf), &tm);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(4, -4, 110, 22), GTextAlignmentLeft, GColorWhite);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(top, 4, w / 2 - top, 22), GTextAlignmentLeft, GColorWhite);
   }
   if (face_has_weather()) {
     face_weather_line(buf, sizeof(buf));
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(w - 110, -4, 106, 22), GTextAlignmentRight, GColorWhite);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(w / 2, 4, w / 2 - top, 22), GTextAlignmentRight, GColorWhite);
   }
   if (face_settings.opt1) {
     time_t next = tide.rising ? tide.high : tide.low;
@@ -269,18 +272,19 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     bool feet = strcmp(face_weather.wind_unit, "mph") == 0;
     int height = tide.now;
     if (s_estimated) {
-      snprintf(buf, sizeof(buf), "%s, %s at %s (by the moon)", tide.rising ? "Rising" : "Falling",
+      // Estimated from the moon.
+      snprintf(buf, sizeof(buf), "%s, %s ~%s", tide.rising ? "Rising" : "Falling",
                tide.rising ? "high" : "low", when);
     } else if (feet) {
       int tenths = height * 10 / 30;
-      snprintf(buf, sizeof(buf), "%s %s%d.%d ft · %s %s", tide.rising ? "Rising" : "Falling", tenths < 0 ? "-" : "",
+      snprintf(buf, sizeof(buf), "%s%d.%d ft, %s %s", tenths < 0 ? "-" : "",
                (tenths < 0 ? -tenths : tenths) / 10, (tenths < 0 ? -tenths : tenths) % 10, tide.rising ? "high" : "low", when);
     } else {
       int tenths = height / 10;
-      snprintf(buf, sizeof(buf), "%s %s%d.%d m · %s %s", tide.rising ? "Rising" : "Falling", tenths < 0 ? "-" : "",
+      snprintf(buf, sizeof(buf), "%s%d.%d m, %s %s", tenths < 0 ? "-" : "",
                (tenths < 0 ? -tenths : tenths) / 10, (tenths < 0 ? -tenths : tenths) % 10, tide.rising ? "high" : "low", when);
     }
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(0, b.size.h - 22, w, 22), GTextAlignmentCenter, GColorWhite);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, face_row(b.size.h - 30, 22), GTextAlignmentCenter, GColorWhite);
   }
 }
 

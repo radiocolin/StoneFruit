@@ -280,6 +280,25 @@ void face_draw_cond(GContext *ctx, GPoint c, int s, uint8_t cond, GColor fg) {
   }
 }
 
+int face_inset(int y, int h) {
+  const int screen_h = 228;
+  // The row's end nearest the top or bottom edge.
+  int d = y < screen_h - (y + h) ? y : screen_h - (y + h);
+  int inset = FACE_SIDE;
+  if (d < FACE_CORNER) {
+    int dy = FACE_CORNER - (d < 0 ? 0 : d);
+    int curve = FACE_CORNER - (int)astro_sqrt((double)(FACE_CORNER * FACE_CORNER - dy * dy));
+    int corner = FACE_CROP + curve + 2;
+    if (corner > inset) inset = corner;
+  }
+  return inset;
+}
+
+GRect face_row(int y, int h) {
+  int inset = face_inset(y, h);
+  return GRect(inset, y, 200 - 2 * inset, h);
+}
+
 void face_text(GContext *ctx, const char *text, const char *font, GRect box, GTextAlignment align,
                GColor color) {
   graphics_context_set_text_color(ctx, color);

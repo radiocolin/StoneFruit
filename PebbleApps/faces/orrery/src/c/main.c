@@ -6,10 +6,11 @@
 #include "face.h"
 
 #define CX 100
-#define CY 94
-#define RING 84
+// The months' letters stay inside the sides the watch shows.
+#define CY 90
+#define RING 76
 
-static int prv_orbit(int i, bool all) { return all ? 14 + i * 9 : 18 + i * 17; }
+static int prv_orbit(int i, bool all) { return all ? 12 + i * 8 : 17 + i * 16; }
 
 static void prv_draw(Layer *layer, GContext *ctx) {
   GRect b = layer_get_bounds(layer);
@@ -99,23 +100,26 @@ static void prv_draw(Layer *layer, GContext *ctx) {
 
   // The time, the date and the weather, below.
   char buf[32];
-  int y = b.size.h - 44;
+  // Inside the screen's rounded bottom corners: each line as far out as its height allows.
+  int y = b.size.h - 50;
+  int left = face_inset(y + 10, 26);
+  int right = face_inset(y + 22, 14), right2 = face_inset(y + 26, 14);
   face_time(buf, sizeof(buf), &tm);
-  face_text(ctx, buf, FONT_KEY_LECO_32_BOLD_NUMBERS, GRect(4, y + 4, 110, 40), GTextAlignmentLeft, GColorWhite);
+  face_text(ctx, buf, FONT_KEY_LECO_32_BOLD_NUMBERS, GRect(left, y + 4, 110, 40), GTextAlignmentLeft, GColorWhite);
   if (face_settings.show_date) {
     face_date(buf, sizeof(buf), &tm);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(100, y + 2, w - 104, 22), GTextAlignmentRight, ink);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(100, y + 2, w - 100 - right, 22), GTextAlignmentRight, ink);
   }
   if (face_has_weather()) {
     face_weather_line(buf, sizeof(buf));
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18, GRect(96, y + 20, w - 100, 22), GTextAlignmentRight, ink);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18, GRect(96, y + 20, w - 96 - right2, 22), GTextAlignmentRight, ink);
   } else if (face_settings.opt3) {
     // Days until the next equinox or solstice.
     double sun = astro_sun(d).lon;
     double next = astro_floor(sun / 90 + 1) * 90;
     snprintf(buf, sizeof(buf), "%s in %dd", ((int)next % 360) == 0 ? "Equinox" : ((int)next % 180) == 0 ? "Equinox" : "Solstice",
              (int)(astro_days_until_sun_lon(d, next) + 0.5));
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18, GRect(96, y + 20, w - 100, 22), GTextAlignmentRight, ink);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18, GRect(96, y + 20, w - 96 - right2, 22), GTextAlignmentRight, ink);
   }
 }
 
