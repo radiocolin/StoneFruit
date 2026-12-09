@@ -1,11 +1,11 @@
-#if DEBUG
+#if DEBUG && targetEnvironment(simulator)
 import Foundation
 import ImageIO
 import UserNotifications
 import SwiftUI
 
-/// Debug builds only: drives the watch from a shell, for testing in the
-/// simulator. Commands are lines appended to `Documents/commands.txt` in the
+/// Debug builds in the simulator only: drives the watch from a shell. On a watch its polling
+/// would cost battery for nothing. Commands are lines appended to `Documents/commands.txt` in the
 /// app's data container (`xcrun simctl get_app_container <sim> <bundle> data`):
 ///
 ///     click back|up|select|down

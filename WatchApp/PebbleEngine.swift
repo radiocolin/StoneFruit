@@ -212,6 +212,8 @@ final class PebbleEngine {
     func button(_ button: Button, pressed: Bool) {
         #if DEBUG
         print("button: \(button) \(pressed ? "down" : "up")")
+        #endif
+        #if DEBUG && targetEnvironment(simulator)
         DebugCommands.record("button \(button) \(pressed ? "down" : "up")")
         #endif
         pbl_embed_button(Int32(button.rawValue), pressed)

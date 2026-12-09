@@ -24,6 +24,8 @@ final class AppDelegate: NSObject, WKApplicationDelegate {
             CompanionReceiver.shared.activate()
             #if DEBUG
             setvbuf(stdout, nil, _IOLBF, 0)
+            #endif
+            #if DEBUG && targetEnvironment(simulator)
             DebugCommands.start()
             #endif
         }
