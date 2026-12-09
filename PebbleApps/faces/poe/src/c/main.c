@@ -2,6 +2,7 @@
 #include <pebble.h>
 #include "astro.h"
 #include "face.h"
+#include "health.h"
 
 #define CELL 40
 #define LEFT_X 4
@@ -639,7 +640,10 @@ static void draw(Layer *layer, GContext *ctx) {
   }
   if (weather_text[0]) {
     shadowed_text(ctx, weather_text, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD), GRect(0, y, bounds.size.w, 24), 1);
+    y += 20;
   }
+  face_draw_health(ctx, GRect(0, y, bounds.size.w, 24), FONT_KEY_GOTHIC_18_BOLD, GTextAlignmentCenter, GColorWhite,
+                   GColorRed, GColorBlack);
 }
 
 // ── Behaviour ─────────────────────────────────────────────────────────────

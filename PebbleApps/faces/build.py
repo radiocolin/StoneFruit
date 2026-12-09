@@ -38,8 +38,11 @@ MESSAGE_KEYS = [
     "Request", "Temp", "TempLow", "TempHigh", "TempC", "Cond", "Wind", "WindKph", "WindDir",
     "WindUnit", "Humidity", "Precip", "HourlyStart", "HourlyTemp", "HourlyPrecip", "City",
     "Lat", "Lon", "Clock", "ShowDate", "DateFormat", "ShowWeather", "Theme", "Opt1", "Opt2",
-    "Opt3", "TideStart", "TideLevels",
+    "Opt3", "TideStart", "TideLevels", "ShowSteps", "ShowHeartRate",
 ]
+
+# Faces that show steps and heart rate, from common/health.h.
+HEALTH = {"solar", "forecast", "gale", "almanac", "poe"}
 
 CMAKE = """cmake_minimum_required(VERSION 3.20)
 find_package(PebbleSDK REQUIRED HINTS $ENV{PEBBLE_SDK})
@@ -68,6 +71,9 @@ def package(directory, name, uuid):
             "resources": {"media": []},
         },
     }
+    if directory in HEALTH:
+        result["pebble"]["capabilities"].append("health")
+        result["pebble"]["usesPermissions"] = ["Health"]
     if directory == "poe":
         sheets = ["poe", "poe_tumble", "poe_roll", "poe_graze", "poe_friend", "poe_fire", "poe_ufo", "poe_bath"]
         result["pebble"]["resources"]["media"] = [

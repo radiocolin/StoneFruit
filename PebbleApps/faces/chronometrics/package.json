@@ -50,7 +50,9 @@
       "Opt2",
       "Opt3",
       "TideStart",
-      "TideLevels"
+      "TideLevels",
+      "ShowSteps",
+      "ShowHeartRate"
     ],
     "resources": {
       "media": []

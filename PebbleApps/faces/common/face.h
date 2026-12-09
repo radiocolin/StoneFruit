@@ -16,6 +16,7 @@ typedef struct {
   uint8_t show_weather;
   uint8_t theme;         // each face's own
   uint8_t opt1, opt2, opt3;
+  uint8_t show_steps, show_hr;  // faces with health.h
 } FaceSettings;
 
 #define FACE_HOURS 12

@@ -13,10 +13,18 @@ var COMMON_OPTIONS = [
   {key: 'Units', label: 'Units', type: 'select', options: [[0, 'Automatic'], [1, '°F and mph'], [2, '°C and km/h']]}
 ];
 
-var WATCH_KEYS = ['Clock', 'ShowDate', 'DateFormat', 'ShowWeather', 'Theme', 'Opt1', 'Opt2', 'Opt3'];
+// Faces with FACE.health show today's steps and the heart rate, when these are on.
+var HEALTH_OPTIONS = [
+  {section: 'Health'},
+  {key: 'ShowSteps', label: 'Steps today', type: 'toggle'},
+  {key: 'ShowHeartRate', label: 'Heart rate', type: 'toggle', note: 'From the last 15 minutes. Needs Pebble Health on.'}
+];
+
+var WATCH_KEYS = ['Clock', 'ShowDate', 'DateFormat', 'ShowWeather', 'Theme', 'Opt1', 'Opt2', 'Opt3', 'ShowSteps',
+  'ShowHeartRate'];
 
 function faceSettings() {
-  var s = {Clock: 0, ShowDate: 1, DateFormat: 0, ShowWeather: 1, Units: 0, Theme: 0, Opt1: 1, Opt2: 1, Opt3: 0};
+  var s = {Clock: 0, ShowDate: 1, DateFormat: 0, ShowWeather: 1, Units: 0, Theme: 0, Opt1: 1, Opt2: 1, Opt3: 0, ShowSteps: 0, ShowHeartRate: 0};
   var k;
   for (k in FACE.defaults) s[k] = FACE.defaults[k];
   try {
@@ -172,7 +180,7 @@ function configURL() {
   var s = faceSettings();
   var rows = '';
   var open = false;
-  COMMON_OPTIONS.concat(FACE.options).forEach(function (o) {
+  COMMON_OPTIONS.concat(FACE.health ? HEALTH_OPTIONS : [], FACE.options).forEach(function (o) {
     if (o.section) {
       if (open) rows += '</div>';
       rows += '<h2>' + esc(o.section) + '</h2><div class="group">';

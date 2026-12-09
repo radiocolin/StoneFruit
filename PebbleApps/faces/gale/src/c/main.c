@@ -3,6 +3,7 @@
 // they blow for a few seconds. Its force on the Beaufort scale, in words.
 #include <pebble.h>
 #include "astro.h"
+#include "health.h"
 #include "face.h"
 
 #define STREAKS 64
@@ -113,7 +114,7 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   int len = 3 + (kph > 60 ? 60 : kph) * 2 / 3;
   GColor tail = paper ? face_mix(accent, GColorWhite, 120) : face_mix(accent, GColorBlack, 150);
   GColor head = paper ? face_mix(accent, GColorBlack, 80) : accent;
-  GRect hole = GRect(10, 58, w - 20, 112);
+  GRect hole = GRect(10, 58, w - 20, face_health_shown() ? 126 : 112);
   for (int i = 0; i < STREAKS; i++) {
     GPoint p = GPoint(s_streaks[i].x / 16, s_streaks[i].y / 16);
     if (grect_contains_point(&hole, &p)) continue;
@@ -144,6 +145,9 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   } else {
     face_text(ctx, "Waiting for the wind", FONT_KEY_GOTHIC_18, face_row(120, 22), GTextAlignmentCenter, dim);
   }
+
+  face_draw_health(ctx, face_row(164, 20), FONT_KEY_GOTHIC_18, GTextAlignmentCenter, dim,
+                   paper ? GColorRed : GColorFolly, GColorClear);
 
   // A compass: the arrow points where the wind blows.
   if (face_settings.opt2 && face_has_weather()) {

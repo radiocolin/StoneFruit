@@ -3,6 +3,7 @@
 // day, orange and violet at dusk, stars at night.
 #include <pebble.h>
 #include "astro.h"
+#include "health.h"
 #include "face.h"
 
 #define SAMPLES 49
@@ -178,7 +179,9 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     int x = (w - size.w - 22) / 2;
     face_draw_cond(ctx, GPoint(x + 8, y + 12), 16, face_weather.cond, dim);
     face_text(ctx, buf, FONT_KEY_GOTHIC_18, GRect(x + 22, y, size.w + 4, 22), GTextAlignmentLeft, dim);
+    y += 20;
   }
+  face_draw_health(ctx, GRect(0, y, w, 22), FONT_KEY_GOTHIC_18, GTextAlignmentCenter, dim, GColorFolly, GColorClear);
 
   // Sunrise, the length of the day, and sunset.
   // Inside the screen's rounded bottom corners.

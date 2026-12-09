@@ -4,6 +4,7 @@
 #include <pebble.h>
 #include "astro.h"
 #include "face.h"
+#include "health.h"
 
 static const char *s_numbers[] = {"twelve", "one", "two", "three", "four", "five", "six",
                                   "seven", "eight", "nine", "ten", "eleven"};
@@ -183,6 +184,13 @@ static void prv_draw(Layer *layer, GContext *ctx) {
         if (*c == '.') { c[1] = 0; break; }
       }
       y2 = prv_para(ctx, s, FONT_KEY_GOTHIC_18, y, bottom, b, dim);
+    }
+    // Steps and heart rate, which are off unless asked for, before the season.
+    char body[96];
+    face_health_words(body, sizeof(body));
+    if (y2 > 0 && body[0]) {
+      int y3 = prv_para(ctx, body, FONT_KEY_GOTHIC_18, y2 - 4, bottom, b, dim);
+      if (y3 > 0) y2 = y3;
     }
     if (y2 > 0 && season[0]) prv_para(ctx, season, FONT_KEY_GOTHIC_18, y2 - 4, bottom, b, dim);
   }

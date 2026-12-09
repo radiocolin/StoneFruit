@@ -49,10 +49,12 @@ static void prv_inbox(DictionaryIterator *it, void *context) {
   bool settings = false, weather = false;
   uint8_t *fields[] = {&face_settings.clock, &face_settings.show_date, &face_settings.date_format,
                        &face_settings.show_weather, &face_settings.theme, &face_settings.opt1,
-                       &face_settings.opt2, &face_settings.opt3};
+                       &face_settings.opt2, &face_settings.opt3, &face_settings.show_steps,
+                       &face_settings.show_hr};
   uint32_t keys[] = {MESSAGE_KEY_Clock, MESSAGE_KEY_ShowDate, MESSAGE_KEY_DateFormat,
                      MESSAGE_KEY_ShowWeather, MESSAGE_KEY_Theme, MESSAGE_KEY_Opt1,
-                     MESSAGE_KEY_Opt2, MESSAGE_KEY_Opt3};
+                     MESSAGE_KEY_Opt2, MESSAGE_KEY_Opt3, MESSAGE_KEY_ShowSteps,
+                     MESSAGE_KEY_ShowHeartRate};
   for (size_t i = 0; i < ARRAY_LENGTH(keys); i++) {
     if (prv_int(it, keys[i], &v)) { *fields[i] = (uint8_t)v; settings = true; }
   }

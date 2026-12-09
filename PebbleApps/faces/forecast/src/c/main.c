@@ -3,6 +3,7 @@
 // chance of rain, so the hour hand sweeps into the weather to come.
 #include <pebble.h>
 #include "face.h"
+#include "health.h"
 
 #define CX 100
 #define CY 114
@@ -102,6 +103,9 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     face_date(buf, sizeof(buf), &tm);
     face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(CX - 50, CY - 50, 100, 22), GTextAlignmentCenter, dim);
   }
+
+  face_draw_health(ctx, GRect(CX - 50, CY + 40, 100, 18), FONT_KEY_GOTHIC_14_BOLD, GTextAlignmentCenter, dim,
+                   GColorFolly, GColorClear);
 
   // The hands.
   double minute = tm.tm_min * 6 + tm.tm_sec * 0.1;
