@@ -59,6 +59,7 @@ struct MyAppsView: View {
     let link: WatchLink
     @State private var library = AppLibrary.shared
     @State private var updater = AppUpdater.shared
+    @State private var sync = WatchSync.shared
     @State private var importing = false
     @State private var arranging = false
 
@@ -95,6 +96,35 @@ struct MyAppsView: View {
                                     }
                             }
                         }
+                    }
+                }
+                let watchOnly = sync.watchOnly
+                if !watchOnly.isEmpty {
+                    Section {
+                        ForEach(watchOnly) { app in
+                            HStack(spacing: 12) {
+                                Image(systemName: app.isWatchface ? "clock" : "app")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 40, height: 40)
+                                    .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(app.name).lineLimit(1)
+                                    Text([app.isWatchface ? "Watchface" : "App", app.version.map { "v\($0)" }]
+                                        .compactMap { $0 }.joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .swipeActions {
+                                Button("Remove", systemImage: "trash", role: .destructive) {
+                                    sync.removeFromWatch(app)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Only on your watch")
+                    } footer: {
+                        Text("These aren't in the store, so your iPhone has no copy. Swipe to remove one from your watch.")
                     }
                 }
                 let missing = library.missingBundled

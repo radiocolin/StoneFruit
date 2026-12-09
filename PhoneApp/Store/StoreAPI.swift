@@ -166,6 +166,21 @@ enum StoreAPI {
         try await get(url(source, "v1/apps/id/\(id)"), as: Page.self).data.first
     }
 
+    /// The store app with a UUID, from either store, with its release.
+    static func find(uuid: UUID) async -> (StoreSource, StoreApp)? {
+        let key = uuid.uuidString.lowercased()
+        for source in StoreSource.all {
+            for kind in [StoreKind.watchfaces, .apps] {
+                guard let hit = try? await search(source, query: key, kind: kind)
+                    .first(where: { $0.uuid?.lowercased() == key }) else { continue }
+                if let full = try? await app(source, id: hit.id), full.latest_release?.pbw_file != nil {
+                    return (source, full)
+                }
+            }
+        }
+        return nil
+    }
+
     static func search(_ source: StoreSource, query: String, kind: StoreKind) async throws -> [StoreApp] {
         var req = URLRequest(url: URL(string: "https://\(source.searchHost)/1/indexes/\(source.algoliaIndex)/query")!)
         req.httpMethod = "POST"

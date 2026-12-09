@@ -81,6 +81,9 @@ targets:
     sources:
       - WatchApp
       - Shared
+      # The apps that come with StoneFruit, which the watch puts on a new Pebble itself.
+      - path: PhoneApp/Samples
+        buildPhase: resources
       # Runs Pebble apps' JavaScript on the watch (WatchApp/PKJS).
       - path: ThirdParty/quickjs
         compilerFlags: ["-w"]

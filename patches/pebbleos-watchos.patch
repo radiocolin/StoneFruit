@@ -894,7 +894,7 @@ index 4d0c5eb..3b3aeb9 100644
  #endif
    tick_timer_service_init();
 diff --git a/pebble/samsa/samsa_pbw.c b/pebble/samsa/samsa_pbw.c
-index 0cb6d05..75317f8 100644
+index 0cb6d05..a4b43b7 100644
 --- a/pebble/samsa/samsa_pbw.c
 +++ b/pebble/samsa/samsa_pbw.c
 @@ -12,6 +12,7 @@
@@ -938,7 +938,7 @@ index 0cb6d05..75317f8 100644
      PBL_LOG_INFO("Installed %s as app %" PRId32, install->info.name, install->id);
      if (install->info.flags & PROCESS_INFO_WATCH_FACE) {
        watchface_set_default_install_id(install->id);
-@@ -477,12 +485,76 @@ static void prv_install_isr(void *arg) {
+@@ -477,12 +485,87 @@ static void prv_install_isr(void *arg) {
    }
  }
  
@@ -958,10 +958,13 @@ index 0cb6d05..75317f8 100644
 +// What the host keeps of the watch: the installed apps, and the flash
 +
 +typedef struct {
-+  uint8_t *uuids;
++  uint8_t *records;
 +  size_t count;
 +  size_t capacity;
 +} AppList;
++
++_Static_assert(SAMSA_APP_RECORD_NAME + APP_NAME_SIZE_BYTES == SAMSA_APP_RECORD_SIZE,
++               "app record size");
 +
 +static void prv_count_app(AppInstallId install_id, AppDBEntry *entry, void *data) {
 +  ((AppList *)data)->capacity++;
@@ -970,7 +973,15 @@ index 0cb6d05..75317f8 100644
 +static void prv_add_app(AppInstallId install_id, AppDBEntry *entry, void *data) {
 +  AppList *list = data;
 +  if (list->count < list->capacity) {
-+    memcpy(&list->uuids[list->count++ * sizeof(Uuid)], &entry->uuid, sizeof(Uuid));
++    uint8_t *r = &list->records[list->count++ * SAMSA_APP_RECORD_SIZE];
++    memset(r, 0, SAMSA_APP_RECORD_SIZE);
++    memcpy(r, &entry->uuid, sizeof(Uuid));
++    for (int i = 0; i < 4; i++) {
++      r[SAMSA_APP_RECORD_FLAGS + i] = (uint8_t)(entry->info_flags >> (8 * i));
++    }
++    r[SAMSA_APP_RECORD_VERSION] = entry->app_version.major;
++    r[SAMSA_APP_RECORD_VERSION + 1] = entry->app_version.minor;
++    strncpy((char *)&r[SAMSA_APP_RECORD_NAME], entry->name, APP_NAME_SIZE_BYTES - 1);
 +  }
 +}
 +
@@ -978,14 +989,14 @@ index 0cb6d05..75317f8 100644
 +static void prv_list_apps(void *data) {
 +  AppList list = {};
 +  app_db_enumerate_entries(prv_count_app, &list);
-+  list.uuids = list.capacity ? pbl_malloc(list.capacity * sizeof(Uuid)) : nullptr;
-+  if (list.capacity && !list.uuids) {
++  list.records = list.capacity ? pbl_malloc(list.capacity * SAMSA_APP_RECORD_SIZE) : nullptr;
++  if (list.capacity && !list.records) {
 +    PBL_LOG_ERR("No memory to list %zu apps", list.capacity);
 +    return;
 +  }
 +  app_db_enumerate_entries(prv_add_app, &list);
-+  samsa_pbw_apps_listed(list.uuids, list.count);
-+  pbl_free(list.uuids);
++  samsa_pbw_apps_listed(list.records, list.count);
++  pbl_free(list.records);
 +}
 +
 +static void prv_snapshot_taken(const void *data, size_t len, void *ctx) {
@@ -1017,7 +1028,7 @@ index 0cb6d05..75317f8 100644
 +  pbl_posix_irq_run(prv_work_isr, (void *)prv_snapshot);
 +}
 diff --git a/pebble/samsa/samsa_pbw_bottom.c b/pebble/samsa/samsa_pbw_bottom.c
-index 65a3cec..79b566b 100644
+index 65a3cec..1e16f0c 100644
 --- a/pebble/samsa/samsa_pbw_bottom.c
 +++ b/pebble/samsa/samsa_pbw_bottom.c
 @@ -9,8 +9,10 @@
@@ -1128,9 +1139,9 @@ index 65a3cec..79b566b 100644
 +  posix_host_wake();
 +}
 +
-+void samsa_pbw_apps_listed(const uint8_t *uuids, size_t count) {
++void samsa_pbw_apps_listed(const uint8_t *apps, size_t count) {
 +  if (s_apps_cb) {
-+    s_apps_cb(uuids, (int)count, s_apps_ctx);
++    s_apps_cb(apps, (int)count, s_apps_ctx);
 +  }
 +}
 +
@@ -1152,7 +1163,7 @@ index 65a3cec..79b566b 100644
 +  }
 +}
 +#else
-+void samsa_pbw_apps_listed(const uint8_t *uuids, size_t count) {
++void samsa_pbw_apps_listed(const uint8_t *apps, size_t count) {
 +}
 +
 +void samsa_flash_snapshot_taken(const void *data, size_t len) {
@@ -1180,10 +1191,10 @@ index 65a3cec..79b566b 100644
  }
  #endif
 diff --git a/pebble/samsa/samsa_pbw_bottom.h b/pebble/samsa/samsa_pbw_bottom.h
-index 5324e9f..723c6f7 100644
+index 5324e9f..b10ea30 100644
 --- a/pebble/samsa/samsa_pbw_bottom.h
 +++ b/pebble/samsa/samsa_pbw_bottom.h
-@@ -9,9 +9,26 @@
+@@ -9,9 +9,34 @@
  // Installing a .pbw from the host: the bottom half reads it, from a file or
  // from the page, and offers it to the firmware.
  
@@ -1203,8 +1214,16 @@ index 5324e9f..723c6f7 100644
 +//! samsa_pbw_apps_listed(), as it does after every install.
 +void samsa_pbw_list_apps(void);
 +
-+//! The UUIDs of the installed apps, 16 bytes each. On a firmware task.
-+void samsa_pbw_apps_listed(const uint8_t *uuids, size_t count);
++//! One installed app, as samsa_pbw_apps_listed() gives it: the UUID, the
++//! process info flags (little-endian), the app's major and minor version, two
++//! zero bytes, and its name, NUL-terminated.
++#define SAMSA_APP_RECORD_SIZE 120
++#define SAMSA_APP_RECORD_FLAGS 16
++#define SAMSA_APP_RECORD_VERSION 20
++#define SAMSA_APP_RECORD_NAME 24
++
++//! The installed apps, SAMSA_APP_RECORD_SIZE bytes each. On a firmware task.
++void samsa_pbw_apps_listed(const uint8_t *apps, size_t count);
 +
 +//! Asks the firmware for a snapshot of its flash: it answers with
 +//! samsa_flash_snapshot_taken().
@@ -2090,10 +2109,10 @@ index 0000000..79d2bed
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 0000000..d6c4487
+index 0000000..24623b3
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,182 @@
+@@ -0,0 +1,185 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -2260,9 +2279,12 @@ index 0000000..d6c4487
 +//! Installs a .pbw without launching it or making a watchface the default, as when restoring.
 +bool pbl_embed_install_pbw_quietly(const void *data, size_t len);
 +
-+//! The installed apps: @p count UUIDs, 16 bytes each. Called on a firmware thread after
-+//! pbl_embed_list_apps() and after every install, whether it worked or not.
-+typedef void (*pbl_embed_apps_cb)(const uint8_t *uuids, int count, void *ctx);
++//! The installed apps: @p count records of PBL_EMBED_APP_RECORD_SIZE bytes, each the app's
++//! UUID (16 bytes), its process info flags (uint32, little-endian; bit 0, a watchface), its
++//! major and minor version, two zero bytes, and its name, NUL-terminated. Called on a firmware
++//! thread after pbl_embed_list_apps() and after every install, whether it worked or not.
++#define PBL_EMBED_APP_RECORD_SIZE 120
++typedef void (*pbl_embed_apps_cb)(const uint8_t *apps, int count, void *ctx);
 +void pbl_embed_set_apps_callback(pbl_embed_apps_cb cb, void *ctx);
 +void pbl_embed_list_apps(void);
 +

@@ -183,6 +183,9 @@ final class CompanionReceiver: NSObject {
                 }
             }
             return reply
+        case CompanionKeys.report:
+            WatchSettings.shared.publish()
+            return ["ok": true]
         case CompanionKeys.backupNow:
             WatchState.shared.backUp(force: true)
             return ["ok": true]

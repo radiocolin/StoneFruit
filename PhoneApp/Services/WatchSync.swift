@@ -19,6 +19,31 @@ final class WatchSync {
 
     /// The apps PebbleOS says it has, once the watch has said.
     private(set) var watchApps: Set<UUID>?
+    /// What the watch says of each of them.
+    private(set) var watchInfo: [UUID: WatchApp] = [:]
+
+    struct WatchApp: Codable, Identifiable, Hashable {
+        let id: UUID
+        let name: String
+        let isWatchface: Bool
+        let version: String?
+    }
+
+    /// Apps on the watch that My Apps doesn't have, and couldn't get from the store: they can
+    /// only be removed.
+    var watchOnly: [WatchApp] {
+        guard let watchApps else { return [] }
+        return watchApps.filter { AppLibrary.shared.app($0) == nil && !adopting.contains($0) }
+            .map { watchInfo[$0] ?? WatchApp(id: $0, name: "Unknown app", isWatchface: false, version: nil) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Apps on the watch being fetched from the store, and those the store didn't have.
+    private var adopting: Set<UUID> = []
+    private var notInStore: Set<UUID> {
+        get { Set((defaults.stringArray(forKey: Self.notInStoreKey) ?? []).compactMap(UUID.init(uuidString:))) }
+        set { defaults.set(newValue.map(\.uuidString), forKey: Self.notInStoreKey) }
+    }
     private(set) var backup: Backup?
 
     struct Backup: Codable {
@@ -31,6 +56,36 @@ final class WatchSync {
     private static let wantedKey = "watch.wantedApps"
     private static let offeredKey = "watch.restoreOffered"
     private static let backupInfoKey = "watch.backup"
+    private static let notInStoreKey = "watch.notInStore"
+    private static let deletedKey = "watch.deleted"
+    private static let offeredAppsKey = "watch.offeredApps"
+
+    /// Apps new to My Apps, to send the watch if it doesn't have them when it next reports.
+    private var offered: Set<UUID> {
+        get { Set((defaults.stringArray(forKey: Self.offeredAppsKey) ?? []).compactMap(UUID.init(uuidString:))) }
+        set { defaults.set(newValue.map(\.uuidString), forKey: Self.offeredAppsKey) }
+    }
+
+    func offer(_ uuids: [UUID]) {
+        offered.formUnion(uuids)
+    }
+
+    private func sendOffered(_ apps: Set<UUID>) {
+        let send = offered.subtracting(apps).compactMap { AppLibrary.shared.app($0) }
+        offered = []
+        for app in send {
+            wanted.insert(app.uuid)
+            WatchLink.shared.send(app, quiet: true)
+        }
+    }
+
+    /// Apps taken off the watch that it may still list, until it says they're gone: a report
+    /// from before mustn't bring them back.
+    private var deleted: Set<UUID> {
+        get { Set((defaults.stringArray(forKey: Self.deletedKey) ?? []).compactMap(UUID.init(uuidString:))) }
+        set { defaults.set(newValue.map(\.uuidString), forKey: Self.deletedKey) }
+    }
+    private static let infoKey = "watch.appInfo"
 
     /// The Pebble the iPhone last knew.
     private var flashID: String? {
@@ -66,6 +121,10 @@ final class WatchSync {
     private static var previousURL: URL { backupDir.appendingPathComponent("pebble-previous.sfbak") }
 
     private init() {
+        if let data = defaults.data(forKey: Self.infoKey),
+           let saved = try? JSONDecoder().decode([WatchApp].self, from: data) {
+            watchInfo = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        }
         if let data = defaults.data(forKey: Self.backupInfoKey),
            FileManager.default.fileExists(atPath: Self.backupURL.path) {
             backup = try? JSONDecoder().decode(Backup.self, from: data)
@@ -87,8 +146,10 @@ final class WatchSync {
 
     /// Taken off the watch.
     func removed(_ uuid: UUID) {
+        deleted.insert(uuid)
         wanted.remove(uuid)
         watchApps?.remove(uuid)
+        watchInfo[uuid] = nil
     }
 
     // MARK: The watch's report
@@ -103,15 +164,27 @@ final class WatchSync {
         let watchSettings = context[CompanionKeys.settings] as? [String: Data] ?? [:]
         let fresh = context[CompanionKeys.fresh] as? Bool ?? false
         let reset = context[CompanionKeys.reset] as? Bool ?? false
-        let apps = (context[CompanionKeys.apps] as? [String]).map { Set($0.compactMap(UUID.init(uuidString:))) }
-        if let apps { watchApps = apps }
+        let reported = (context[CompanionKeys.apps] as? [String]).map { Set($0.compactMap(UUID.init(uuidString:))) }
+        if let reported { deleted = deleted.intersection(reported) }
+        let apps = reported?.subtracting(deleted)
+        if let apps {
+            watchApps = apps
+            remember(context[CompanionKeys.appInfo] as? [[String: Any]] ?? [])
+        }
 
         if id != flashID {
             guard let known = flashID else {
-                // The first report: this is how the watch is.
+                // The first report, once it says which apps it has: My Apps and the watch get
+                // each other's, so both have them all.
+                guard let apps else { return true }
                 flashID = id
-                if let apps { wanted = apps }
-                log("first report from the watch")
+                let library = Set(AppLibrary.shared.apps.filter { !$0.isPluginOnly }.map(\.uuid))
+                wanted = apps.union(library)
+                let missing = library.subtracting(apps).compactMap { AppLibrary.shared.app($0) }
+                log("first report from the watch: \(missing.count) apps to send it")
+                for app in missing { WatchLink.shared.send(app, quiet: true) }
+                offered = []
+                adopt(apps)
                 return true
             }
             if fresh {
@@ -136,7 +209,54 @@ final class WatchSync {
             // The same Pebble: what it has is the truth, with what's still on its way.
             wanted = apps.union(WatchLink.shared.pendingInstalls)
         }
+        if let apps {
+            adopt(apps)
+            sendOffered(apps)
+        }
         return true
+    }
+
+    private func remember(_ info: [[String: Any]]) {
+        for app in info {
+            guard let id = (app[CompanionKeys.identifier] as? String).flatMap(UUID.init(uuidString:)) else { continue }
+            watchInfo[id] = WatchApp(id: id, name: app[CompanionKeys.name] as? String ?? "App",
+                                     isWatchface: app[CompanionKeys.watchface] as? Bool ?? false,
+                                     version: app[CompanionKeys.version] as? String)
+        }
+        if let watchApps { watchInfo = watchInfo.filter { watchApps.contains($0.key) } }
+        if let data = try? JSONEncoder().encode(Array(watchInfo.values)) { defaults.set(data, forKey: Self.infoKey) }
+    }
+
+    /// Puts the watch's apps that My Apps lacks into it: those included with StoneFruit from
+    /// the app, others from the store, by UUID. What neither has stays listed as on the watch.
+    private func adopt(_ apps: Set<UUID>) {
+        let library = AppLibrary.shared
+        for uuid in apps where library.app(uuid) == nil && !adopting.contains(uuid) {
+            if let bundled = AppLibrary.bundled.first(where: { $0.uuid == uuid }) {
+                _ = library.addBundled(bundled)
+                continue
+            }
+            guard !notInStore.contains(uuid) else { continue }
+            adopting.insert(uuid)
+            Task {
+                defer { adopting.remove(uuid) }
+                guard let (source, app) = await StoreAPI.find(uuid: uuid),
+                      let pbw = try? await StoreAPI.downloadPBW(app),
+                      let entry = try? AppLibrary.shared.add(pbw: pbw, storeID: app.id, storeSource: source.id,
+                                                             iconURL: app.iconURL) else {
+                    notInStore.insert(uuid)
+                    return log("\(watchInfo[uuid]?.name ?? uuid.uuidString) isn't in the store")
+                }
+                AppUpdater.shared.installed(entry)
+                log("added \(entry.name) from the store, as it's on the watch")
+            }
+        }
+    }
+
+    /// Takes an app off the watch that My Apps doesn't have.
+    func removeFromWatch(_ app: WatchApp) {
+        WatchLink.shared.deliver([CompanionKeys.kind: CompanionKeys.appDelete, CompanionKeys.identifier: app.id.uuidString])
+        removed(app.id)
     }
 
     /// Fills in a Pebble the iPhone hasn't seen: restored from an older backup, or new.

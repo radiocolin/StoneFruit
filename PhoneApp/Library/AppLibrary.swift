@@ -207,9 +207,9 @@ final class AppLibrary {
     /// Adds each app that comes with StoneFruit once, the first time this version has it; one
     /// removed later stays removed until it's added again from My Apps. An included app still in
     /// the library takes this version's build, so reinstalling it sends the current one. Returns
-    /// the apps added or updated.
+    /// the apps added, and those updated.
     @discardableResult
-    func addIncludedApps() -> [PebbleApp] {
+    func addIncludedApps() -> (added: [PebbleApp], updated: [PebbleApp]) {
         let defaults = UserDefaults.standard
         var added = Set(defaults.stringArray(forKey: Self.addedKey) ?? [])
         if defaults.bool(forKey: "library.includedAdded") && added.isEmpty {
@@ -217,6 +217,7 @@ final class AppLibrary {
             added.insert("5F0E5D3C-7A1B-4E8E-9B0A-570E5F7A11FE")
         }
         var new: [PebbleApp] = []
+        var updated: [PebbleApp] = []
         for bundled in Self.bundled where !added.contains(bundled.uuid.uuidString) {
             added.insert(bundled.uuid.uuidString)
             if let app = addBundled(bundled) { new.append(app) }
@@ -226,11 +227,11 @@ final class AppLibrary {
                   let current = try? Data(contentsOf: bundled.url),
                   current != (try? Data(contentsOf: pbwURL(for: bundled.uuid))),
                   let app = addBundled(bundled) else { continue }
-            new.append(app)
+            updated.append(app)
         }
         defaults.set(Array(added).sorted(), forKey: Self.addedKey)
         defaults.set(true, forKey: "library.includedAdded")
-        return new
+        return (new, updated)
     }
 
     /// Adds an app that comes with StoneFruit to the library.

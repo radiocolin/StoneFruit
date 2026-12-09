@@ -26,8 +26,14 @@ final class WatchState {
     }
 
     private var identity = Identity(id: UUID().uuidString, fresh: false, reset: false)
-    /// The apps PebbleOS has installed, once it has said.
+    /// The apps PebbleOS has installed, once it has said, by UUID.
     private(set) var apps: [String]?
+    /// Their names, whether each is a watchface, and their versions, for the iPhone to list
+    /// those it doesn't have.
+    private var appInfo: [[String: Any]] = []
+    /// The apps that come with StoneFruit, still to go on a new Pebble; the StoneFruit face
+    /// last, which opens it.
+    private var defaults: [URL] = []
     /// A backup from the iPhone, waiting for the person to restore it or not.
     private(set) var offer: (file: URL, date: Date)?
     /// Restoring is chosen: StoneFruit has to be opened again.
@@ -58,6 +64,7 @@ final class WatchState {
                 try? fm.removeItem(at: Self.dir.appendingPathComponent("retained.bin"))
                 identity = Identity(id: UUID().uuidString, fresh: false, reset: false)
                 save()
+                try? fm.removeItem(at: Self.erasedURL)
                 log("restored from the iPhone's backup")
                 return
             } catch {
@@ -74,6 +81,7 @@ final class WatchState {
         identity = Identity(id: UUID().uuidString, fresh: empty, reset: empty && fm.fileExists(atPath: Self.erasedURL.path))
         try? fm.removeItem(at: Self.erasedURL)
         save()
+        if empty { defaults = Self.bundledApps() }
         log(empty ? "new Pebble\(identity.reset ? ", erased on purpose" : "")" : "Pebble from before")
     }
 
@@ -90,12 +98,17 @@ final class WatchState {
 
     func start() {
         let ctx = Unmanaged.passUnretained(self).toOpaque()
-        pbl_embed_set_apps_callback({ uuids, count, _ in
-            var list: [String] = []
+        pbl_embed_set_apps_callback({ records, count, _ in
+            var list: [[String: Any]] = []
+            let size = Int(PBL_EMBED_APP_RECORD_SIZE)
             for i in 0 ..< Int(count) {
-                let b = UnsafeBufferPointer(start: uuids! + 16 * i, count: 16)
-                list.append(UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
-                                        b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15])).uuidString)
+                let r = UnsafeBufferPointer(start: records! + size * i, count: size)
+                let uuid = UUID(uuid: (r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7],
+                                       r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15]))
+                let flags = (0 ..< 4).reduce(UInt32(0)) { $0 | UInt32(r[16 + $1]) << (8 * $1) }
+                let name = String(decoding: r[24...].prefix { $0 != 0 }, as: UTF8.self)
+                list.append([CompanionKeys.identifier: uuid.uuidString, CompanionKeys.name: name,
+                             CompanionKeys.watchface: flags & 1 != 0, CompanionKeys.version: "\(r[20]).\(r[21])"])
             }
             Task { @MainActor in WatchState.shared.appsListed(list) }
         }, ctx)
@@ -106,6 +119,32 @@ final class WatchState {
             Task { @MainActor in WatchState.shared.snapshotTaken(archive) }
         }, ctx)
         pbl_embed_list_apps()
+        installNextDefault()
+    }
+
+    /// The .pbw files the watch app carries: the same as the iPhone's included apps.
+    private static func bundledApps() -> [URL] {
+        let urls = Bundle.main.urls(forResourcesWithExtension: "pbw", subdirectory: nil) ?? []
+        let face = urls.filter { $0.lastPathComponent == "StoneFruit Face.pbw" }
+        return urls.filter { $0.lastPathComponent != "StoneFruit Face.pbw" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent } + face
+    }
+
+    /// Installs the next of the included apps: one at a time, as PebbleOS takes only a few at
+    /// once. Each install ends with PebbleOS listing its apps, which brings the next.
+    private func installNextDefault() {
+        guard let next = defaults.first else { return }
+        guard let pbw = try? Data(contentsOf: next) else {
+            defaults.removeFirst()
+            return installNextDefault()
+        }
+        let last = defaults.count == 1
+        if PebbleEngine.shared.install(pbw: pbw, quiet: !last) {
+            defaults.removeFirst()
+            log("installing \(next.deletingPathExtension().lastPathComponent)")
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.installNextDefault() }
+        }
     }
 
     /// Asks PebbleOS again, e.g. after an app was removed. It says by itself after installs.
@@ -113,10 +152,14 @@ final class WatchState {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { pbl_embed_list_apps() }
     }
 
-    private func appsListed(_ list: [String]) {
-        let sorted = list.sorted()
-        guard sorted != apps else { return }
+    private func appsListed(_ list: [[String: Any]]) {
+        installNextDefault()
+        let sorted = list.compactMap { $0[CompanionKeys.identifier] as? String }.sorted()
+        let names = list.map { "\($0[CompanionKeys.name] ?? "")\($0[CompanionKeys.version] ?? "")" }.sorted()
+        guard sorted != apps || names != appInfo.map({ "\($0[CompanionKeys.name] ?? "")\($0[CompanionKeys.version] ?? "")" }).sorted()
+        else { return }
         apps = sorted
+        appInfo = list
         log("\(sorted.count) apps installed")
         WatchSettings.shared.publish()
     }
@@ -125,7 +168,10 @@ final class WatchState {
     var context: [String: Any] {
         var c: [String: Any] = [CompanionKeys.flashID: identity.id, CompanionKeys.fresh: identity.fresh,
                                 CompanionKeys.reset: identity.reset]
-        if let apps { c[CompanionKeys.apps] = apps }
+        if let apps {
+            c[CompanionKeys.apps] = apps
+            c[CompanionKeys.appInfo] = appInfo
+        }
         return c
     }
 

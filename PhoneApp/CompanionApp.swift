@@ -76,8 +76,13 @@ final class WatchLink: NSObject, WCSessionDelegate {
         setvbuf(stdout, nil, _IOLBF, 0)
         #endif
         pendingInstalls = (UserDefaults.standard.stringArray(forKey: "pendingInstalls") ?? []).compactMap(UUID.init(uuidString:))
-        // Apps new in this version of StoneFruit go to the watch too (watchfaces are only listed).
-        let included = AppLibrary.shared.addIncludedApps().filter { !$0.isWatchface }
+        quietInstalls = Set((UserDefaults.standard.stringArray(forKey: "quietInstalls") ?? []).compactMap(UUID.init(uuidString:)))
+        // New and updated apps that come with StoneFruit: quietly, so none opens or becomes the
+        // watchface.
+        let included = AppLibrary.shared.addIncludedApps()
+        // New ones only if the watch lacks them: it says when it next reports. A new Pebble
+        // has them already.
+        WatchSync.shared.offer(included.added.map(\.uuid))
         _ = PluginHost.shared
         MusicBridge.shared.resume()
         DeveloperConnection.shared.resume()
@@ -88,7 +93,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
         WCSession.default.delegate = self
         WCSession.default.activate()
         // Queued until the watch app is open.
-        included.forEach { send($0) }
+        included.updated.forEach { send($0, quiet: true) }
         Task {
             await CalendarSync.shared.sync()
             await RemindersSync.shared.sync()
@@ -245,6 +250,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
     private func savePending() {
         UserDefaults.standard.set(pendingInstalls.map(\.uuidString), forKey: "pendingInstalls")
+        UserDefaults.standard.set(quietInstalls.map(\.uuidString), forKey: "quietInstalls")
     }
 
     /// Sends the next app waiting for the watch; each one sends the next when it is through.
@@ -346,6 +352,10 @@ final class WatchLink: NSObject, WCSessionDelegate {
         Task { @MainActor in
             self.updateState(session)
             if WatchSync.shared.update(from: context.value) { PebbleSettings.shared.update(from: context.value) }
+            // Nothing from the watch yet, as when this app is new: ask it.
+            if context.value[CompanionKeys.flashID] == nil, session.isWatchAppInstalled {
+                self.deliver([CompanionKeys.kind: CompanionKeys.report])
+            }
         }
     }
 

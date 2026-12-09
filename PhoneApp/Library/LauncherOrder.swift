@@ -48,6 +48,8 @@ final class LauncherOrder {
         AppLibrary.shared.apps
             .filter { $0.isWatchface == faces && !$0.isPluginOnly && WatchSync.shared.isOnWatch($0.uuid) != false }
             .map { Entry(id: $0.uuid, name: $0.name, symbol: nil) }
+            + WatchSync.shared.watchOnly.filter { $0.isWatchface == faces }
+            .map { Entry(id: $0.id, name: $0.name, symbol: faces ? "clock" : "app") }
     }
 
     private func arranged(_ entries: [Entry]) -> [Entry] {

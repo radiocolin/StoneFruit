@@ -57,6 +57,10 @@ enum CompanionKeys {
     /// empty and the iPhone hasn't said whether to restore it; `reset`, it was erased on purpose.
     static let flashID = "flashID"
     static let apps = "apps"
+    /// With `apps`: each app's `identifier`, `name`, `watchface` and `version`.
+    static let appInfo = "appInfo"
+    static let watchface = "watchface"
+    static let version = "version"
     static let fresh = "fresh"
     static let reset = "reset"
     /// Files between them, by their metadata's `kind`: `backup`, watch → iPhone, the Pebble's
@@ -68,6 +72,8 @@ enum CompanionKeys {
     static let force = "force"
     /// iPhone → watch: back up now.
     static let backupNow = "backupNow"
+    /// iPhone → watch: send the application context again, as the iPhone has none.
+    static let report = "report"
     /// iPhone → watch: there is no backup to restore a fresh watch from.
     static let noRestore = "noRestore"
     /// In a pbwChunk: install without launching it or changing the watchface, as when restoring.

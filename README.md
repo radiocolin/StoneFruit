@@ -49,8 +49,14 @@ The watch backs its Pebble up to the iPhone: apps, their data, settings and Heal
 StoneFruit is deleted from the watch and installed again, it offers to restore the latest backup,
 and the iPhone then puts back anything newer, such as apps installed since and the timeline. If
 you choose Start fresh, or erase the Pebble with Factory reset, the iPhone puts back your apps
-instead. My Apps marks the apps that aren't on the watch, and Diagnostics shows the last backup,
-with Back up now and Restore watch from backup.
+instead. A new Pebble starts with Home and StoneFruit's watchfaces, which the watch installs
+itself, and opens on the StoneFruit face.
+
+My Apps follows what's on the watch. It marks the apps that aren't there, and adds those that
+are but that it lacks, such as after StoneFruit is installed on a new iPhone: StoneFruit's own
+from the app, others from the store. Apps that neither has are listed under Only on your watch,
+where you can remove them. Diagnostics shows the last backup, with Back up now and Restore
+watch from backup.
 
 ## Building
 

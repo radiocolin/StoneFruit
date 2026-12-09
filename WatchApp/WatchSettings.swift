@@ -122,6 +122,9 @@ final class WatchSettings {
             var context: [String: Any] = [CompanionKeys.settings: self.values,
                                           CompanionKeys.appPrefs: WatchAppPrefs.snapshot()]
             context.merge(WatchState.shared.context) { _, new in new }
+            // Always new, so it's delivered even if nothing else changed: an iPhone app installed
+            // again has none of what was sent before.
+            context[CompanionKeys.date] = Date()
             try? session.updateApplicationContext(context)
         }
     }

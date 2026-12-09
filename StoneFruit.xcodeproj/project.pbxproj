@@ -12,9 +12,11 @@
 		0F9F4674A46A6773F3555CBB /* Home.pbw in Resources */ = {isa = PBXBuildFile; fileRef = E62D0B5A4CE92FC3FE392446 /* Home.pbw */; };
 		1072FA4B29AAC66EE0A850FC /* WatchPKJS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 760D37641E7453B708AD4C66 /* WatchPKJS.swift */; };
 		115D593EC55569991894DAD3 /* CompanionKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 163542FE6C3FAC86BD9F855D /* CompanionKeys.swift */; };
+		123F4B338B58B6760464DF7E /* Luna.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 26805C20E60D3EE5ED6D98F4 /* Luna.pbw */; };
 		15E7EF5511ACD0B9347D43F8 /* AppMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65B6985241EAE9DCE047405F /* AppMessage.swift */; };
 		17E3B57DE972B8C731FCDCF8 /* WorkoutBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 744A7EE5E9C40BBB483E2455 /* WorkoutBridge.swift */; };
 		18B007B9DD02FC65D38D765A /* PKJSManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5B6F5FE49B1B778A776F113 /* PKJSManager.swift */; };
+		18E1014BB5C990B065C66D5F /* Almanac.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 076FFC5CF95A851DE091AD7E /* Almanac.pbw */; };
 		1A123EF8CFBD5F178D3DFD9D /* PebbleEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E955CC0D99F8D2BAB853A0A9 /* PebbleEngine.swift */; };
 		1D3B72895DA6EFDF6214794A /* StoreAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 396BDFA1AD7EE6B308F0559D /* StoreAPI.swift */; };
 		210169D1637FC820D02A191A /* RemindersSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDADD65D0E9514CFF1A692F1 /* RemindersSync.swift */; };
@@ -23,6 +25,7 @@
 		31DD341C6C7B5D0B54AC987C /* WatchAppPrefs.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1ACA6F9329BA0C6546692F7 /* WatchAppPrefs.swift */; };
 		3451B199A7AA07FACF357655 /* Planisphere.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 80C6B65808EB4C82D3A53ABD /* Planisphere.pbw */; };
 		34BC3BF69C6E4DDD26A84AE5 /* TimelineTables.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5389FCC531877CB242861D43 /* TimelineTables.swift */; };
+		368A56F7AC78F5CEA1650441 /* Revolution.pbw in Resources */ = {isa = PBXBuildFile; fileRef = DF364B536E35792544007111 /* Revolution.pbw */; };
 		37372FACAE43EA57DE8794C3 /* DictationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF934DAEEC8EACBF9802A6F1 /* DictationTests.swift */; };
 		37574DE76D0F5B10B9DCBFF1 /* StoneFruitWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = E90CEDAC4330473D67537C39 /* StoneFruitWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		398904AE50FFF4D114264490 /* StoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40E7942F47B56F3CFE465BAE /* StoreTests.swift */; };
@@ -30,18 +33,22 @@
 		3C53A8714874A652DE1152D4 /* TimelineEmulator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F0777968A39E987D43E35C /* TimelineEmulator.swift */; };
 		3DBF3E73132BBD60E8F0DC04 /* BezelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF5D17892FF54BAC40EBF119 /* BezelTests.swift */; };
 		3ED49CFBAB3451AC353DE394 /* PebbleOS.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 512D1A51E8045E33D79B3959 /* PebbleOS.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		428E53188BD8BBEF22FD51C3 /* Forecast.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 4FB450DA2CC0AE02A6979941 /* Forecast.pbw */; };
 		4304EFCC5FB4FFF33284C018 /* SensorBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F1A8F78A8EDE1BB7C419A65 /* SensorBridge.swift */; };
 		448267BBEF5B0DF3C8ED5268 /* TourTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 820411545277F078AD1A0A0D /* TourTests.swift */; };
 		44A95A76B2C4824EDDC0D91E /* ReadmeScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FC567E2B23917FEBBC2EFD6 /* ReadmeScreenshotTests.swift */; };
 		4558AA51F39801D57D9A8C5A /* SettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 439B8503DD4A8D212CC1230F /* SettingsTests.swift */; };
 		4625C444A6F2D8004B596ADD /* ConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F4994002E5B6C9B8B07A216 /* ConfigTests.swift */; };
+		48088135DC5F6A3512A0EF19 /* Home.pbw in Resources */ = {isa = PBXBuildFile; fileRef = E62D0B5A4CE92FC3FE392446 /* Home.pbw */; };
 		48701E78487120CD26C2CA4C /* TextInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BFB0994DA2632E1E3BE0B85 /* TextInput.swift */; };
 		48C917F1BEB88AF077A2C0D2 /* FileChunks.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBD08F96267F05D7E0FF6B43 /* FileChunks.swift */; };
 		4B5656C867EB56B50029B54F /* HomePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF73DD35388A0E1EBBFB2654 /* HomePlugin.swift */; };
 		4C1410A584CE3393C40FCAE3 /* ConfigWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AD6E43A6C9C57BA7812D6E8 /* ConfigWebView.swift */; };
 		4CF96B4ACA7FC2CE300C2C93 /* CompanionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4BAD87B1E092447C8D96DB7 /* CompanionView.swift */; };
 		57844229072AA4E282C697C8 /* AppLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5FAB6441EE1D84C99DE4C1F /* AppLibrary.swift */; };
+		589E66DB17DFD2187F61BB70 /* Solar.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 88C6E12D502AE015A91401FA /* Solar.pbw */; };
 		5FB1E75746986188DDE96A90 /* PebbleSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75B978C0AAC7E29C02AE8388 /* PebbleSettings.swift */; };
+		610E21C558137C021605CC2A /* Eclipse.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 36C46335DAFA11DC0894E640 /* Eclipse.pbw */; };
 		635EF7DD653161384E4F9705 /* WatchSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4599696CDEF0E9E1C8F7A6FA /* WatchSync.swift */; };
 		6647AAB6AC3186260D52D99D /* WatchAppSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9585B38F562275B834064F5D /* WatchAppSettingsView.swift */; };
 		6743955936FBB3047B49DAF2 /* FileChunks.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBD08F96267F05D7E0FF6B43 /* FileChunks.swift */; };
@@ -50,6 +57,7 @@
 		6EEB0E8787B7FEFF37B48EDF /* ZipReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = E73D4C28C2169683520CE102 /* ZipReader.swift */; };
 		75973A0C0C5EDAFDDF124A9E /* ScreenRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C761374C37EDA9D9DAF9B8B8 /* ScreenRenderer.swift */; };
 		7951CD3A52D2A573E465C581 /* libregexp.c in Sources */ = {isa = PBXBuildFile; fileRef = 265CF415B748959109555A0D /* libregexp.c */; settings = {COMPILER_FLAGS = "-w"; }; };
+		7B4B7952F04AB68D822C1D9E /* Planisphere.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 80C6B65808EB4C82D3A53ABD /* Planisphere.pbw */; };
 		7E7563A163F9C3BCA8E4D1F3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E0513DDCD59515565F02A7E7 /* Assets.xcassets */; };
 		80C553F8501EF0E3470C5BC0 /* PebbleSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 336A1669E86CE4CA679EDAE7 /* PebbleSettingsView.swift */; };
 		83B34EABB02DF3C263279F88 /* BatterySaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 984F57D5FBEBCA44CAD7F479 /* BatterySaver.swift */; };
@@ -73,6 +81,7 @@
 		A2754ED1FD80288B7A7993CE /* WatchAppSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43338902951D712CA79A7DFD /* WatchAppSettingsTests.swift */; };
 		A3B1DB572650D2EA3FDEE863 /* CompanionApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 879747069CD666AAFFC9E2BB /* CompanionApp.swift */; };
 		A8E88B65A4AB45211BD203ED /* WatchSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7AF7A102746D69A060B41C /* WatchSettings.swift */; };
+		A9D8D59DD011E58EE028034D /* Lido.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 6442DB98DC120E3CF6E63607 /* Lido.pbw */; };
 		ACB34EA39A18AFA38DBE7FBE /* Lido.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 6442DB98DC120E3CF6E63607 /* Lido.pbw */; };
 		AE33D253CB65481E40AA7273 /* LauncherOrder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8338F9D26A51E49659010402 /* LauncherOrder.swift */; };
 		B2FCB012461378761D4E0268 /* PhoneLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04F9CC679143CC9D515DABD5 /* PhoneLink.swift */; };
@@ -80,8 +89,10 @@
 		BE920C1FD9BD9D898DE0D778 /* Poe.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 3F3F3F8672A6F6D64B4B07FD /* Poe.pbw */; };
 		C4BD9B9743756729DF78D021 /* Chronometrics.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 1A38BBD96F9E93E6D87654F0 /* Chronometrics.pbw */; };
 		C580D4D165128BAF3C4EF693 /* Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE94DB029DE3374E633996B7 /* Notifications.swift */; };
+		C8D103E3EC4C24629A3794C1 /* Poe.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 3F3F3F8672A6F6D64B4B07FD /* Poe.pbw */; };
 		CAA1B64359CF53DFD7615741 /* AppleWeather.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C137A4125C84C1B5C45A3CD /* AppleWeather.swift */; };
 		CACCDC6A454A6753C68737EF /* StoneFruitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E96512F719E798A32E6A6D39 /* StoneFruitApp.swift */; };
+		CB34255F3BD3E889AAA46FD2 /* Orrery.pbw in Resources */ = {isa = PBXBuildFile; fileRef = AACC4D9D70410587271CBDD7 /* Orrery.pbw */; };
 		CBC25996303BB38A643B541A /* StoneFruitWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D1E6AEC8D79119218DA829 /* StoneFruitWidget.swift */; };
 		D617C375E24C6C5DE63C075F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1DC72E808D1414165F11CF8 /* Assets.xcassets */; };
 		D70AEAB771F9D5DBE6B865C0 /* Solar.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 88C6E12D502AE015A91401FA /* Solar.pbw */; };
@@ -89,10 +100,12 @@
 		DE756B9B07B9C9740BF97EBF /* LibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52CF2158668897F331960F50 /* LibraryTests.swift */; };
 		E0A154284FBA5A9FA69AF9C6 /* PKJSBootstrap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92951CA0F96FC540F26B6D57 /* PKJSBootstrap.swift */; };
 		E0A5C5743A4E32139F141140 /* dtoa.c in Sources */ = {isa = PBXBuildFile; fileRef = CEF7A7E16B14CF3E0D66407D /* dtoa.c */; settings = {COMPILER_FLAGS = "-w"; }; };
+		E2906D5158029B4DDD50F603 /* Chronometrics.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 1A38BBD96F9E93E6D87654F0 /* Chronometrics.pbw */; };
 		E61D2883F06D6B006310751E /* WeatherService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65B95C66B22E9AFD1BFA849A /* WeatherService.swift */; };
 		E914CF0FF168A06B50FB40D2 /* AppMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65B6985241EAE9DCE047405F /* AppMessage.swift */; };
 		E994A23DF6D0FEA279231C2A /* ReadmeScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC1348D75A58C1F853513C99 /* ReadmeScreenshotTests.swift */; };
 		E9E7924E0C8A03828BB7C9D8 /* WatchRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6D580DA759AD9408EDB38A5 /* WatchRootView.swift */; };
+		ECEC271B90FF6E687A414B79 /* Gale.pbw in Resources */ = {isa = PBXBuildFile; fileRef = AD5857085E04FADEEF544855 /* Gale.pbw */; };
 		ED60A643190EA9E4EC2D0CBC /* PKJSBootstrap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92951CA0F96FC540F26B6D57 /* PKJSBootstrap.swift */; };
 		ED8EA618E119422A52358F22 /* DebugCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8471E5CF6FB3F38C6F99BEE /* DebugCommands.swift */; };
 		F0381A31B4D713EA6C1D4173 /* Orrery.pbw in Resources */ = {isa = PBXBuildFile; fileRef = AACC4D9D70410587271CBDD7 /* Orrery.pbw */; };
@@ -104,6 +117,7 @@
 		FC9F8C9EBF6E6C8AE9FCC2BB /* StoneFruit Face.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 5393AED264E81E4092956E74 /* StoneFruit Face.pbw */; };
 		FCC905C97F5C2FE3CC8F3505 /* PebbleBackup.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFDDAE3B7BCB6978B831AABF /* PebbleBackup.swift */; };
 		FD1A383A850908843538DCA3 /* PebbleBackup.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFDDAE3B7BCB6978B831AABF /* PebbleBackup.swift */; };
+		FF7035A042E984F8F10C6A9D /* StoneFruit Face.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 5393AED264E81E4092956E74 /* StoneFruit Face.pbw */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -755,7 +769,21 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				18E1014BB5C990B065C66D5F /* Almanac.pbw in Resources */,
 				D617C375E24C6C5DE63C075F /* Assets.xcassets in Resources */,
+				E2906D5158029B4DDD50F603 /* Chronometrics.pbw in Resources */,
+				610E21C558137C021605CC2A /* Eclipse.pbw in Resources */,
+				428E53188BD8BBEF22FD51C3 /* Forecast.pbw in Resources */,
+				ECEC271B90FF6E687A414B79 /* Gale.pbw in Resources */,
+				48088135DC5F6A3512A0EF19 /* Home.pbw in Resources */,
+				A9D8D59DD011E58EE028034D /* Lido.pbw in Resources */,
+				123F4B338B58B6760464DF7E /* Luna.pbw in Resources */,
+				CB34255F3BD3E889AAA46FD2 /* Orrery.pbw in Resources */,
+				7B4B7952F04AB68D822C1D9E /* Planisphere.pbw in Resources */,
+				C8D103E3EC4C24629A3794C1 /* Poe.pbw in Resources */,
+				368A56F7AC78F5CEA1650441 /* Revolution.pbw in Resources */,
+				589E66DB17DFD2187F61BB70 /* Solar.pbw in Resources */,
+				FF7035A042E984F8F10C6A9D /* StoneFruit Face.pbw in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

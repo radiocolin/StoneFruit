@@ -80,7 +80,7 @@ private struct ArrangeRow: View {
                     .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
             }
             Text(entry.name)
-            if entry.symbol != nil {
+            if (LauncherOrder.systemApps + LauncherOrder.systemFaces).contains(entry) {
                 Text("Built in").font(.caption).foregroundStyle(.secondary)
             }
         }
