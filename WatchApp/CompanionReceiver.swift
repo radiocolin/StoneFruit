@@ -142,6 +142,8 @@ final class CompanionReceiver: NSObject {
                 buffer.reserveCapacity(count * part.count)
                 chunks = (transfer, buffer, 0)
             }
+            // A chunk sent again, after its reply was lost when the screen dimmed: already here.
+            if let received = chunks?.received, index < received, index > 0 { return ["ok": true] }
             guard chunks?.received == index else { return ["ok": false] }
             chunks?.data.append(part)
             chunks?.received += 1

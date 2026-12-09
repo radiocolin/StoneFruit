@@ -75,6 +75,7 @@ struct SettingsView: View {
                 }
                 Section("iPhone") {
                     LabeledContent("Companion", value: receiver.isReachable ? "Connected" : "Not reachable")
+                    Text("Staying awake: \(KeepAwake.shared.status)").font(.footnote).foregroundStyle(.secondary)
                     if let last = receiver.lastEvent {
                         Text(last).font(.footnote).foregroundStyle(.secondary)
                     }

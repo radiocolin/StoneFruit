@@ -52,6 +52,9 @@ final class WatchLink: NSObject, WCSessionDelegate {
     private var quietInstalls: Set<UUID> = []
     /// An app being sent: its name and progress, 0 to 1.
     private(set) var sending: (uuid: UUID, name: String, progress: Double)?
+    /// Transfers cut off part way, by app: picked up from the next chunk when the watch is back,
+    /// if it still holds the rest.
+    private var partial: [UUID: (transfer: String, next: Int)] = [:]
     private(set) var toast: Toast?
 
     struct Toast: Identifiable, Equatable {
@@ -203,9 +206,11 @@ final class WatchLink: NSObject, WCSessionDelegate {
         // Live messages, in chunks: fast, and what the simulators deliver.
         let chunk = 48 * 1024
         let count = (data.count + chunk - 1) / chunk
-        sending = (app.uuid, app.name, 0)
-        sendChunk(0, of: count, data: data, chunk: chunk, transfer: UUID().uuidString, app: app,
-                  completion: completion)
+        let resume = partial.removeValue(forKey: app.uuid).flatMap { $0.next < count ? $0 : nil }
+        let start = resume?.next ?? 0
+        sending = (app.uuid, app.name, Double(start) / Double(count))
+        sendChunk(start, of: count, data: data, chunk: chunk, transfer: resume?.transfer ?? UUID().uuidString,
+                  app: app, completion: completion)
     }
 
     private func queue(_ app: PebbleApp, quietly: Bool = false) {
@@ -221,9 +226,19 @@ final class WatchLink: NSObject, WCSessionDelegate {
                                       CompanionKeys.index: i, CompanionKeys.count: count,
                                       CompanionKeys.name: app.name, CompanionKeys.data: part,
                                       CompanionKeys.quiet: quietInstalls.contains(app.uuid)]
-        WCSession.default.sendMessage(message, replyHandler: { _ in
+        WCSession.default.sendMessage(message, replyHandler: { reply in
+            let ok = reply["ok"] as? Bool ?? true
             Task { @MainActor in
-                if i + 1 < count {
+                if !ok && i > 0 {
+                    // The watch no longer holds the start (StoneFruit restarted): begin again.
+                    self.sending = (app.uuid, app.name, 0)
+                    self.sendChunk(0, of: count, data: data, chunk: chunk, transfer: UUID().uuidString, app: app,
+                                   completion: completion)
+                } else if !ok {
+                    self.sending = nil
+                    self.queue(app, quietly: self.quietInstalls.contains(app.uuid))
+                    completion?(false)
+                } else if i + 1 < count {
                     self.sending = (app.uuid, app.name, Double(i + 1) / Double(count))
                     self.sendChunk(i + 1, of: count, data: data, chunk: chunk, transfer: transfer, app: app,
                                    completion: completion)
@@ -242,6 +257,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
         }, errorHandler: { _ in
             Task { @MainActor in
                 self.sending = nil
+                self.partial[app.uuid] = (transfer, i)
                 self.queue(app, quietly: self.quietInstalls.contains(app.uuid))
                 completion?(false)
             }

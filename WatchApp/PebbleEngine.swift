@@ -319,6 +319,7 @@ final class PebbleEngine {
         case .active:
             visibility = .active
             pbl_embed_set_screen_dimmed(false)
+            KeepAwake.shared.becameActive()
             CrashReports.setOpen(true)
             sensors.resumeMotion()
             sensors.refresh()
@@ -329,6 +330,7 @@ final class PebbleEngine {
             visibility = .dimmed
             // The watchface runs in bursts, a frame's worth every five seconds.
             pbl_embed_set_screen_dimmed(true)
+            KeepAwake.shared.resignedActive()
             sensors.pauseMotion()
         case .background:
             visibility = .hidden
