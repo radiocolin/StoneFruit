@@ -1029,6 +1029,157 @@ index 4d0c5eb55..3b3aeb9a6 100644
    ecompass_service_init();
  #endif
    tick_timer_service_init();
+diff --git a/pebble/process_management/process_manager.c b/pebble/process_management/process_manager.c
+index bb33891fc..835f564a7 100644
+--- a/pebble/process_management/process_manager.c
++++ b/pebble/process_management/process_manager.c
+@@ -675,6 +675,10 @@ void process_manager_close_process(PebbleTask task, bool gracefully) {
+ }
+ 
+ // ----------------------------------------------------------------------------------------------
++#ifdef CONFIG_POSIX_EMBEDDED
++static void prv_held_event_sent(PebbleTask task, const PebbleEvent *e, struct pbl_msgq *queue);
++#endif
++
+ bool process_manager_send_event_to_process(PebbleTask task, PebbleEvent *e) {
+   ProcessContext *context = prv_get_context_for_task(task);
+ 
+@@ -691,6 +695,9 @@ bool process_manager_send_event_to_process(PebbleTask task, PebbleEvent *e) {
+     process_manager_put_kill_process_event(task, false);
+     return false;
+   }
++#ifdef CONFIG_POSIX_EMBEDDED
++  prv_held_event_sent(task, e, context->to_process_event_queue);
++#endif
+ 
+   return true;
+ }
+@@ -774,8 +781,125 @@ size_t process_manager_region_bytes_from(PebbleTask task, const void *buf,
+   return end - start;
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++// -------------------------------------------------------------------------------------------
++// A host application whose screen dims (pebbleos_embed.h) holds the watchface meanwhile: the
++// face handles its events in a burst every few seconds, as often as the dimmed screen shows a
++// frame, instead of as they come. Opened apps keep their timing.
++
++#include <pbl/kernel/irq.h>
++#include <pbl/kernel/sched.h>
++#include <pbl/kernel/sem.h>
++#include <pbl/kernel/time.h>
++#include <pbl/kernel/timer.h>
++#include <pbl_arch_posix.h>
++#include <pebbleos_embed.h>
++
++#define HOLD_PERIOD_MS 5000
++// A burst ends once the queue has been quiet this long, or after BURST_MAX_MS.
++#define BURST_QUIET_MS 50
++#define BURST_MAX_MS 250
++// A burst starts at once when this many events wait: a full queue closes the app.
++#define HOLD_QUEUE_LIMIT 16
++
++static void prv_hold_pulse(struct pbl_timer *timer);
++
++static bool s_hold;
++static bool s_burst;
++static uint64_t s_burst_start;
++static PBL_SEM_DEFINE(s_hold_gate, 0, 1);
++static struct pbl_timer s_hold_timer = PBL_TIMER_INITIALIZER(prv_hold_pulse);
++
++// From an ISR, or with interrupts locked.
++static void prv_burst_start(void) {
++  s_burst = true;
++  s_burst_start = pbl_uptime_ticks();
++  pbl_sem_give(&s_hold_gate);
++}
++
++static void prv_hold_pulse(struct pbl_timer *timer) {
++  if (s_hold) {
++    prv_burst_start();
++    pbl_timer_start(timer, PBL_MSEC(HOLD_PERIOD_MS));
++  }
++}
++
++static void prv_set_dimmed_isr(void *arg) {
++  s_hold = *(const bool *)arg;
++  if (s_hold) {
++    pbl_timer_start(&s_hold_timer, PBL_MSEC(HOLD_PERIOD_MS));
++  } else {
++    pbl_timer_stop(&s_hold_timer);
++    s_burst = false;
++    pbl_sem_give(&s_hold_gate);
++  }
++}
++
++//! pebbleos_embed.h: whether the host's screen is dimmed. Before the kernel runs, it is only
++//! noted: the held watchface starts the pulses.
++void pbl_embed_set_screen_dimmed(bool dimmed) {
++  if (pbl_kernel_is_running()) {
++    pbl_posix_irq_run(prv_set_dimmed_isr, &dimmed);
++  } else {
++    s_hold = dimmed;
++  }
++}
++
++static bool prv_held(PebbleTask task) {
++  if (task != PebbleTask_App || !s_hold) {
++    return false;
++  }
++  const PebbleProcessMd *md = app_manager_get_current_app_md();
++  return md != nullptr && md->process_type == ProcessTypeWatchface;
++}
++
++// On the app's task: the next event of a held watchface, or false once it is no longer held.
++static bool prv_held_get(struct pbl_msgq *queue, PebbleEvent *event) {
++  while (prv_held(PebbleTask_App)) {
++    if (!s_burst) {
++      pbl_irq_lock();
++      if (s_hold && !pbl_timer_is_active(&s_hold_timer)) {
++        pbl_timer_start(&s_hold_timer, PBL_MSEC(HOLD_PERIOD_MS));
++      }
++      pbl_irq_unlock();
++      (void)pbl_sem_take(&s_hold_gate, PBL_FOREVER);
++      continue;
++    }
++    pbl_irq_lock();
++    if (pbl_ticks_to_ms(pbl_uptime_ticks() - s_burst_start) >= BURST_MAX_MS) {
++      s_burst = false;
++    }
++    pbl_irq_unlock();
++    if (s_burst && pbl_msgq_get(queue, event, PBL_MSEC(BURST_QUIET_MS)) == 0) {
++      return true;
++    }
++    pbl_irq_lock();
++    s_burst = false;
++    pbl_irq_unlock();
++  }
++  return false;
++}
++
++// When a held watchface can't wait for its next burst.
++static void prv_held_event_sent(PebbleTask task, const PebbleEvent *e, struct pbl_msgq *queue) {
++  if (!prv_held(task) || s_burst) {
++    return;
++  }
++  if (e->type == PEBBLE_PROCESS_DEINIT_EVENT || pbl_msgq_num_used(queue) >= HOLD_QUEUE_LIMIT) {
++    pbl_irq_lock();
++    prv_burst_start();
++    pbl_irq_unlock();
++  }
++}
++#endif
++
+ // -------------------------------------------------------------------------------------------
+ PBL_SYSCALL(void, sys_get_pebble_event, (OUT, PebbleEvent *, event)) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (prv_held_get(prv_get_context()->to_process_event_queue, event)) {
++    return;
++  }
++#endif
+   // A forced close suspends the task to read its registers. Resuming it ends this wait with
+   // -EINTR and no event, so wait again rather than hand the process an empty event.
+   while (pbl_msgq_get(prv_get_context()->to_process_event_queue, event, PBL_FOREVER) != 0) {
 diff --git a/pebble/samsa/samsa_pbw.c b/pebble/samsa/samsa_pbw.c
 index 6f4534b4f..43f0e5da9 100644
 --- a/pebble/samsa/samsa_pbw.c
@@ -2277,10 +2428,10 @@ index 000000000..79d2beda9
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 000000000..fb03123dc
+index 000000000..3c422d925
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,199 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -2439,6 +2590,11 @@ index 000000000..fb03123dc
 +//! information is. Set it before pbl_embed_run().
 +void pbl_embed_set_host_info(const char *name, const char *version, const char *device,
 +                             const char *product_type, const char *regulatory);
++
++//! Whether the host's screen is dimmed, e.g. an Apple Watch's Always On with the wrist down:
++//! meanwhile the watchface handles its events in a burst every five seconds instead of as they
++//! come, so animations and second ticks cost nothing between the frames the screen shows.
++void pbl_embed_set_screen_dimmed(bool dimmed);
 +
 +//! Battery saver: watchfaces get one tick a minute instead of one a second.
 +void pbl_embed_set_battery_saver(bool enabled);

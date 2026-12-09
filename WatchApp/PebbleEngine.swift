@@ -318,6 +318,7 @@ final class PebbleEngine {
         switch phase {
         case .active:
             visibility = .active
+            pbl_embed_set_screen_dimmed(false)
             CrashReports.setOpen(true)
             sensors.resumeMotion()
             sensors.refresh()
@@ -326,9 +327,12 @@ final class PebbleEngine {
             if renderScheduled.isSet { renderWhenAllowed() }
         case .inactive:
             visibility = .dimmed
+            // The watchface runs in bursts, a frame's worth every five seconds.
+            pbl_embed_set_screen_dimmed(true)
             sensors.pauseMotion()
         case .background:
             visibility = .hidden
+            pbl_embed_set_screen_dimmed(true)
             sensors.pauseMotion()
             // watchOS may end the process from here: the flash file goes to storage now, and
             // the screen is kept to show at once on the next launch.
