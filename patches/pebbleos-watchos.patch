@@ -1575,10 +1575,10 @@ index c6b2138..b70029a 100644
      .type = PEBBLE_WORKOUT_EVENT,
      .workout = {
 diff --git a/pebble/services/alarms/alarm.c b/pebble/services/alarms/alarm.c
-index 759d7de..c9979c6 100644
+index 759d7de..5822819 100644
 --- a/pebble/services/alarms/alarm.c
 +++ b/pebble/services/alarms/alarm.c
-@@ -417,6 +417,80 @@ static int prv_remove_untracked_alarm_pins(struct pbl_settings_file *file) {
+@@ -417,6 +417,79 @@ static int prv_remove_untracked_alarm_pins(struct pbl_settings_file *file) {
    return rv;
  }
  
@@ -1652,14 +1652,13 @@ index 759d7de..c9979c6 100644
 +void pbl_embed_set_alarms_callback(pbl_embed_alarms_cb cb, void *ctx) {
 +  s_embed_alarms_ctx = ctx;
 +  s_embed_alarms_cb = cb;
-+  prv_embed_alarms_changed();
 +}
 +#endif
 +
  // ----------------------------------------------------------------------------------------------
  //! Scans the all the configured alarms and re-adds them all.
  //! @return True if at least one alarm was found
-@@ -443,6 +517,9 @@ static bool prv_reload_alarms(struct pbl_settings_file *file) {
+@@ -443,6 +516,9 @@ static bool prv_reload_alarms(struct pbl_settings_file *file) {
    prv_persist_armed_alarm(file);
  
    timeline_event_refresh();
@@ -2109,10 +2108,10 @@ index 0000000..79d2bed
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 0000000..24623b3
+index 0000000..fd0c6cd
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,187 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -2241,6 +2240,8 @@ index 0000000..24623b3
 +};
 +
 +//! Called, on a firmware thread, with every alarm, at start and whenever alarms change.
++//! Set it before pbl_embed_run(): setting it calls nothing in the firmware, whose threads may
++//! not be running yet.
 +typedef void (*pbl_embed_alarms_cb)(const struct pbl_embed_alarm *alarms, int count, void *ctx);
 +void pbl_embed_set_alarms_callback(pbl_embed_alarms_cb cb, void *ctx);
 +

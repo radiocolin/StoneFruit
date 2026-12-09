@@ -159,6 +159,8 @@ final class PebbleEngine {
             "-r", resources,
             "-R", dir.appendingPathComponent("retained.bin").path,
         ]
+        // Before the firmware's thread: PebbleOS reports its alarms when its alarm service starts.
+        Alarms.shared.start()
         let thread = Thread {
             var cargs = args.map { strdup($0) }
             cargs.append(nil)
@@ -176,7 +178,6 @@ final class PebbleEngine {
 
         sensors.start()
         WatchSettings.shared.start()
-        Alarms.shared.start()
         WorkoutBridge.shared.start()
         FocusBridge.shared.start()
         TextInput.shared.start()
