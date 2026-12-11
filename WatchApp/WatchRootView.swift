@@ -75,6 +75,11 @@ struct WatchRootView: View {
         .ignoresSafeArea()
         .persistentSystemOverlays(.hidden)
         ._statusBarHidden(true)
+        #if DEBUG && targetEnvironment(simulator)
+        .onReceive(NotificationCenter.default.publisher(for: DebugCommands.showSettings)) { _ in
+            showSettings = true
+        }
+        #endif
         .sheet(isPresented: $showSettings) {
             SettingsView(engine: engine, layout: $layout)
         }

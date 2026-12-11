@@ -9,7 +9,7 @@ health data, music and HomeKit.
 <table>
 <tr>
 <td align="center"><img src="docs/screens/watch-bezel.png" width="220"><br>Beside the screen</td>
-<td align="center"><img src="docs/screens/watch-bezel-fill.png" width="220"><br>Over the screen</td>
+<td align="center"><img src="docs/screens/watch-over.png" width="220"><br>Over the screen</td>
 <td align="center"><img src="docs/screens/watch-fullscreen.png" width="220"><br>Hidden</td>
 </tr>
 <tr>

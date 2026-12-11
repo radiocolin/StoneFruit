@@ -14,78 +14,89 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    Picker("Buttons", selection: $layout) {
-                        ForEach(ControlLayout.allCases) { Text($0.title).tag($0) }
-                    }
-                    if layout != .bezel {
-                        Picker("Size", selection: $screenSize) {
-                            ForEach(ScreenSize.allCases) { Text($0.title).tag($0) }
+            ScrollViewReader { proxy in
+                List {
+                    Section {
+                        Picker("Buttons", selection: $layout) {
+                            ForEach(ControlLayout.allCases) { Text($0.title).tag($0) }
                         }
-                    }
-                } header: {
-                    Text("Display")
-                } footer: {
-                    if layout == .fullscreen {
-                        Text("Hold the bottom-left corner for settings.")
-                    }
-                }
-                Section {
-                    Toggle("Raw pixels", isOn: Binding(get: { screenLook == .pixels },
-                                                       set: { screenLook = $0 ? .pixels : .sharp }))
-                    Toggle("Sunlight colors", isOn: Binding(get: { engine.sunlight }, set: { engine.sunlight = $0 }))
-                }
-                Section {
-                    Toggle("Pebble Health", isOn: $healthEnabled)
-                        .onChange(of: healthEnabled) { _, on in
-                            if on { engine.sensors.startHealth() } else { engine.sensors.stopHealth() }
-                        }
-                } header: {
-                    Text("Health")
-                }
-                Section {
-                    Toggle("Quiet Time follows Focus", isOn: $focusQuietTime)
-                        .onChange(of: focusQuietTime) { _, on in
-                            guard on != FocusBridge.shared.isEnabled else { return }
-                            if on {
-                                Task { focusQuietTime = await FocusBridge.shared.enable() }
-                            } else {
-                                FocusBridge.shared.disable()
+                        if layout != .bezel {
+                            Picker("Size", selection: $screenSize) {
+                                ForEach(ScreenSize.allCases) { Text($0.title).tag($0) }
                             }
                         }
-                }
-                Section {
-                    Toggle("Weather", isOn: $weatherEnabled)
-                } footer: {
-                    // Apple Weather's mark and its legal page, as WeatherKit requires.
-                    if let attribution {
-                        Link(destination: attribution.legal) {
-                            AsyncImage(url: attribution.mark) { image in
-                                image.resizable().scaledToFit()
-                            } placeholder: {
-                                Text(" Weather")
-                            }
-                            .frame(height: 11)
+                    } header: {
+                        Text("Display")
+                    } footer: {
+                        if layout == .fullscreen {
+                            Text("Hold the bottom-left corner for settings.")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Apple Weather data sources")
+                    }
+                    Section {
+                        Toggle("Raw pixels", isOn: Binding(get: { screenLook == .pixels },
+                                                           set: { screenLook = $0 ? .pixels : .sharp }))
+                        Toggle("Sunlight colors", isOn: Binding(get: { engine.sunlight }, set: { engine.sunlight = $0 }))
+                    }
+                    Section {
+                        Toggle("Pebble Health", isOn: $healthEnabled)
+                            .id("Pebble Health")
+                            .onChange(of: healthEnabled) { _, on in
+                                if on { engine.sensors.startHealth() } else { engine.sensors.stopHealth() }
+                            }
+                    } header: {
+                        Text("Health")
+                    }
+                    Section {
+                        Toggle("Quiet Time follows Focus", isOn: $focusQuietTime)
+                            .onChange(of: focusQuietTime) { _, on in
+                                guard on != FocusBridge.shared.isEnabled else { return }
+                                if on {
+                                    Task { focusQuietTime = await FocusBridge.shared.enable() }
+                                } else {
+                                    FocusBridge.shared.disable()
+                                }
+                            }
+                    }
+                    Section {
+                        Toggle("Weather", isOn: $weatherEnabled)
+                    } footer: {
+                        // Apple Weather's mark and its legal page, as WeatherKit requires.
+                        if let attribution {
+                            Link(destination: attribution.legal) {
+                                AsyncImage(url: attribution.mark) { image in
+                                    image.resizable().scaledToFit()
+                                } placeholder: {
+                                    Text(" Weather")
+                                }
+                                .frame(height: 11)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Apple Weather data sources")
+                        }
+                    }
+                    Section("iPhone") {
+                        LabeledContent("Companion", value: receiver.isReachable ? "Connected" : "Not reachable")
+                        if let last = receiver.lastEvent {
+                            Text(last).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    Section("Diagnostics") {
+                        NavigationLink("PebbleOS console") { ConsoleView(engine: engine) }
+                    }
+                    Section {
+                        Button("Factory reset", role: .destructive) { confirmReset = true }
+                    } footer: {
+                        Text("PebbleOS \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
                     }
                 }
-                Section("iPhone") {
-                    LabeledContent("Companion", value: receiver.isReachable ? "Connected" : "Not reachable")
-                    if let last = receiver.lastEvent {
-                        Text(last).font(.footnote).foregroundStyle(.secondary)
+                #if DEBUG && targetEnvironment(simulator)
+                .task {
+                    if let row = DebugCommands.settingsRow {
+                        try? await Task.sleep(for: .milliseconds(600))
+                        withAnimation { proxy.scrollTo(row, anchor: .top) }
                     }
                 }
-                Section("Diagnostics") {
-                    NavigationLink("PebbleOS console") { ConsoleView(engine: engine) }
-                }
-                Section {
-                    Button("Factory reset", role: .destructive) { confirmReset = true }
-                } footer: {
-                    Text("PebbleOS \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
-                }
+                #endif
             }
             .navigationTitle("StoneFruit")
             .task { attribution = await AppleWeather.attribution() }

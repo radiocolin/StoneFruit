@@ -17,6 +17,10 @@ import SwiftUI
 ///     time
 @MainActor
 enum DebugCommands {
+    /// `settings [row]`: the settings open, scrolled to the row (a Toggle or Picker's label).
+    static let showSettings = Notification.Name("DebugCommands.showSettings")
+    static var settingsRow: String?
+
     private static var offset: UInt64 = 0
     private static var timer: Timer?
 
@@ -73,6 +77,11 @@ enum DebugCommands {
         switch cmd {
         case "click":
             if parts.count > 1, let b = button(parts[1]) { engine.click(b) }
+        case "settings":
+            settingsRow = parts.count > 1 ? parts.dropFirst().joined(separator: " ") : nil
+            NotificationCenter.default.post(name: showSettings, object: nil)
+        case "size":
+            if parts.count > 1 { UserDefaults.standard.set(parts[1], forKey: "screenSize") }
         case "hold":
             if parts.count > 1, let b = button(parts[1]) {
                 engine.button(b, pressed: true)
