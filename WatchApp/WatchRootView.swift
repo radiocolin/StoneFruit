@@ -130,10 +130,10 @@ struct PebbleWatchView: View {
                 // a screen that fits looks as if it fills.
                 if !engine.isRound {
                     let bar = max(0, (size.height - screen.height) / 2)
-                    EdgeBar(color: engine.edgeColors.top, dimmed: dimmed, inverted: dimmed && engine.isLight)
+                    EdgeBar(color: engine.edgeColors.top, dimmed: dimmed)
                         .frame(width: screen.width, height: bar + 1)
                         .position(x: size.width / 2, y: bar / 2)
-                    EdgeBar(color: engine.edgeColors.bottom, dimmed: dimmed, inverted: dimmed && engine.isLight)
+                    EdgeBar(color: engine.edgeColors.bottom, dimmed: dimmed)
                         .frame(width: screen.width, height: bar + 1)
                         .position(x: size.width / 2, y: size.height - bar / 2)
                 }
@@ -199,8 +199,7 @@ struct PebbleScreen: View {
                             .interpolation(.none)
                     } else {
                         ShadedScreen(frame: frame, size: dst,
-                                     dim: luminanceReduced ? 0.45 : 0,
-                                     invert: luminanceReduced && engine.isLight)
+                                     dim: luminanceReduced ? 0.45 : 0)
                             .allowsHitTesting(false)
                     }
                 }
@@ -444,16 +443,11 @@ struct RebootView: View {
 struct EdgeBar: View {
     let color: UInt32?
     let dimmed: Bool
-    let inverted: Bool
 
     var body: some View {
         guard let color else { return Color.black }
         var r = Double((color >> 16) & 0xFF) / 255, g = Double((color >> 8) & 0xFF) / 255
         var b = Double(color & 0xFF) / 255
-        if inverted {
-            let shift = 1 - max(r, g, b) - min(r, g, b)
-            r += shift; g += shift; b += shift
-        }
         if dimmed {
             let luma = 0.299 * r + 0.587 * g + 0.114 * b
             let k = (1 - 0.45) * (1 - 0.35 * luma * 0.45)

@@ -84,10 +84,6 @@ for sx, sy in samples:
     out.append("        }")
 out.append("""        color *= 0.25;
 
-        // A light screen while the watch is dimmed: lightness inverted, hues kept.
-        if (u_invert > 0.0) {
-            color.rgb += 1.0 - max(color.r, max(color.g, color.b)) - min(color.r, min(color.g, color.b));
-        }
         if (u_dim > 0.0) {
             float luma = dot(color.rgb, vec3(0.299, 0.587, 0.114));
             color.rgb *= (1.0 - u_dim) * (1.0 - 0.35 * luma * u_dim);

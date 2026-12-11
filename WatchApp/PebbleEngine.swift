@@ -32,8 +32,6 @@ final class PebbleEngine {
     /// The colors filling the screen's top and bottom rows, if one color fills each, to extend
     /// into the bars around it.
     private(set) var edgeColors = EdgeColors()
-    /// Whether the screen is mostly light, to show it inverted while the watch is dimmed.
-    private(set) var isLight = false
     /// Kept across launches; the iPhone can set it too.
     var sunlight = UserDefaults.standard.bool(forKey: WatchAppKeys.sunlight) {
         didSet {
@@ -402,23 +400,13 @@ final class PebbleEngine {
         readFrame(fb, width: width, height: height)
     }
 
-    /// What the frame says about the screen around it: its buttons, edges and lightness.
+    /// What the frame says about the screen around it: its buttons and edges.
     private func readFrame(_ fb: UnsafeMutablePointer<UInt32>, width: Int, height: Int) {
         let b = pbl_embed_buttons()
         if b != buttons { buttons = b }
         let edges = EdgeColors(top: Self.rowColor(fb, row: 0, width: width),
                                bottom: Self.rowColor(fb, row: height - 1, width: width))
         if edges != edgeColors { edgeColors = edges }
-        var luma = 0, samples = 0
-        for y in stride(from: 0, to: height, by: 6) {
-            for x in stride(from: 0, to: width, by: 6) {
-                let p = fb[y * width + x]
-                luma += Int((p >> 16) & 0xFF) * 3 + Int((p >> 8) & 0xFF) * 6 + Int(p & 0xFF)
-                samples += 1
-            }
-        }
-        let light = samples > 0 && luma / samples > 255 * 10 * 55 / 100
-        if light != isLight { isLight = light }
     }
 
     /// The color filling most of a row (in BGRA words), or nil if none does.
