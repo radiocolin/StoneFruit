@@ -1,17 +1,50 @@
 import SwiftUI
 import WatchKit
 
+/// Where the Pebble's buttons are, and so how much of the watch its screen takes.
 enum ControlLayout: String, CaseIterable, Identifiable {
-    case bezel, fullscreen
+    /// Visible buttons in strips at the sides, the screen between them.
+    case bezel
+    /// The screen as large as the watch's, the visible buttons over its edges.
+    case over
+    /// The screen as large as the watch's; its edges are the buttons, and nothing is drawn.
+    case fullscreen
+
     var id: String { rawValue }
-    var title: String { self == .bezel ? "Pebble buttons" : "Full screen" }
+    var title: String {
+        switch self {
+        case .bezel: return "Beside the screen"
+        case .over: return "Over the screen"
+        case .fullscreen: return "Hidden"
+        }
+    }
+    var explanation: String {
+        switch self {
+        case .bezel:
+            return "The Pebble's buttons sit beside its screen, with the gear for these settings below Back."
+        case .over:
+            return "The Pebble's screen is as large as the watch's, with its buttons over its edges."
+        case .fullscreen:
+            return "The Pebble's screen is as large as the watch's. Its left edge is Back, and its right edge is Up, Select and Down. Hold the bottom-left corner to open these settings."
+        }
+    }
+
+    /// Before, Fill screen was a setting of its own, which only changed much with the buttons
+    /// beside the screen: those two together are Over the screen.
+    static func migrate() {
+        let d = UserDefaults.standard
+        guard d.object(forKey: "fillScreen") != nil else { return }
+        if d.bool(forKey: "fillScreen"), d.string(forKey: WatchAppKeys.controlLayout) ?? "bezel" == "bezel" {
+            d.set(ControlLayout.over.rawValue, forKey: WatchAppKeys.controlLayout)
+        }
+        d.removeObject(forKey: "fillScreen")
+    }
 }
 
 struct WatchRootView: View {
     @State private var engine = PebbleEngine.shared
     @State private var watchState = WatchState.shared
     @AppStorage("controlLayout") private var layout = ControlLayout.bezel
-    @AppStorage("fillScreen") private var fill = false
     @State private var showSettings = false
 
     var body: some View {
@@ -27,7 +60,7 @@ struct WatchRootView: View {
             case .failed(let message):
                 Text(message).font(.footnote).multilineTextAlignment(.center).padding()
             default:
-                PebbleWatchView(engine: engine, layout: layout, fill: fill, showSettings: $showSettings)
+                PebbleWatchView(engine: engine, layout: layout, showSettings: $showSettings)
                 if engine.frame == nil {
                     VStack(spacing: 8) {
                         ProgressView()
@@ -61,8 +94,6 @@ struct PebbleWatchView: View {
 
     let engine: PebbleEngine
     let layout: ControlLayout
-    /// Fill the watch's screen, cropping the Pebble's sides, rather than fit inside it.
-    var fill = false
     @Binding var showSettings: Bool
 
     @State private var crown = 0.0
@@ -72,12 +103,13 @@ struct PebbleWatchView: View {
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let strip = layout == .bezel ? (size.width * 0.075).rounded() : 0
+            let strip = (size.width * 0.075).rounded()
             let ds = engine.displaySize
             // The watchOS clock is hidden (_statusBarHidden), so the screen takes the full height.
-            // Filled, it takes the whole display, under the bezel buttons too, at one scale.
-            let scale = fill ? max(size.width / ds.width, size.height / ds.height)
-                             : min((size.width - 2 * strip) / ds.width, size.height / ds.height)
+            // Beside the buttons it fits between their strips; otherwise it fits the whole
+            // display, none of it cut off.
+            let room = layout == .bezel ? size.width - 2 * strip : size.width
+            let scale = min(room / ds.width, size.height / ds.height)
             let screen = CGSize(width: ds.width * scale, height: ds.height * scale)
             let centerY = size.height / 2
 
@@ -86,7 +118,7 @@ struct PebbleWatchView: View {
                     .frame(width: screen.width, height: screen.height)
                     .position(x: size.width / 2, y: centerY)
 
-                if layout == .bezel {
+                if layout != .fullscreen {
                     BezelButtons(engine: engine, size: size, strip: strip, showSettings: $showSettings)
                 } else {
                     FullscreenControls(engine: engine, size: size, showSettings: $showSettings)
@@ -128,6 +160,13 @@ enum ScreenLook: String, CaseIterable, Identifiable {
         case .sharp: return "Sharp"
         case .lcd: return "Pebble LCD"
         case .pixels: return "Raw pixels"
+        }
+    }
+    var explanation: String {
+        switch self {
+        case .sharp: return "Sharp keeps every pixel the same size, with smooth edges."
+        case .lcd: return "Pebble LCD adds the faint grid and paper-white of a Pebble's screen."
+        case .pixels: return "Raw pixels scales without smoothing, so some rows and columns are wider."
         }
     }
 }

@@ -8,9 +8,9 @@ health data, music and HomeKit.
 
 <table>
 <tr>
-<td align="center"><img src="docs/screens/watch-bezel.png" width="220"><br>Pebble buttons</td>
-<td align="center"><img src="docs/screens/watch-bezel-fill.png" width="220"><br>Pebble buttons, Fill screen</td>
-<td align="center"><img src="docs/screens/watch-fullscreen.png" width="220"><br>Full screen</td>
+<td align="center"><img src="docs/screens/watch-bezel.png" width="220"><br>Beside the screen</td>
+<td align="center"><img src="docs/screens/watch-bezel-fill.png" width="220"><br>Over the screen</td>
+<td align="center"><img src="docs/screens/watch-fullscreen.png" width="220"><br>Hidden</td>
 </tr>
 <tr>
 <td align="center"><img src="docs/screens/watch-lcd.png" width="220"><br>Pebble LCD</td>

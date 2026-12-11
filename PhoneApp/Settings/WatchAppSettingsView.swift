@@ -15,21 +15,21 @@ struct WatchAppSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Screen", selection: text(WatchAppKeys.screenLook)) {
+                Picker("Buttons", selection: text(WatchAppKeys.controlLayout)) {
+                    Text("Beside the screen").tag("bezel")
+                    Text("Over the screen").tag("over")
+                    Text("Hidden").tag("fullscreen")
+                }
+                Picker("Look", selection: text(WatchAppKeys.screenLook)) {
                     Text("Sharp").tag("sharp")
                     Text("Pebble LCD").tag("lcd")
                     Text("Raw pixels").tag("pixels")
                 }
-                Toggle("Fill screen", isOn: bool(WatchAppKeys.fillScreen))
                 Toggle("Sunlight colors", isOn: bool(WatchAppKeys.sunlight))
-                Picker("Controls", selection: text(WatchAppKeys.controlLayout)) {
-                    Text("Pebble buttons").tag("bezel")
-                    Text("Full screen").tag("fullscreen")
-                }
             } header: {
                 Text("Display")
             } footer: {
-                Text("Fill screen fills the watch's screen with the Pebble's, losing a few pixels at its sides.")
+                Text("With the buttons hidden, the screen's left edge is Back and its right edge is Up, Select and Down; hold the bottom-left corner for settings. Sunlight colors shows the paler colors of a Pebble's screen outdoors.")
             }
             Section {
                 Toggle("Pebble Health", isOn: bool(WatchAppKeys.health))

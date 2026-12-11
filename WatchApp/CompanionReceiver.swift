@@ -135,8 +135,6 @@ final class CompanionReceiver: NSObject {
             guard let transfer = message[CompanionKeys.transfer] as? String,
                   let index = message[CompanionKeys.index] as? Int, let count = message[CompanionKeys.count] as? Int,
                   let part = message[CompanionKeys.data] as? Data else { return ["ok": false] }
-            // Stay running if the screen dims mid-transfer; each chunk extends it.
-            KeepAwake.shared.hold()
             if index == 0 || chunks?.transfer != transfer {
                 var buffer = Data()
                 buffer.reserveCapacity(count * part.count)
@@ -152,8 +150,6 @@ final class CompanionReceiver: NSObject {
                 let name = message[CompanionKeys.name] as? String ?? "app"
                 let ok = PebbleEngine.shared.install(pbw: data, quiet: message[CompanionKeys.quiet] as? Bool ?? false)
                 lastEvent = ok ? "Installing \(name)" : "Busy: \(name) not installed"
-                // PebbleOS installs it in a few seconds; then the screen may dim.
-                KeepAwake.shared.hold(for: 10)
                 #if DEBUG
                 print("companion: \(lastEvent ?? "")")
                 #endif
@@ -196,16 +192,6 @@ final class CompanionReceiver: NSObject {
             return ["ok": true]
         case CompanionKeys.weatherRefresh:
             WeatherService.shared.refresh(force: true)
-            return ["ok": true]
-        case CompanionKeys.phoneOpen:
-            #if DEBUG
-            print("keepawake: iPhone app \(message[CompanionKeys.open] as? Bool == true ? "open" : "closed")")
-            #endif
-            if message[CompanionKeys.open] as? Bool == true {
-                KeepAwake.shared.hold(for: 45)
-            } else {
-                KeepAwake.shared.letGo()
-            }
             return ["ok": true]
         case CompanionKeys.mirror:
             PebbleEngine.shared.mirror(for: 6)

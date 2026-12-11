@@ -16,7 +16,7 @@ final class BezelTests: XCTestCase {
         sleep(2)
         let after = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         after.name = "fullscreen-gear-tapped"; after.lifetime = .keepAlways; add(after)
-        XCTAssertTrue(app.staticTexts["Sunlight colors"].waitForExistence(timeout: 3), "settings did not open")
+        XCTAssertTrue(app.staticTexts["Buttons"].waitForExistence(timeout: 3), "settings did not open")
     }
 
     /// Bezel: the gear sits clear of the rounded corner and opens the settings.
@@ -28,30 +28,30 @@ final class BezelTests: XCTestCase {
         let gear = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         gear.name = "bezel"; gear.lifetime = .keepAlways; add(gear)
         app.buttons["Settings"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Sunlight colors"].waitForExistence(timeout: 3), "settings did not open")
+        XCTAssertTrue(app.staticTexts["Buttons"].waitForExistence(timeout: 3), "settings did not open")
     }
 
-    /// Filled, the Pebble's screen runs under the bezel strips; the gear still opens settings.
-    func testBezelGearFilled() throws {
+    /// Buttons over the screen: the gear still opens settings.
+    func testGearOverScreen() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-controlLayout", "bezel", "-fillScreen", "YES", "-screenLook", "lcd"]
+        app.launchArguments = ["-controlLayout", "over", "-screenLook", "lcd"]
         app.launch()
         sleep(6)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "bezel-filled"; shot.lifetime = .keepAlways; add(shot)
+        shot.name = "over"; shot.lifetime = .keepAlways; add(shot)
         // In the corner below the gear, as a finger lands there.
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.95)).tap()
-        XCTAssertTrue(app.staticTexts["Sunlight colors"].waitForExistence(timeout: 3), "settings did not open")
+        XCTAssertTrue(app.staticTexts["Buttons"].waitForExistence(timeout: 3), "settings did not open")
     }
 
-    /// Filled, full screen: holding the bottom-left corner still opens the settings.
-    func testFullscreenGearFilled() throws {
+    /// Buttons hidden: holding the bottom-left corner opens the settings.
+    func testHiddenButtonsSettings() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-controlLayout", "fullscreen", "-fillScreen", "YES", "-screenLook", "lcd"]
+        app.launchArguments = ["-controlLayout", "fullscreen", "-screenLook", "lcd"]
         app.launch()
         sleep(6)
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.07, dy: 0.95)).press(forDuration: 1.2)
-        XCTAssertTrue(app.staticTexts["Sunlight colors"].waitForExistence(timeout: 3), "settings did not open")
+        XCTAssertTrue(app.staticTexts["Buttons"].waitForExistence(timeout: 3), "settings did not open")
     }
 
     /// The Digital Crown scrolls, across the wrap of its range too.

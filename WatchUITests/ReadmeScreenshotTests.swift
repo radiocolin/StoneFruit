@@ -8,7 +8,7 @@ final class ReadmeScreenshotTests: XCTestCase {
         app.launch()
         sleep(6)
         app.buttons["Settings"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Sunlight colors"].waitForExistence(timeout: 5), "settings did not open")
+        XCTAssertTrue(app.staticTexts["Buttons"].waitForExistence(timeout: 5), "settings did not open")
         for i in 1...6 {
             sleep(2)
             let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
