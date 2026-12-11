@@ -32,15 +32,13 @@ struct ArrangeView: View {
                 } header: {
                     Text("Watchfaces")
                 } footer: {
-                    Text("Tap a watchface to use it. Drag to change the order of the watch's Watchfaces list.")
+                    Text("Tap a watchface to use it.")
                 }
                 Section {
                     ForEach(apps) { ArrangeRow(entry: $0) }
                         .onMove { apps.move(fromOffsets: $0, toOffset: $1); changed = true }
                 } header: {
                     Text("Apps")
-                } footer: {
-                    Text("The order of the watch's launcher. Music and Workout still move to the top while they're in use.")
                 }
             }
             .environment(\.editMode, .constant(.active))

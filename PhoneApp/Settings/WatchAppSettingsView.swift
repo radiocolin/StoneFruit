@@ -20,6 +20,12 @@ struct WatchAppSettingsView: View {
                     Text("Over the screen").tag("over")
                     Text("Hidden").tag("fullscreen")
                 }
+                if settings.app[WatchAppKeys.controlLayout] as? String ?? "bezel" != "bezel" {
+                    Picker("Size", selection: text(WatchAppKeys.screenSize)) {
+                        Text("Fit").tag("fit")
+                        Text("Fill").tag("fill")
+                    }
+                }
             } header: {
                 Text("Display")
             } footer: {
@@ -37,22 +43,15 @@ struct WatchAppSettingsView: View {
             } header: {
                 Text("Health")
             } footer: {
-                Text("Tracks activity and sleep on the Pebble, with today's steps, calories, distance and heart rate from Apple Health. The first time, allow access on the watch.")
+                Text("Allow access on the watch the first time.")
             }
             Section {
                 Toggle("Quiet Time follows Focus", isOn: bool(WatchAppKeys.focusQuietTime))
             } footer: {
-                Text("Quiet Time turns on while a Focus is on, and off when it ends. The first time, allow access on the watch.")
+                Text("Allow access on the watch the first time.")
             }
             Section {
                 Toggle("Weather", isOn: bool(WatchAppKeys.weather))
-                Button("Update weather now") {
-                    WatchLink.shared.deliver([CompanionKeys.kind: CompanionKeys.weatherRefresh])
-                }
-            } header: {
-                Text("Weather")
-            } footer: {
-                Text("A forecast for your location from Apple Weather, every 30 minutes while StoneFruit is open.")
             }
         }
         .navigationTitle("Apple Watch")

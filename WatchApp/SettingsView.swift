@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage("healthEnabled") private var healthEnabled = false
     @AppStorage("weatherEnabled") private var weatherEnabled = true
     @AppStorage("screenLook") private var screenLook = ScreenLook.sharp
+    @AppStorage("screenSize") private var screenSize = ScreenSize.fit
     @State private var focusQuietTime = FocusBridge.shared.isEnabled
     @State private var attribution: (mark: URL, legal: URL)?
 
@@ -17,6 +18,11 @@ struct SettingsView: View {
                 Section {
                     Picker("Buttons", selection: $layout) {
                         ForEach(ControlLayout.allCases) { Text($0.title).tag($0) }
+                    }
+                    if layout != .bezel {
+                        Picker("Size", selection: $screenSize) {
+                            ForEach(ScreenSize.allCases) { Text($0.title).tag($0) }
+                        }
                     }
                 } header: {
                     Text("Display")
@@ -37,8 +43,6 @@ struct SettingsView: View {
                         }
                 } header: {
                     Text("Health")
-                } footer: {
-                    Text("Tracks activity and sleep on the Pebble, with today's steps, calories, distance and heart rate from Apple Health.")
                 }
                 Section {
                     Toggle("Quiet Time follows Focus", isOn: $focusQuietTime)
@@ -50,27 +54,23 @@ struct SettingsView: View {
                                 FocusBridge.shared.disable()
                             }
                         }
-                } footer: {
-                    Text("Quiet Time turns on while a Focus is on, and off when it ends.")
                 }
                 Section {
                     Toggle("Weather", isOn: $weatherEnabled)
-                    Button("Update weather now") { WeatherService.shared.refresh(force: true) }
-                    if let attribution {
-                        AsyncImage(url: attribution.mark) { image in
-                            image.resizable().scaledToFit()
-                        } placeholder: {
-                            Text(" Weather")
-                        }
-                        .frame(height: 14)
-                        .accessibilityLabel("Apple Weather")
-                        Link("Weather data sources", destination: attribution.legal)
-                            .font(.footnote)
-                    }
-                } header: {
-                    Text("Weather")
                 } footer: {
-                    Text("A forecast for your location from Apple Weather, every 30 minutes while StoneFruit is open.")
+                    // Apple Weather's mark and its legal page, as WeatherKit requires.
+                    if let attribution {
+                        Link(destination: attribution.legal) {
+                            AsyncImage(url: attribution.mark) { image in
+                                image.resizable().scaledToFit()
+                            } placeholder: {
+                                Text(" Weather")
+                            }
+                            .frame(height: 11)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Apple Weather data sources")
+                    }
                 }
                 Section("iPhone") {
                     LabeledContent("Companion", value: receiver.isReachable ? "Connected" : "Not reachable")
@@ -84,7 +84,7 @@ struct SettingsView: View {
                 Section {
                     Button("Factory reset", role: .destructive) { confirmReset = true }
                 } footer: {
-                    Text("PebbleOS \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") — open source from Core Devices, running natively on Apple Watch.")
+                    Text("PebbleOS \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
                 }
             }
             .navigationTitle("StoneFruit")

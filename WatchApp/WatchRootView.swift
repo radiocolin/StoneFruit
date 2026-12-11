@@ -19,22 +19,34 @@ enum ControlLayout: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Before, Fill screen was a setting of its own, which only changed much with the buttons
-    /// beside the screen: those two together are Over the screen.
+    /// Before, Fill screen was a setting of its own, with any buttons: filled, buttons beside
+    /// the screen are now over it.
     static func migrate() {
         let d = UserDefaults.standard
         guard d.object(forKey: "fillScreen") != nil else { return }
-        if d.bool(forKey: "fillScreen"), d.string(forKey: WatchAppKeys.controlLayout) ?? "bezel" == "bezel" {
-            d.set(ControlLayout.over.rawValue, forKey: WatchAppKeys.controlLayout)
+        if d.bool(forKey: "fillScreen") {
+            d.set(ScreenSize.fill.rawValue, forKey: WatchAppKeys.screenSize)
+            if d.string(forKey: WatchAppKeys.controlLayout) ?? "bezel" == "bezel" {
+                d.set(ControlLayout.over.rawValue, forKey: WatchAppKeys.controlLayout)
+            }
         }
         d.removeObject(forKey: "fillScreen")
     }
+}
+
+/// With the buttons over the screen or hidden: the Pebble's screen fits the watch's, with black
+/// bars, or fills it, losing a few pixels at the sides.
+enum ScreenSize: String, CaseIterable, Identifiable {
+    case fit, fill
+    var id: String { rawValue }
+    var title: String { self == .fit ? "Fit" : "Fill" }
 }
 
 struct WatchRootView: View {
     @State private var engine = PebbleEngine.shared
     @State private var watchState = WatchState.shared
     @AppStorage("controlLayout") private var layout = ControlLayout.bezel
+    @AppStorage("screenSize") private var size = ScreenSize.fit
     @State private var showSettings = false
 
     var body: some View {
@@ -50,7 +62,8 @@ struct WatchRootView: View {
             case .failed(let message):
                 Text(message).font(.footnote).multilineTextAlignment(.center).padding()
             default:
-                PebbleWatchView(engine: engine, layout: layout, showSettings: $showSettings)
+                PebbleWatchView(engine: engine, layout: layout, fill: layout != .bezel && size == .fill,
+                                showSettings: $showSettings)
                 if engine.frame == nil {
                     VStack(spacing: 8) {
                         ProgressView()
@@ -84,6 +97,8 @@ struct PebbleWatchView: View {
 
     let engine: PebbleEngine
     let layout: ControlLayout
+    /// Fill the watch's screen, cutting off the Pebble's sides, rather than fit it.
+    var fill = false
     @Binding var showSettings: Bool
 
     @State private var crown = 0.0
@@ -97,9 +112,10 @@ struct PebbleWatchView: View {
             let ds = engine.displaySize
             // The watchOS clock is hidden (_statusBarHidden), so the screen takes the full height.
             // Beside the buttons it fits between their strips; otherwise it fits the whole
-            // display, none of it cut off.
+            // display, or fills it.
             let room = layout == .bezel ? size.width - 2 * strip : size.width
-            let scale = min(room / ds.width, size.height / ds.height)
+            let scale = fill ? max(room / ds.width, size.height / ds.height)
+                             : min(room / ds.width, size.height / ds.height)
             let screen = CGSize(width: ds.width * scale, height: ds.height * scale)
             let centerY = size.height / 2
 
@@ -349,12 +365,12 @@ struct BootFailedView: View {
             VStack(spacing: 10) {
                 Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(.yellow)
                 Text("PebbleOS didn't start").font(.headline)
-                Text("It stopped twice while starting. Your Pebble's storage may be damaged.")
+                Text("It stopped twice while starting.")
                     .font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
                 Button("Try again") { engine.tryAgain() }
                 Button("Start a new Pebble") { engine.startNewPebble() }
                     .buttonStyle(.borderedProminent)
-                Text("A new Pebble starts empty, and your iPhone offers to restore its latest backup.")
+                Text("Your iPhone can restore a backup.")
                     .font(.caption2).multilineTextAlignment(.center).foregroundStyle(.secondary)
             }
             .padding()
@@ -372,7 +388,7 @@ struct RestoreOfferView: View {
                 Image(systemName: "arrow.counterclockwise.circle").font(.largeTitle)
                 Text("Restore your Pebble?").font(.headline)
                 if let date = state.offer?.date {
-                    Text("Your iPhone has a backup from \(date.formatted(date: .abbreviated, time: .shortened)): apps, their data and settings.")
+                    Text("Backup from \(date.formatted(date: .abbreviated, time: .shortened))")
                         .font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
                 }
                 Button("Restore") { state.acceptRestore() }

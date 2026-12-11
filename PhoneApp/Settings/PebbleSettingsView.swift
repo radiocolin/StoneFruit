@@ -75,8 +75,6 @@ struct PebbleSettingsView: View {
                     .disabled(!settings.bool("touchEnabled", default: true))
             } header: {
                 Text("Touch")
-            } footer: {
-                Text("Tap and swipe the Pebble screen. The buttons and the Digital Crown work either way.")
             }
 
             Section("Notifications") {
@@ -158,8 +156,6 @@ struct PebbleSettingsView: View {
                 }
             } header: {
                 Text("Quiet Time")
-            } footer: {
-                Text("No vibrations or lights while Quiet Time is on.")
             }
 
             Section("Timeline") {
@@ -185,7 +181,7 @@ struct PebbleSettingsView: View {
             } header: {
                 Text("Pebble Health")
             } footer: {
-                Text("Steps, sleep and heart rate come from Apple Health; turn Pebble Health on in StoneFruit's settings on the watch.")
+                if !healthTracking { Text("Turn on Pebble Health under Apple Watch.") }
             }
 
             Section("Music") {
@@ -201,8 +197,6 @@ struct PebbleSettingsView: View {
                                   defaultApp: QuickLaunchPicker.timeline)
             } header: {
                 Text("Watchface Buttons")
-            } footer: {
-                Text("Press a button on the watchface to open an app.")
             }
 
             Section {
@@ -213,8 +207,6 @@ struct PebbleSettingsView: View {
                                   defaultApp: QuickLaunchPicker.quietTime)
             } header: {
                 Text("Quick Launch")
-            } footer: {
-                Text("Hold a button on the watchface to open an app.")
             }
 
             Section {
@@ -222,8 +214,6 @@ struct PebbleSettingsView: View {
                 QuickLaunchPicker(title: "Up + Down", key: "qlComboUpDown", settings: settings, library: library)
             } header: {
                 Text("Button Combos")
-            } footer: {
-                Text("Hold two buttons together on the watchface to open an app.")
             }
         }
         .navigationTitle("Pebble Settings")

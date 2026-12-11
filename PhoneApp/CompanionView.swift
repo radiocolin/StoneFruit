@@ -126,8 +126,6 @@ struct MyAppsView: View {
                         }
                     } header: {
                         Text("Only on your watch")
-                    } footer: {
-                        Text("These aren't in the store, so your iPhone has no copy. Swipe to remove one from your watch.")
                     }
                 }
                 let missing = library.missingBundled
@@ -147,13 +145,11 @@ struct MyAppsView: View {
                         }
                     } header: {
                         Text("Included with StoneFruit")
-                    } footer: {
-                        Text("Removed from My Apps. Add puts them back on your watch.")
                     }
                 }
                 if library.apps.isEmpty {
                     ContentUnavailableView("No apps yet", systemImage: "applewatch",
-                                           description: Text("Find watchfaces and apps in the Store, or open a .pbw file with StoneFruit."))
+                                           description: Text("Find watchfaces and apps in the Store."))
                 }
             }
             .navigationTitle("My Apps")
@@ -328,12 +324,6 @@ struct LibraryAppView: View {
                               systemImage: missing ? "applewatch.radiowaves.left.and.right" : "arrow.clockwise")
                     }
                 }
-            } footer: {
-                if app.isPluginOnly {
-                    Text("A plugin runs on your iPhone, serving data and actions to the watchapps that use them.")
-                } else if app.hasJS {
-                    Text("This app gets its data through your iPhone.")
-                }
             }
             ForEach(PluginHost.shared.plugins(of: app.uuid), id: \.uuid) { plugin in
                 PluginDetails(plugin: plugin, permissions: app.permissions ?? [])
@@ -386,8 +376,6 @@ struct WatchView: View {
                     } label: {
                         Label("Apple Watch", systemImage: "applewatch")
                     }
-                } footer: {
-                    Text("Pebble Settings: time, display, notifications, vibrations, Quiet Time, timeline, music and Quick Launch. Apple Watch: the screen, controls, Health, Focus and weather.")
                 }
                 Section {
                     Toggle(isOn: Binding(get: { calendar }, set: { on in
@@ -431,8 +419,6 @@ struct WatchView: View {
                     }
                 } header: {
                     Text("On your Pebble")
-                } footer: {
-                    Text("Your next three days of events and reminders appear in the Pebble's timeline, with their alerts. Complete a reminder from its pin. Pebble apps that use the Home plugin show and control your Home accessories and scenes. The Pebble's Music app shows and controls the iPhone's Music app. Weather (from [ Weather](https://weatherkit.apple.com/legal-attribution.html)) and time come from your Apple Watch.")
                 }
                 Section {
                     NavigationLink("Developer Connection") { DeveloperConnectionView() }
@@ -440,8 +426,6 @@ struct WatchView: View {
                     Link(destination: URL(string: "https://github.com/coredevices/PebbleOS")!) {
                         Label("PebbleOS on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
                     }
-                } footer: {
-                    Text("StoneFruit runs the open source PebbleOS on your Apple Watch. Apps come from the Pebble and Rebble app stores.")
                 }
             }
             .navigationTitle("Watch")
@@ -556,8 +540,6 @@ struct DiagnosticsView: View {
                 .disabled(sync.backup == nil)
             } header: {
                 Text("Backup")
-            } footer: {
-                Text("Your watch backs up its Pebble here, and to iCloud: apps, their data, settings and Health. If StoneFruit is installed on the watch again, it offers to restore the backup, and the iPhone puts back anything newer.")
             }
             Section {
                 if crashes.reports.isEmpty {
@@ -579,10 +561,8 @@ struct DiagnosticsView: View {
                 }
             } header: {
                 Text("Watch crash reports")
-            } footer: {
-                Text("When StoneFruit crashes on your watch, or watchOS stops it, the watch sends a report here the next time it opens.")
             }
-            .confirmationDialog("Send the backup to your watch? It asks before restoring, and what changed on the watch since the backup is lost.",
+            .confirmationDialog("Send the backup to your watch? Changes since the backup are lost.",
                                 isPresented: $confirmRestore, titleVisibility: .visible) {
                 Button("Send backup") { sync.sendRestore(force: true) }
             }
@@ -622,7 +602,7 @@ struct DeveloperConnectionView: View {
             Section {
                 Toggle("Developer Connection", isOn: $dev.isEnabled)
             } footer: {
-                Text("Lets the Pebble SDK on a computer on the same Wi-Fi install apps on your watch and read their logs, as the Pebble app's developer connection does. Works while StoneFruit is open on this iPhone and on your watch.")
+                Text("For the Pebble SDK on the same Wi-Fi, while StoneFruit is open on both devices.")
             }
             if dev.isEnabled {
                 Section("Connect with") {
@@ -667,8 +647,6 @@ struct PluginDetails: View {
             }
         } header: {
             Text("Plugin")
-        } footer: {
-            if !permissions.isEmpty { Text("StoneFruit allows what a plugin asks for.") }
         }
     }
 
