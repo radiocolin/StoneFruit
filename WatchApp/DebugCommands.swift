@@ -1,3 +1,4 @@
+import CryptoKit
 #if DEBUG && targetEnvironment(simulator)
 import Foundation
 import ImageIO
@@ -42,6 +43,12 @@ enum DebugCommands {
         } else {
             try? line.write(to: url)
         }
+    }
+
+    /// A UUID that's the same for the same text.
+    private static func debugID(_ text: String) -> UUID {
+        let d = Array(Insecure.MD5.hash(data: Data(text.utf8)))
+        return UUID(uuid: (d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8], d[9], d[10], d[11], d[12], d[13], d[14], d[15]))
     }
 
     static var file: URL {
@@ -119,6 +126,20 @@ enum DebugCommands {
             let rest = line.dropFirst("notify ".count).split(separator: "|", maxSplits: 2).map(String.init)
             Notifications.post(on: engine.phone, title: rest.first ?? "Test",
                                subtitle: rest.count > 2 ? rest[1] : "Debug", body: rest.count > 1 ? rest[rest.count - 1] : "")
+        case "snapshot":
+            // snapshot calendar Title A,Title B: a complete snapshot from the iPhone, the events an
+            // hour apart from an hour from now, under ids made from their titles.
+            let source = parts.count > 1 ? parts[1] : "calendar"
+            let titles = parts.count > 2 ? parts[2...].joined(separator: " ").split(separator: ",").map(String.init) : []
+            let pins: [[String: Any]] = titles.enumerated().map { i, title in
+                [CompanionKeys.identifier: Self.debugID(title).uuidString, CompanionKeys.title: title,
+                 CompanionKeys.start: Date().addingTimeInterval(Double(i + 1) * 3600), CompanionKeys.minutes: 30,
+                 CompanionKeys.allDay: false]
+            }
+            let from = Calendar.current.startOfDay(for: Date())
+            _ = CompanionReceiver.shared.handle(message: [
+                CompanionKeys.kind: CompanionKeys.pins, CompanionKeys.pins: pins, CompanionKeys.source: source,
+                CompanionKeys.from: from, CompanionKeys.until: from.addingTimeInterval(3 * 86400)])
         case "pin":
             // pin [title|location|body|minutes from now]
             let f = line.dropFirst("pin".count).trimmingCharacters(in: .whitespaces)

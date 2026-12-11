@@ -117,9 +117,13 @@ enum TimelineEmulator {
     }
 
     private static func put(pin: [String: Any], id: String, app: PebbleApp) -> Bool {
+        put(pin: pin, id: id, app: app.uuid)
+    }
+
+    private static func put(pin: [String: Any], id: String, app appUUID: UUID) -> Bool {
         guard let time = date(pin["time"]), let layout = pin["layout"] as? [String: Any],
               let layoutID = layoutID(layout["type"] as? String) else { return false }
-        let uuid = pinUUID(id, app: app.uuid)
+        let uuid = pinUUID(id, app: appUUID)
         let minutes = (pin["duration"] as? NSNumber)?.intValue ?? 0
 
         var actions: [Data] = []
@@ -132,14 +136,16 @@ enum TimelineEmulator {
         }
         actions.append(action(id: actionID, type: 0x09, [attr(1, string: "Remove")]))
 
-        let item = serialize(id: uuid, parent: app.uuid, time: time, minutes: minutes, type: .pin,
+        let item = serialize(id: uuid, parent: appUUID, time: time, minutes: minutes, type: .pin,
                              flags: 0x01 | ((pin["allDay"] as? Bool ?? false) ? 0x04 : 0),
                              layout: layoutID, attrs: attributes(layout), actions: actions)
         insert(.pins, key: uuidBytes(uuid), value: item)
 
         for (i, reminder) in (pin["reminders"] as? [[String: Any]] ?? []).enumerated() {
-            guard let rtime = date(reminder["time"]), let rlayout = reminder["layout"] as? [String: Any] else { continue }
-            let rid = pinUUID("\(id)#reminder\(i)", app: app.uuid)
+            // One whose time has passed is left alone: inserted again, PebbleOS would show it again.
+            guard let rtime = date(reminder["time"]), rtime > Date(),
+                  let rlayout = reminder["layout"] as? [String: Any] else { continue }
+            let rid = pinUUID("\(id)#reminder\(i)", app: appUUID)
             var attrs = attributes(rlayout)
             if !attrs.contains(where: { $0.first == 4 }) { attrs.append(attr(4, uint32: 0x8000_0003)) }
             let item = serialize(id: rid, parent: uuid, time: rtime, minutes: 0, type: .reminder, flags: 0x01,
@@ -149,12 +155,15 @@ enum TimelineEmulator {
         }
 
         // A new pin brings its createNotification, a changed one its updateNotification.
-        var pins = known(app.uuid)
+        var pins = known(appUUID)
         let hash = SHA256.hash(data: (try? JSONSerialization.data(withJSONObject: pin, options: .sortedKeys)) ?? Data())
             .map { String(format: "%02x", $0) }.joined()
         let previous = pins[id]
         pins[id] = hash
-        setKnown(pins, app.uuid)
+        setKnown(pins, appUUID)
+        var stored = storedPins(appUUID)
+        stored[id] = try? JSONSerialization.data(withJSONObject: pin)
+        setStoredPins(stored, appUUID)
         let notification: [String: Any]?
         if previous == nil {
             notification = pin["createNotification"] as? [String: Any]
@@ -168,7 +177,7 @@ enum TimelineEmulator {
             var attrs = attributes(nlayout)
             if !attrs.contains(where: { $0.first == 4 }) { attrs.append(attr(4, uint32: 0x8000_0001)) }
             let nid = UUID()
-            let item = serialize(id: nid, parent: app.uuid, time: Date(), minutes: 0, type: .notification, flags: 0,
+            let item = serialize(id: nid, parent: appUUID, time: Date(), minutes: 0, type: .notification, flags: 0,
                                  layout: 4, attrs: attrs, actions: [action(id: 0, type: 0x04, [attr(1, string: "Dismiss")])])
             insert(.notifications, key: uuidBytes(nid), value: item)
         }
@@ -182,12 +191,49 @@ enum TimelineEmulator {
         var pins = known(app.uuid)
         pins[id] = nil
         setKnown(pins, app.uuid)
+        var stored = storedPins(app.uuid)
+        stored[id] = nil
+        setStoredPins(stored, app.uuid)
+    }
+
+    /// Every app's pins inserted again, from what they last sent: PebbleOS may not have them.
+    /// Unchanged, they bring no notification; pins over two days ago are forgotten.
+    static func resendAll() {
+        let prefix = "timeline.stored."
+        let cutoff = Date().addingTimeInterval(-2 * 86400)
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
+            guard let app = UUID(uuidString: String(key.dropFirst(prefix.count))) else { continue }
+            var stored = storedPins(app)
+            for (id, data) in stored {
+                guard let pin = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { continue }
+                let minutes = (pin["duration"] as? NSNumber)?.doubleValue ?? 0
+                if let end = date(pin["time"])?.addingTimeInterval(minutes * 60), end < cutoff {
+                    stored[id] = nil
+                    var pins = known(app)
+                    pins[id] = nil
+                    setKnown(pins, app)
+                } else {
+                    _ = put(pin: pin, id: id, app: app)
+                }
+            }
+            setStoredPins(stored, app)
+        }
+    }
+
+    /// Each app's pins as it last sent them, to send again.
+    private static func storedPins(_ app: UUID) -> [String: Data] {
+        UserDefaults.standard.dictionary(forKey: "timeline.stored.\(app.uuidString)") as? [String: Data] ?? [:]
+    }
+
+    private static func setStoredPins(_ pins: [String: Data], _ app: UUID) {
+        UserDefaults.standard.set(pins, forKey: "timeline.stored.\(app.uuidString)")
     }
 
     /// Takes an app's pins off the watch, when the app is removed.
     static func removeAll(for app: PebbleApp) {
         for id in known(app.uuid).keys { delete(id: id, app: app) }
         UserDefaults.standard.removeObject(forKey: "timeline.topics.\(app.uuid.uuidString)")
+        UserDefaults.standard.removeObject(forKey: "timeline.stored.\(app.uuid.uuidString)")
     }
 
     // MARK: Encoding (firmware's SerializedTimelineItemHeader, little-endian)

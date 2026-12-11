@@ -106,6 +106,7 @@ struct PebbleWatchView: View {
     var fill = false
     @Binding var showSettings: Bool
 
+    @Environment(\.isLuminanceReduced) private var dimmed
     @State private var crown = 0.0
     @State private var crownLast = 0.0
     @FocusState private var focused: Bool
@@ -125,6 +126,17 @@ struct PebbleWatchView: View {
             let centerY = size.height / 2
 
             ZStack {
+                // The bars above and below the screen take its top and bottom rows' colors, so
+                // a screen that fits looks as if it fills.
+                if !engine.isRound {
+                    let bar = max(0, (size.height - screen.height) / 2)
+                    EdgeBar(color: engine.edgeColors.top, dimmed: dimmed, inverted: dimmed && engine.isLight)
+                        .frame(width: screen.width, height: bar + 1)
+                        .position(x: size.width / 2, y: bar / 2)
+                    EdgeBar(color: engine.edgeColors.bottom, dimmed: dimmed, inverted: dimmed && engine.isLight)
+                        .frame(width: screen.width, height: bar + 1)
+                        .position(x: size.width / 2, y: size.height - bar / 2)
+                }
                 PebbleScreen(engine: engine, scale: scale)
                     .frame(width: screen.width, height: screen.height)
                     .position(x: size.width / 2, y: centerY)
@@ -187,7 +199,8 @@ struct PebbleScreen: View {
                             .interpolation(.none)
                     } else {
                         ShadedScreen(frame: frame, size: dst,
-                                     dim: luminanceReduced ? 0.45 : 0)
+                                     dim: luminanceReduced ? 0.45 : 0,
+                                     invert: luminanceReduced && engine.isLight)
                             .allowsHitTesting(false)
                     }
                 }
@@ -265,6 +278,11 @@ struct BezelButtons: View {
     /// strips alone are too narrow a target at the watch's edge.
     private let reach: CGFloat = 8
 
+    /// A button's nub shows only while the window in front responds to it; its touch area stays.
+    private func shows(_ button: PebbleEngine.Button) -> Bool {
+        engine.buttons & (1 << button.rawValue) != 0
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
@@ -289,10 +307,10 @@ struct BezelButtons: View {
             .frame(width: strip + reach)
             Spacer().allowsHitTesting(false)
             VStack(spacing: 0) {
-                HoldZone(engine: engine, button: .up, nubAlignment: .trailing, nubWidth: strip * 0.38)
-                HoldZone(engine: engine, button: .select, nubAlignment: .trailing, nubWidth: strip * 0.38)
+                HoldZone(engine: engine, button: .up, showsNub: shows(.up), nubAlignment: .trailing, nubWidth: strip * 0.38)
+                HoldZone(engine: engine, button: .select, showsNub: shows(.select), nubAlignment: .trailing, nubWidth: strip * 0.38)
                     .handGestureShortcutIfAvailable()
-                HoldZone(engine: engine, button: .down, nubAlignment: .trailing, nubWidth: strip * 0.38)
+                HoldZone(engine: engine, button: .down, showsNub: shows(.down), nubAlignment: .trailing, nubWidth: strip * 0.38)
             }
             .padding(.vertical, size.height * 0.06)
             .frame(width: strip + reach)
@@ -418,5 +436,29 @@ struct RebootView: View {
             Button("Close") { exit(0) }
         }
         .padding()
+    }
+}
+
+/// A bar beside the Pebble's screen in the color of the screen's edge, changed as the shader
+/// changes the screen while the watch is dimmed.
+struct EdgeBar: View {
+    let color: UInt32?
+    let dimmed: Bool
+    let inverted: Bool
+
+    var body: some View {
+        guard let color else { return Color.black }
+        var r = Double((color >> 16) & 0xFF) / 255, g = Double((color >> 8) & 0xFF) / 255
+        var b = Double(color & 0xFF) / 255
+        if inverted {
+            let shift = 1 - max(r, g, b) - min(r, g, b)
+            r += shift; g += shift; b += shift
+        }
+        if dimmed {
+            let luma = 0.299 * r + 0.587 * g + 0.114 * b
+            let k = (1 - 0.45) * (1 - 0.35 * luma * 0.45)
+            r *= k; g *= k; b *= k
+        }
+        return Color(red: r, green: g, blue: b)
     }
 }

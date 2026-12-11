@@ -3,7 +3,8 @@ import Foundation
 
 /// Keeps the next few days of calendar events on the PebbleOS timeline, as the Pebble app
 /// does: on launch, when the watch connects, when the calendar changes and in background
-/// refreshes. Changed events are sent again, deleted ones taken off. Events' alerts become
+/// refreshes. Each time, every event is sent (inserting one again replaces it), deleted ones
+/// taken off. Events' alerts become
 /// the pins' reminders.
 @MainActor
 final class CalendarSync {
@@ -60,7 +61,7 @@ final class CalendarSync {
 
         let previous = Self.synced()
         var current: [String: String] = [:]
-        var changed: [[String: Any]] = []
+        var all: [[String: Any]] = []
         for e in events {
             let id = UUID(namespaced: e.calendarItemIdentifier + "\(e.startDate.timeIntervalSince1970)").uuidString
             let pin: [String: Any] = [
@@ -75,12 +76,13 @@ final class CalendarSync {
             ]
             let hash = "\(e.title ?? "")|\(e.location ?? "")|\(e.startDate.timeIntervalSince1970)|\(e.endDate.timeIntervalSince1970)|\(e.notes?.count ?? 0)|\(Self.alerts(of: e, due: e.startDate))"
             current[id] = hash
-            if previous[id] != hash { changed.append(pin) }
+            all.append(pin)
         }
         let removed = previous.keys.filter { current[$0] == nil }
-        if !changed.isEmpty {
-            WatchLink.shared.deliver([CompanionKeys.kind: CompanionKeys.pins, CompanionKeys.pins: changed])
-        }
+        // A complete snapshot, even an empty one: the watch adds what it lacks and removes what's
+        // gone, whatever reached it before.
+        WatchLink.shared.deliver([CompanionKeys.kind: CompanionKeys.pins, CompanionKeys.pins: all,
+                                  CompanionKeys.source: "calendar", CompanionKeys.from: start, CompanionKeys.until: end])
         if !removed.isEmpty {
             WatchLink.shared.deliver([CompanionKeys.kind: CompanionKeys.pinDelete, CompanionKeys.ids: Array(removed)])
         }

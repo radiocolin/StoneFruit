@@ -69,7 +69,7 @@ final class RemindersSync {
         let previous = Self.synced()
         var current: [String: String] = [:]
         var items: [String: String] = [:]
-        var changed: [[String: Any]] = []
+        var all: [[String: Any]] = []
         for r in reminders {
             guard let components = r.dueDateComponents, let due = Calendar.current.date(from: components) else { continue }
             let allDay = components.hour == nil
@@ -91,12 +91,13 @@ final class RemindersSync {
             let hash = "\(r.title ?? "")|\(r.calendar?.title ?? "")|\(due.timeIntervalSince1970)|\(allDay)|\(r.notes?.count ?? 0)|\(alerts)"
             current[id] = hash
             items[id] = r.calendarItemIdentifier
-            if previous[id] != hash { changed.append(pin) }
+            all.append(pin)
         }
         let removed = previous.keys.filter { current[$0] == nil }
-        if !changed.isEmpty {
-            WatchLink.shared.deliver([CompanionKeys.kind: CompanionKeys.pins, CompanionKeys.pins: changed])
-        }
+        // A complete snapshot, even an empty one: the watch adds what it lacks and removes what's
+        // gone, whatever reached it before.
+        WatchLink.shared.deliver([CompanionKeys.kind: CompanionKeys.pins, CompanionKeys.pins: all,
+                                  CompanionKeys.source: "reminders", CompanionKeys.from: from, CompanionKeys.until: to])
         if !removed.isEmpty {
             WatchLink.shared.deliver([CompanionKeys.kind: CompanionKeys.pinDelete, CompanionKeys.ids: Array(removed)])
         }

@@ -7,6 +7,7 @@ import WidgetKit
 struct StoneFruitWidgets: WidgetBundle {
     var body: some Widget {
         LaunchComplication()
+        TimelineWidget()
     }
 }
 

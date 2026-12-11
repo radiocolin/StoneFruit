@@ -27,6 +27,13 @@ final class PebbleEngine {
     private(set) var frame: CGImage?
     private(set) var displaySize = CGSize(width: 200, height: 228)
     private(set) var isRound = false
+    /// The buttons the window in front responds to, as bits by `Button`.
+    private(set) var buttons: UInt8 = 0xF
+    /// The colors filling the screen's top and bottom rows, if one color fills each, to extend
+    /// into the bars around it.
+    private(set) var edgeColors = EdgeColors()
+    /// Whether the screen is mostly light, to show it inverted while the watch is dimmed.
+    private(set) var isLight = false
     /// Kept across launches; the iPhone can set it too.
     var sunlight = UserDefaults.standard.bool(forKey: WatchAppKeys.sunlight) {
         didSet {
@@ -93,6 +100,7 @@ final class PebbleEngine {
     /// PebbleOS is up: this launch doesn't count against it.
     private func booted() {
         Self.bootAttempts = 0
+        QuickViewRenderer.shared.refresh(after: 10)
     }
 
     /// After two launches that stopped while starting: start PebbleOS again as it is.
@@ -192,6 +200,8 @@ final class PebbleEngine {
             }
             // After an erase, PebbleOS forgets that Pebble Health is on.
             if UserDefaults.standard.bool(forKey: "healthEnabled") { sensors.sendActivityPreferences() }
+            // Whatever the iPhone sent before may not have reached PebbleOS: have it all again.
+            CompanionReceiver.requestResync()
         }
         phone.start()
         WeatherService.shared.start()
@@ -321,19 +331,24 @@ final class PebbleEngine {
         case .active:
             visibility = .active
             pbl_embed_set_screen_dimmed(false)
+            BatterySaver.shared.dimmed = false
             CrashReports.setOpen(true)
             sensors.resumeMotion()
             sensors.refresh()
             FocusBridge.shared.check()
             phone.sendTime()
+            CompanionReceiver.requestResyncIfStale()
             if renderScheduled.isSet { renderWhenAllowed() }
         case .inactive:
             visibility = .dimmed
-            // The watchface runs in bursts, a frame's worth every five seconds.
+            // The watchface runs in bursts, a frame's worth every five seconds, and ticks once a
+            // minute: no second hand while the wrist is down, as on Apple's own faces.
             pbl_embed_set_screen_dimmed(true)
+            BatterySaver.shared.dimmed = true
             sensors.pauseMotion()
         case .background:
             visibility = .hidden
+            if QuickViewRenderer.shared.lastRender < Date() - 15 * 60 { QuickViewRenderer.shared.refresh(after: 0) }
             pbl_embed_set_screen_dimmed(true)
             sensors.pauseMotion()
             // watchOS may end the process from here: the flash file goes to storage now, and
@@ -384,6 +399,34 @@ final class PebbleEngine {
                 | CGBitmapInfo.byteOrder32Little.rawValue),
             provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         mirrorFrame()
+        readFrame(fb, width: width, height: height)
+    }
+
+    /// What the frame says about the screen around it: its buttons, edges and lightness.
+    private func readFrame(_ fb: UnsafeMutablePointer<UInt32>, width: Int, height: Int) {
+        let b = pbl_embed_buttons()
+        if b != buttons { buttons = b }
+        let edges = EdgeColors(top: Self.rowColor(fb, row: 0, width: width),
+                               bottom: Self.rowColor(fb, row: height - 1, width: width))
+        if edges != edgeColors { edgeColors = edges }
+        var luma = 0, samples = 0
+        for y in stride(from: 0, to: height, by: 6) {
+            for x in stride(from: 0, to: width, by: 6) {
+                let p = fb[y * width + x]
+                luma += Int((p >> 16) & 0xFF) * 3 + Int((p >> 8) & 0xFF) * 6 + Int(p & 0xFF)
+                samples += 1
+            }
+        }
+        let light = samples > 0 && luma / samples > 255 * 10 * 55 / 100
+        if light != isLight { isLight = light }
+    }
+
+    /// The color filling most of a row (in BGRA words), or nil if none does.
+    private static func rowColor(_ fb: UnsafeMutablePointer<UInt32>, row: Int, width: Int) -> UInt32? {
+        var counts: [UInt32: Int] = [:]
+        for x in 0 ..< width { counts[fb[row * width + x] & 0xFFFFFF, default: 0] += 1 }
+        guard let (color, n) = counts.max(by: { $0.value < $1.value }), n * 10 >= width * 8 else { return nil }
+        return color
     }
 
     // MARK: Live view on the iPhone
@@ -515,4 +558,10 @@ final class AtomicFlag: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         return value
     }
+}
+
+/// The colors of the screen's top and bottom rows, as 0xRRGGBB, where one color fills each.
+struct EdgeColors: Equatable {
+    var top: UInt32?
+    var bottom: UInt32?
 }

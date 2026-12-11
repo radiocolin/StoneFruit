@@ -1,5 +1,6 @@
 import BackgroundTasks
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import WatchConnectivity
 
@@ -15,6 +16,9 @@ struct CompanionApp: App {
 
     init() {
         WatchLink.registerBackgroundRefresh()
+        // Here, not when a window appears: iOS also launches the app in the background, for its
+        // refresh and for messages from the watch, and then no window appears.
+        WatchLink.shared.activate()
     }
 
     var body: some Scene {
@@ -74,7 +78,11 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
     // MARK: Lifecycle
 
+    private var activated = false
+
     func activate() {
+        guard !activated else { return }
+        activated = true
         #if DEBUG
         setvbuf(stdout, nil, _IOLBF, 0)
         #endif
@@ -87,6 +95,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
         // has them already.
         WatchSync.shared.offer(included.added.map(\.uuid))
         _ = PluginHost.shared
+        startTimelineSync()
         MusicBridge.shared.resume()
         DeveloperConnection.shared.resume()
         guard WCSession.isSupported() else {
@@ -95,11 +104,11 @@ final class WatchLink: NSObject, WCSessionDelegate {
         }
         WCSession.default.delegate = self
         WCSession.default.activate()
+        Self.scheduleBackgroundRefresh()
         // Queued until the watch app is open.
         included.updated.forEach { send($0, quiet: true) }
         Task {
-            await CalendarSync.shared.sync()
-            await RemindersSync.shared.sync()
+            await resyncTimeline()
             await AppUpdater.shared.check()
         }
         #if DEBUG
@@ -134,8 +143,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
     func becameActive() {
         DeveloperConnection.shared.resume()
         Task {
-            await CalendarSync.shared.sync()
-            await RemindersSync.shared.sync()
+            await resyncTimeline()
             await AppUpdater.shared.check()
         }
     }
@@ -146,12 +154,17 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
     nonisolated static func registerBackgroundRefresh() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshTask, using: nil) { task in
-            Task { @MainActor in
+            let done = BackgroundTaskOnce(task)
+            let work = Task { @MainActor in
                 scheduleBackgroundRefresh()
-                await CalendarSync.shared.sync()
-                await RemindersSync.shared.sync()
+                await WatchLink.shared.resyncTimeline()
                 await AppUpdater.shared.check()
-                task.setTaskCompleted(success: true)
+                done.complete(success: !Task.isCancelled)
+            }
+            // Out of time: stop, and say so, or iOS ends the app and runs its refresh less often.
+            task.expirationHandler = {
+                work.cancel()
+                done.complete(success: false)
             }
         }
     }
@@ -330,6 +343,61 @@ final class WatchLink: NSObject, WCSessionDelegate {
         session.sendMessage(message, replyHandler: nil, errorHandler: nil)
     }
 
+    private var timelineTimer: Timer?
+    private var resyncing = false
+    private var resyncAgain = false
+    private var activationWaiters: [CheckedContinuation<Void, Never>] = []
+
+    /// Returns once the watch session is activated, or after 10 s.
+    private func waitUntilActivated() async {
+        guard WCSession.isSupported(), WCSession.default.activationState != .activated else { return }
+        await withCheckedContinuation { c in
+            activationWaiters.append(c)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { self.resumeActivationWaiters() }
+        }
+    }
+
+    private func resumeActivationWaiters() {
+        let waiters = activationWaiters
+        activationWaiters.removeAll()
+        waiters.forEach { $0.resume() }
+    }
+
+    /// The timeline is a sync job: every 15 minutes while the app runs (and hourly in the
+    /// background), the watch gets all of it again.
+    private func startTimelineSync() {
+        guard timelineTimer == nil else { return }
+        timelineTimer = Timer.scheduledTimer(withTimeInterval: 15 * 60, repeats: true) { _ in
+            Task { @MainActor in await WatchLink.shared.resyncTimeline() }
+        }
+    }
+
+    /// Every pin the watch should have, sent again: on connecting and when the watch asks, as
+    /// it does once PebbleOS is up. Inserting a pin again replaces it, so this is harmless.
+    /// In the background (the watch asked, or the calendar changed) it asks iOS for the time to
+    /// finish. One at a time: a request during a sync runs it once more after.
+    func resyncTimeline() async {
+        if resyncing {
+            resyncAgain = true
+            return
+        }
+        resyncing = true
+        var background = UIBackgroundTaskIdentifier.invalid
+        background = UIApplication.shared.beginBackgroundTask(withName: "Timeline sync") {
+            UIApplication.shared.endBackgroundTask(background)
+            background = .invalid
+        }
+        repeat {
+            resyncAgain = false
+            await waitUntilActivated()
+            await CalendarSync.shared.sync()
+            await RemindersSync.shared.sync()
+            TimelineEmulator.resendAll()
+        } while resyncAgain
+        resyncing = false
+        if background != .invalid { UIApplication.shared.endBackgroundTask(background) }
+    }
+
     /// Live when the watch app is open, queued for it otherwise.
     func deliver(_ message: [String: Any]) {
         let session = WCSession.default
@@ -354,10 +422,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
             DeveloperConnection.shared.watchConnected()
             MusicBridge.shared.resume()
             flushPending()
-            Task {
-                await CalendarSync.shared.sync()
-                await RemindersSync.shared.sync()
-            }
+            Task { await resyncTimeline() }
         }
     }
 
@@ -366,6 +431,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         let context = UncheckedSendable(session.receivedApplicationContext)
         Task { @MainActor in
+            self.resumeActivationWaiters()
             self.updateState(session)
             if WatchSync.shared.update(from: context.value) { PebbleSettings.shared.update(from: context.value) }
             // Nothing from the watch yet, as when this app is new: ask it.
@@ -444,6 +510,10 @@ final class WatchLink: NSObject, WCSessionDelegate {
             Task { @MainActor in WatchCrashes.shared.add(text, date: date) }
             return
         }
+        if message[CompanionKeys.kind] as? String == CompanionKeys.resync {
+            Task { @MainActor in await WatchLink.shared.resyncTimeline() }
+            return
+        }
         guard let data = message[CompanionKeys.data] as? Data else { return }
         switch message[CompanionKeys.kind] as? String {
         case CompanionKeys.pp:
@@ -456,6 +526,23 @@ final class WatchLink: NSObject, WCSessionDelegate {
         default:
             break
         }
+    }
+}
+
+/// Completes a background task once, whether its work finishes or its time runs out first.
+final class BackgroundTaskOnce: @unchecked Sendable {
+    private let task: BGTask
+    private let lock = NSLock()
+    private var completed = false
+
+    init(_ task: BGTask) { self.task = task }
+
+    func complete(success: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !completed else { return }
+        completed = true
+        task.setTaskCompleted(success: success)
     }
 }
 

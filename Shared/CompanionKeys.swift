@@ -27,6 +27,14 @@ enum CompanionKeys {
     static let todo = "todo"
     /// Pins to take off the timeline: `ids`.
     static let pinDelete = "pinDelete"
+    /// With `pins`: a complete snapshot of a `source` (`calendar` or `reminders`) for the window
+    /// `from` to `until`. The watch removes that source's pins in the window the snapshot lacks.
+    static let source = "source"
+    static let from = "from"
+    static let until = "until"
+    /// watch → iPhone: send every pin again (calendar, reminders and apps'), as PebbleOS may
+    /// not have them.
+    static let resync = "resync"
     static let ids = "ids"
     /// An app to uninstall from the watch: `id` (UUID).
     static let appDelete = "appDelete"

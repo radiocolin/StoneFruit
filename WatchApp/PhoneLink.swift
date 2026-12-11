@@ -48,6 +48,10 @@ final class PhoneLink: @unchecked Sendable {
     private var lastRxSeq: Int = -1
     private var ppBuffer = Data()
     private var txQueue = Data()
+    /// Messages sent before the session is open, sent once it is: what the iPhone queued for
+    /// the app often arrives as it starts, before PebbleOS is up.
+    private var pendingUntilOpen = Data()
+    private static let pendingLimit = 256 * 1024
     private var txFrames: [Data] = []        // control frames waiting (open/close)
     private var txInFlight: (seq: UInt8, payload: Data, consumed: Int)?
     private var txSeq: UInt8 = 0
@@ -131,12 +135,16 @@ final class PhoneLink: @unchecked Sendable {
     }
 
     func send(rawEndpoint: UInt16, _ payload: Data) {
+        TimelineWatcher.shared.observe(endpoint: rawEndpoint, payload)
         var msg = Data()
         msg.appendBE(UInt16(payload.count))
         msg.appendBE(rawEndpoint)
         msg.append(payload)
         queue.async {
-            guard self.isOpen else { return }
+            guard self.isOpen else {
+                if self.pendingUntilOpen.count + msg.count <= Self.pendingLimit { self.pendingUntilOpen.append(msg) }
+                return
+            }
             self.txQueue.append(msg)
             self.pumpTx()
         }
@@ -269,6 +277,12 @@ final class PhoneLink: @unchecked Sendable {
 
     private func sessionOpened() {
         sendTime()
+        #if DEBUG
+        if !pendingUntilOpen.isEmpty { print("phone link: sending \(pendingUntilOpen.count) bytes held until open") }
+        #endif
+        txQueue.append(pendingUntilOpen)
+        pendingUntilOpen.removeAll()
+        pumpTx()
         onSessionOpened?()
     }
 

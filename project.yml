@@ -84,6 +84,7 @@ targets:
     platform: watchOS
     sources:
       - WatchApp
+      - WatchShared
       - Shared
       # The apps that come with StoneFruit, which the watch puts on a new Pebble itself.
       - path: PhoneApp/Samples
@@ -102,6 +103,8 @@ targets:
         com.apple.developer.healthkit: true
         com.apple.developer.weatherkit: true
         com.apple.developer.usernotifications.time-sensitive: true
+        # The timeline widget reads the pins the app keeps (TimelinePins).
+        com.apple.security.application-groups: [group.com.colinsentme.stonefruit]
         # Lets the app read whether a Focus is on (FocusBridge).
         com.apple.developer.usernotifications.communication: true
     settings:
@@ -138,6 +141,11 @@ targets:
     platform: watchOS
     sources:
       - WatchWidget
+      - WatchShared
+    entitlements:
+      path: WatchWidget/StoneFruitWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.colinsentme.stonefruit]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.colinsentme.stonefruit.watchkitapp.widgets

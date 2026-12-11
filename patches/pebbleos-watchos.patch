@@ -524,6 +524,33 @@ index 3e6c7e14a..4ab503d3f 100644
 +void pbl_flash_posix_snapshot(void (*cb)(const void *data, size_t len, void *ctx), void *ctx);
 +
  /** @} */
+diff --git a/kernel/timekeeping.c b/kernel/timekeeping.c
+index f3249278d..7ebc495f3 100644
+--- a/kernel/timekeeping.c
++++ b/kernel/timekeeping.c
+@@ -225,7 +225,22 @@ uint64_t pbl_uptime_us(void) {
+   return us;
+ }
+ 
++#if CONFIG_POSIX_EMBEDDED
++// Each kernel thread is a host thread: a thread drawing for the host as of another time sees that
++// time, and every other thread the real one.
++static _Thread_local uint64_t s_embed_realtime_ms;
++
++void pbl_embed_realtime_override(time_t t) {
++  s_embed_realtime_ms = (uint64_t)t * 1000U;
++}
++#endif
++
+ uint64_t pbl_realtime_ms(void) {
++#if CONFIG_POSIX_EMBEDDED
++  if (s_embed_realtime_ms != 0U) {
++    return s_embed_realtime_ms;
++  }
++#endif
+   int64_t us;
+ 
+   unsigned int key = arch_irq_lock();
 diff --git a/pebble/applib/CMakeLists.txt b/pebble/applib/CMakeLists.txt
 index 8b2fda8be..39bdde4f7 100644
 --- a/pebble/applib/CMakeLists.txt
@@ -604,6 +631,59 @@ index 590a2b272..7c59535d1 100644
    bool is_24h = clock_is_24h_style();
    bool format_changed = (is_24h != state->last_is_24h);
    state->last_is_24h = is_24h;
+diff --git a/pebble/applib/ui/app_window_click_glue.c b/pebble/applib/ui/app_window_click_glue.c
+index 052cdbdb1..bebcffe17 100644
+--- a/pebble/applib/ui/app_window_click_glue.c
++++ b/pebble/applib/ui/app_window_click_glue.c
+@@ -7,6 +7,35 @@
+ #include <applib/ui/window.h>
+ #include <process_state/app_state/app_state.h>
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++#include <kernel/pebble_tasks.h>
++#include <kernel/ui/modals/modal_manager.h>
++#include <pebbleos_embed.h>
++#include <process_management/app_manager.h>
++
++// The buttons the top window of the app and of the modals respond to, for the host to draw only
++// those: bits by ButtonId. Back always does something (it closes the window, or a watchface's
++// Quick Launch when held), as does every button of a watchface, which the system handles.
++static volatile uint8_t s_app_buttons = 0xF;
++static volatile uint8_t s_modal_buttons = 0xF;
++
++static uint8_t prv_buttons(const ClickManager *click_manager) {
++  uint8_t mask = 1 << BUTTON_ID_BACK;
++  for (unsigned int b = BUTTON_ID_UP; b < NUM_BUTTONS; ++b) {
++    const ClickConfig *c = &click_manager->recognizers[b].config;
++    if (c->click.handler || c->multi_click.handler || c->long_click.handler ||
++        c->long_click.release_handler || c->raw.up_handler || c->raw.down_handler) {
++      mask |= 1 << b;
++    }
++  }
++  return mask;
++}
++
++uint8_t pbl_embed_buttons(void) {
++  return modal_manager_get_top_window() ? s_modal_buttons : s_app_buttons;
++}
++#endif
++
+ ////////////////////////////////////////////////
+ // App + Click Recognizer + Window : Glue code
+ //
+@@ -31,4 +60,12 @@ void app_click_config_setup_with_window(ClickManager *click_manager, struct Wind
+   if (window->click_config_provider) {
+     window_call_click_config_provider(window, context);
+   }
++
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (pebble_task_get_current() == PebbleTask_App) {
++    s_app_buttons = app_manager_is_watchface_running() ? 0xF : prv_buttons(click_manager);
++  } else {
++    s_modal_buttons = prv_buttons(click_manager);
++  }
++#endif
+ }
 diff --git a/pebble/applib/voice/dictation_session.c b/pebble/applib/voice/dictation_session.c
 index 1cd2fb14a..3dd0f3959 100644
 --- a/pebble/applib/voice/dictation_session.c
@@ -1029,6 +1109,146 @@ index e545565cd..92cd1f70c 100644
    ecompass_service_init();
  #endif
    tick_timer_service_init();
+diff --git a/pebble/popups/timeline/peek.c b/pebble/popups/timeline/peek.c
+index 0baac8108..df3ec0ede 100644
+--- a/pebble/popups/timeline/peek.c
++++ b/pebble/popups/timeline/peek.c
+@@ -608,6 +608,135 @@ void timeline_peek_handle_process_kill(void) {
+   timeline_peek_set_visible(false, false /* animated */);
+ }
+ 
++#if CONFIG_POSIX_EMBEDDED
++#include <pbl_arch_posix.h>
++#include <pebble/services/blob_db/pin_db.h>
++#include <pebbleos_embed.h>
++#include <pbl/kernel/sched.h>
++#include <pthread.h>
++#include <string.h>
++#include <time.h>
++
++void pbl_embed_realtime_override(time_t t);
++uint32_t pbl_embed_color(uint8_t c);
++
++//! One Quick View at a time, for the host: s_qv_lock serializes hosts, s_qv_state_lock guards
++//! the hand-off with KernelMain.
++static struct {
++  TimelineItemId id;
++  time_t now;
++  bool plain;
++  bool ok;
++  bool busy;  //!< KernelMain hasn't finished the last request, whether or not anyone waits
++  uint8_t pixels[PBL_DISPLAY_WIDTH * 64];
++} s_qv;
++static pthread_mutex_t s_qv_lock = PTHREAD_MUTEX_INITIALIZER;
++static pthread_mutex_t s_qv_state_lock = PTHREAD_MUTEX_INITIALIZER;
++static pthread_cond_t s_qv_done = PTHREAD_COND_INITIALIZER;
++
++//! On KernelMain: draws the pin's Quick View as of s_qv.now into s_qv.pixels (GColor8).
++static void prv_embed_draw_quick_view([[maybe_unused]] void *data) {
++  bool ok = false;
++  TimelineItem item = {};
++  const int rv = pin_db_get(&s_qv.id, &item);
++  if (rv != 0) {
++    PBL_LOG_DBG("Quick View: no pin (%d)", rv);
++  }
++  if (rv == 0) {
++    pbl_embed_realtime_override(s_qv.now);
++    const GRect frame = GRect(0, 0, PBL_DISPLAY_WIDTH, TIMELINE_PEEK_HEIGHT);
++    PeekLayout *layout = prv_create_layout(&item, 0 /* num_concurrent */);
++    GBitmap *bitmap = gbitmap_create_blank(frame.size, GBitmapFormat8Bit);
++    if (bitmap) {
++      GContext ctx = *graphics_context_get_current_context();
++      graphics_context_set_default_drawing_state(&ctx, GContextInitializationMode_System);
++      ctx.dest_bitmap = *bitmap;
++      ctx.draw_state.clip_box = frame;
++      ctx.draw_state.drawing_box = frame;
++      if (s_qv.plain) {
++        // Text and icon only, for hosts that keep only an image's shape
++        graphics_context_set_fill_color(&ctx, system_theme_get_bg_color());
++        graphics_fill_rect(&ctx, &frame);
++      } else {
++        prv_draw_background(&ctx, &frame, 0 /* num_concurrent */, layout->icon_on_right);
++      }
++      layer_render_tree(&layout->timeline_layout->layout_layer.layer, &ctx);
++      for (int y = 0; y < frame.size.h; y++) {
++        memcpy(&s_qv.pixels[y * frame.size.w],
++               (uint8_t *)bitmap->addr + y * bitmap->row_size_bytes, frame.size.w);
++      }
++      gbitmap_destroy(bitmap);
++      ok = true;
++    }
++    layout_destroy(&layout->timeline_layout->layout_layer);
++    timeline_item_destroy(layout->item);
++    pbl_free(layout);
++    pbl_embed_realtime_override(0);
++  }
++  timeline_item_free_allocated_buffer(&item);
++  pthread_mutex_lock(&s_qv_state_lock);
++  s_qv.ok = ok;
++  s_qv.busy = false;
++  pthread_cond_signal(&s_qv_done);
++  pthread_mutex_unlock(&s_qv_state_lock);
++}
++
++static void prv_embed_quick_view_isr(void *data) {
++  PebbleEvent event = {
++    .type = PEBBLE_CALLBACK_EVENT,
++    .callback = { .callback = prv_embed_draw_quick_view, .data = data },
++  };
++  event_put_isr(&event);
++}
++
++void pbl_embed_quick_view_size(int *width, int *height) {
++  *width = PBL_DISPLAY_WIDTH;
++  *height = TIMELINE_PEEK_HEIGHT;
++}
++
++bool pbl_embed_draw_quick_view(const uint8_t pin_id[16], int64_t now, bool plain,
++                               uint32_t *pixels) {
++  _Static_assert(TIMELINE_PEEK_HEIGHT <= 64, "Quick View buffer too small");
++  if (!pbl_kernel_is_running()) {
++    PBL_LOG_DBG("Quick View: kernel not running");
++    return false;
++  }
++  pthread_mutex_lock(&s_qv_lock);
++  pthread_mutex_lock(&s_qv_state_lock);
++  if (s_qv.busy) {
++    // An earlier request timed out and KernelMain still has it
++    pthread_mutex_unlock(&s_qv_state_lock);
++    pthread_mutex_unlock(&s_qv_lock);
++    return false;
++  }
++  memcpy(&s_qv.id, pin_id, sizeof(s_qv.id));
++  s_qv.now = (time_t)now;
++  s_qv.plain = plain;
++  s_qv.ok = false;
++  s_qv.busy = true;
++  pthread_mutex_unlock(&s_qv_state_lock);
++  pbl_posix_irq_run(prv_embed_quick_view_isr, nullptr);
++
++  struct timespec deadline;
++  clock_gettime(CLOCK_REALTIME, &deadline);
++  deadline.tv_sec += 5;
++  pthread_mutex_lock(&s_qv_state_lock);
++  while (s_qv.busy && pthread_cond_timedwait(&s_qv_done, &s_qv_state_lock, &deadline) == 0) {
++  }
++  const bool ok = !s_qv.busy && s_qv.ok;
++  pthread_mutex_unlock(&s_qv_state_lock);
++  const size_t count = (size_t)PBL_DISPLAY_WIDTH * TIMELINE_PEEK_HEIGHT;
++  for (size_t i = 0; ok && i < count; i++) {
++    const uint32_t c = s_qv.pixels[i];
++    pixels[i] = plain ? (0xff000000u | (((c >> 4) & 0x3u) * 0x55u) << 16 |
++                         (((c >> 2) & 0x3u) * 0x55u) << 8 | (c & 0x3u) * 0x55u)
++                      : pbl_embed_color((uint8_t)c);
++  }
++  pthread_mutex_unlock(&s_qv_lock);
++  return ok;
++}
++#endif
++
+ #if UNITTEST
+ TimelinePeek *timeline_peek_get_peek(void) {
+   return &s_peek;
 diff --git a/pebble/process_management/process_manager.c b/pebble/process_management/process_manager.c
 index abbba10e7..39231de87 100644
 --- a/pebble/process_management/process_manager.c
@@ -2123,6 +2343,57 @@ index bc6167e90..0a7880ab8 100644
  void do_not_disturb_toggle_manually_enabled(ManualDNDFirstUseSource source) {
    FirstUseSource first_use_source = (FirstUseSource)source;
    if (!alerts_preferences_check_and_set_first_use_complete(first_use_source)) {
+diff --git a/pebble/services/vibe_pattern/service.c b/pebble/services/vibe_pattern/service.c
+index 5f1a0cdd9..60ae8cbe8 100644
+--- a/pebble/services/vibe_pattern/service.c
++++ b/pebble/services/vibe_pattern/service.c
+@@ -405,6 +405,36 @@ PBL_SYSCALL(bool, sys_vibe_pattern_enqueue_step, (VAL, uint32_t, duration_ms), (
+                                            on ? s_vibe_strength_default : VIBE_STRENGTH_OFF);
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++#include <pebbleos_embed.h>
++
++static pbl_embed_vibes_cb s_embed_vibes_cb;
++static void *s_embed_vibes_ctx;
++
++void pbl_embed_set_vibes_callback(pbl_embed_vibes_cb cb, void *ctx) {
++  s_embed_vibes_cb = cb;
++  s_embed_vibes_ctx = ctx;
++}
++
++// The whole pattern as it starts, for a host to play as its own haptics. Mutex held.
++static void prv_embed_report_pattern(void) {
++  if (!s_embed_vibes_cb || !s_vibe_service_enabled) {
++    return;
++  }
++  uint32_t durations[CONFIG_SERVICE_VIBE_PATTERN_MAX_STEPS];
++  int32_t strengths[CONFIG_SERVICE_VIBE_PATTERN_MAX_STEPS];
++  size_t count = 0;
++  for (VibePatternStep *step = s_vibe_queue_head;
++       step && count < CONFIG_SERVICE_VIBE_PATTERN_MAX_STEPS;
++       step = (VibePatternStep *)list_get_next((ListNode *)step)) {
++    durations[count] = step->duration_ms;
++    strengths[count] = step->strength;
++    count++;
++  }
++  s_embed_vibes_cb(durations, strengths, count, s_embed_vibes_ctx);
++}
++#endif
++
+ PBL_SYSCALL(void, sys_vibe_pattern_trigger_start) {
+   pbl_mutex_lock(&s_vibe_pattern_mutex, PBL_FOREVER);
+   if (s_vibe_queue_head == nullptr || s_pattern_in_progress) {
+@@ -429,6 +459,9 @@ PBL_SYSCALL(void, sys_vibe_pattern_trigger_start) {
+                 step_count, total_duration_ms, s_vibe_queue_head->strength, s_vibe_service_enabled);
+   }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  prv_embed_report_pattern();
++#endif
+   s_pattern_start_ticks = pbl_uptime_ticks();
+   s_pattern_deadline_ms = 0;
+   prv_vibes_set_vibe_strength(s_vibe_queue_head->strength);
 diff --git a/soc/native/posix/CMakeLists.txt b/soc/native/posix/CMakeLists.txt
 index 7f2acedec..f746a4af4 100644
 --- a/soc/native/posix/CMakeLists.txt
@@ -2163,10 +2434,10 @@ index ee8bc8380..84df119d1 100644
 +      own; nothing uses SDL or the terminal.
 diff --git a/soc/native/posix/embed/embed_bottom.c b/soc/native/posix/embed/embed_bottom.c
 new file mode 100644
-index 000000000..79d2beda9
+index 000000000..e1d2bdfe8
 --- /dev/null
 +++ b/soc/native/posix/embed/embed_bottom.c
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,265 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -2228,6 +2499,12 @@ index 000000000..79d2beda9
 +  uint32_t g = ((c >> 2) & 0x3) * 0x55;
 +  uint32_t b = (c & 0x3) * 0x55;
 +  return 0xff000000u | (r << 16) | (g << 8) | b;
++}
++
++//! A GColor8 as the host shows it (in the sunlight colors when they're on), for firmware code
++//! that hands the host pictures of its own.
++uint32_t pbl_embed_color(uint8_t c) {
++  return prv_color(c);
 +}
 +
 +static bool prv_masked(int x, int y) {
@@ -2428,10 +2705,10 @@ index 000000000..79d2beda9
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 000000000..3c422d925
+index 000000000..35e340a9d
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,199 @@
+@@ -0,0 +1,220 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -2601,6 +2878,27 @@ index 000000000..3c422d925
 +
 +//! Turns Quiet Time on or off, as its manual toggle does.
 +void pbl_embed_set_do_not_disturb(bool enabled);
++
++//! The buttons the window in front responds to, as bits by pbl_embed_button_id: Back always,
++//! and every button on a watchface. Cheap enough to ask after every frame.
++uint8_t pbl_embed_buttons(void);
++
++//! Called, on a firmware thread, as a vibration pattern starts: @p count steps of
++//! @p durations_ms, each at a strength of 0 (off) to 100. The host can play it as its own
++//! haptics; the motor's on and off still arrive over the QEMU protocol.
++typedef void (*pbl_embed_vibes_cb)(const uint32_t *durations_ms, const int32_t *strengths,
++                                   size_t count, void *ctx);
++void pbl_embed_set_vibes_callback(pbl_embed_vibes_cb cb, void *ctx);
++
++//! The size of Timeline Quick View, the bar PebbleOS shows over a watchface for an event.
++void pbl_embed_quick_view_size(int *width, int *height);
++//! Draws the Quick View of a pin in the timeline database as PebbleOS would show it at @p now
++//! (seconds since 1970), into @p pixels (ARGB8888, pbl_embed_quick_view_size's width × height).
++//! In the sunlight colors when they're on. @p plain leaves out the background's colors: only
++//! the text and icon on the theme's background, in the panel's plain colors. Blocks until it's drawn; call it from a host thread, never a firmware one.
++//! Returns false if there's no such pin or the firmware isn't running.
++bool pbl_embed_draw_quick_view(const uint8_t pin_id[16], int64_t now, bool plain,
++                               uint32_t *pixels);
 +
 +//! Writes the flash file's changes to storage, e.g. when the application goes to the background,
 +//! where it may be terminated.

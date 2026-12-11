@@ -66,14 +66,24 @@ enum Notifications {
                 blobDelete(on: phone, db: DB.reminders.rawValue, key: uuidKey(rid))
                 continue
             }
+            // One whose time has passed is left as it is: inserted again, PebbleOS would show it
+            // again, and the iPhone sends every pin each time it syncs.
+            let at = start.addingTimeInterval(-Double(alerts[i]) * 60)
+            guard at > Date() else { continue }
             var rattrs: [(Attr, Data)] = [(.title, Data(title.utf8.prefix(64)))]
             if let location, !location.isEmpty { rattrs.append((.locationName, Data(location.utf8.prefix(64)))) }
             rattrs.append((.tinyIcon, le32(icon.rawValue)))
-            let reminder = serialize(id: rid, parent: id, time: start.addingTimeInterval(-Double(alerts[i]) * 60),
+            let reminder = serialize(id: rid, parent: id, time: at,
                                      duration: 0, type: .reminder, flags: 0, layout: .reminder, attrs: rattrs,
                                      actions: [action(id: 0, type: 0x04, title: "Dismiss")] + actions)
             insert(on: phone, db: .reminders, key: reminder.key, value: reminder.value)
         }
+    }
+
+    /// Takes a pin and its reminders off the timeline.
+    static func unpin(on phone: PhoneLink, id: UUID) {
+        blobDelete(on: phone, db: DB.pins.rawValue, key: uuidKey(id))
+        for i in 0 ..< maxAlerts { blobDelete(on: phone, db: DB.reminders.rawValue, key: uuidKey(reminderID(of: id, i))) }
     }
 
     private static func reminderID(of pin: UUID, _ index: Int) -> UUID {

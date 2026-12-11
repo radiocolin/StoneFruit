@@ -30,6 +30,20 @@ final class CompanionReceiver: NSObject {
         }
     }
 
+    /// Asks the iPhone to send the timeline again, all of it: queued, so it arrives whenever
+    /// the iPhone app next runs.
+    nonisolated static func requestResync() {
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        if session.isReachable {
+            session.sendMessage([CompanionKeys.kind: CompanionKeys.resync], replyHandler: nil, errorHandler: nil)
+        } else if !session.outstandingUserInfoTransfers.contains(where: {
+            $0.userInfo[CompanionKeys.kind] as? String == CompanionKeys.resync
+        }) {
+            session.transferUserInfo([CompanionKeys.kind: CompanionKeys.resync])
+        }
+    }
+
     /// Hands a Pebble Protocol message to the iPhone app, which runs PebbleKit JS and the music
     /// bridge. Messaging the iPhone wakes its app in the background.
     nonisolated static func sendToPhone(endpoint: UInt16, data: Data) {
@@ -66,6 +80,37 @@ final class CompanionReceiver: NSObject {
         } : nil
     }
 
+    /// A source's complete snapshot for a window: its pins there that the snapshot lacks come off
+    /// PebbleOS's timeline. Pins before the window stay, for the timeline's past.
+    private func reconcile(_ pins: [[String: Any]], source: String, from: Date, until: Date) {
+        let key = "timelineSync.\(source)"
+        let previous = UserDefaults.standard.dictionary(forKey: key) as? [String: Double] ?? [:]
+        var current: [String: Double] = [:]
+        for pin in pins {
+            if let id = pin[CompanionKeys.identifier] as? String, let start = pin[CompanionKeys.start] as? Date {
+                current[id] = start.timeIntervalSince1970
+            }
+        }
+        let window = from.timeIntervalSince1970 ..< until.timeIntervalSince1970
+        for (id, start) in previous where current[id] == nil && window.contains(start) {
+            if let uuid = UUID(uuidString: id) { Notifications.unpin(on: PebbleEngine.shared.phone, id: uuid) }
+        }
+        // Remembered before the window for two days, as long as the timeline's past shows them.
+        let past = from.timeIntervalSince1970 - 2 * 86400
+        var kept = previous.filter { $0.value < window.lowerBound && $0.value > past }
+        kept.merge(current) { _, new in new }
+        UserDefaults.standard.set(kept, forKey: key)
+        UserDefaults.standard.set(Date(), forKey: Self.lastSnapshotKey)
+    }
+
+    private static let lastSnapshotKey = "timelineSync.last"
+
+    /// Asks for the timeline when the last snapshot is over 15 minutes old.
+    static func requestResyncIfStale() {
+        let last = UserDefaults.standard.object(forKey: lastSnapshotKey) as? Date ?? .distantPast
+        if last < Date() - 15 * 60 { requestResync() }
+    }
+
     private func addPin(_ message: [String: Any]) {
         guard let title = message[CompanionKeys.title] as? String,
               let start = message[CompanionKeys.start] as? Date else { return }
@@ -92,7 +137,7 @@ final class CompanionReceiver: NSObject {
 
     private let fileChunks = FileChunks.Receiver()
 
-    fileprivate func handle(message: [String: Any]) -> [String: Any] {
+    func handle(message: [String: Any]) -> [String: Any] {
         switch message[CompanionKeys.kind] as? String {
         case CompanionKeys.notification:
             let title = message[CompanionKeys.title] as? String ?? "iPhone"
@@ -107,6 +152,10 @@ final class CompanionReceiver: NSObject {
         case CompanionKeys.pins:
             let pins = message[CompanionKeys.pins] as? [[String: Any]] ?? []
             pins.forEach(addPin)
+            if let source = message[CompanionKeys.source] as? String,
+               let from = message[CompanionKeys.from] as? Date, let until = message[CompanionKeys.until] as? Date {
+                reconcile(pins, source: source, from: from, until: until)
+            }
             lastEvent = "Timeline: \(pins.count) events"
             return ["ok": true]
         case CompanionKeys.pinDelete:

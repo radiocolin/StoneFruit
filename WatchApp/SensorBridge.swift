@@ -24,7 +24,6 @@ final class SensorBridge: @unchecked Sendable {
     private let motionQueue = OperationQueue()
     private var pendingSamples: [(Int16, Int16, Int16)] = []
     private var lastTap = Date.distantPast
-    private var lastHaptic = Date.distantPast
     private let health = HKHealthStore()
     private let compass = CompassFeed()
     private var compassWanted = false
@@ -59,6 +58,12 @@ final class SensorBridge: @unchecked Sendable {
                 bridge.motionWanted = wanted
                 bridge.updateMotion()
             }
+        }, ctx)
+        // Vibrations arrive whole as they start, to play as haptics of their own shape.
+        pbl_embed_set_vibes_callback({ durations, strengths, count, _ in
+            guard let durations, let strengths else { return }
+            let steps = (0 ..< count).map { (ms: Int(durations[$0]), strength: Int(strengths[$0])) }
+            DispatchQueue.main.async { Haptics.play(steps) }
         }, ctx)
         // The compass, likewise, only while a Pebble app reads it.
         pbl_embed_set_compass_callback({ wanted, ctx in
@@ -470,37 +475,52 @@ final class SensorBridge: @unchecked Sendable {
         writer?(frame)
     }
 
-    /// The firmware's QEMU channel bytes, on a firmware thread.
+    /// The firmware's QEMU channel bytes, on a firmware thread. Nothing in them is needed: the
+    /// motor's on and off (Proto.vibration) come whole from the vibration pattern callback.
     func consume(_ bytes: UnsafeBufferPointer<UInt8>) {
         rxLock.lock()
         rx.append(contentsOf: bytes)
-        var messages: [(UInt16, [UInt8])] = []
         while true {
             // Resynchronize on the header signature.
             while rx.count >= 2 && !(rx[0] == 0xFE && rx[1] == 0xED) { rx.removeFirst() }
             guard rx.count >= 6 else { break }
-            let proto = UInt16(rx[2]) << 8 | UInt16(rx[3])
             let len = Int(rx[4]) << 8 | Int(rx[5])
             guard rx.count >= 6 + len + 2 else { break }
-            messages.append((proto, Array(rx[6 ..< 6 + len])))
             rx.removeFirst(6 + len + 2)
         }
         rxLock.unlock()
-        for (proto, payload) in messages where proto == Proto.vibration.rawValue {
-            if payload.first == 1 { vibrate() }
-        }
     }
+}
 
-    private func vibrate() {
+/// A Pebble vibration pattern as Apple Watch haptics, each pulse at its time: the double pulse's
+/// 100 ms pulses light, pulses up to 220 ms firm, and the short pulse (250 ms, a notification's)
+/// and longer strong. Weak pulses play a step lighter.
+@MainActor
+enum Haptics {
+    /// watchOS drops haptics played too close together.
+    private static let minGap: TimeInterval = 0.12
+    private static var lastPlayed = Date.distantPast
+
+    static func play(_ steps: [(ms: Int, strength: Int)]) {
         #if DEBUG
-        print("haptic: vibration motor on")
+        print("haptic: \(steps.map { "\($0.ms)@\($0.strength)" }.joined(separator: " "))")
         #endif
-        DispatchQueue.main.async {
-            let now = Date()
-            // A burst of pulses (a notification) gets one strong haptic, then clicks.
-            let type: WKHapticType = now.timeIntervalSince(self.lastHaptic) > 1.5 ? .notification : .click
-            self.lastHaptic = now
-            WKInterfaceDevice.current().play(type)
+        var offset = 0
+        for step in steps {
+            defer { offset += step.ms }
+            guard step.strength > 0 else { continue }
+            let type: WKHapticType
+            switch step.ms {
+            case ..<120: type = .click
+            case ..<220: type = step.strength < 40 ? .click : .start
+            default: type = step.strength < 40 ? .start : .notification
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(offset)) {
+                let now = Date()
+                guard now.timeIntervalSince(lastPlayed) >= minGap else { return }
+                lastPlayed = now
+                WKInterfaceDevice.current().play(type)
+            }
         }
     }
 }
