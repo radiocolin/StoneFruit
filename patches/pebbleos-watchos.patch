@@ -31,10 +31,10 @@ index 000000000..452dd7c3a
 +
 +include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/toolchain/watchos.cmake)
 diff --git a/cmake/modules/firmware.cmake b/cmake/modules/firmware.cmake
-index 1cc63f8b1..fc33b0793 100644
+index 4baca71c3..3021263d4 100644
 --- a/cmake/modules/firmware.cmake
 +++ b/cmake/modules/firmware.cmake
-@@ -20,8 +20,41 @@ function(pbl_link_native)
+@@ -35,8 +35,41 @@ function(pbl_link_native)
    get_property(object_libs GLOBAL PROPERTY PBL_OBJECT_LIBS)
    get_property(static_libs GLOBAL PROPERTY PBL_STATIC_LIBS)
  
@@ -525,7 +525,7 @@ index 3e6c7e14a..4ab503d3f 100644
 +
  /** @} */
 diff --git a/pebble/applib/CMakeLists.txt b/pebble/applib/CMakeLists.txt
-index eaec2183b..0670b8ac8 100644
+index 8b2fda8be..39bdde4f7 100644
 --- a/pebble/applib/CMakeLists.txt
 +++ b/pebble/applib/CMakeLists.txt
 @@ -63,8 +63,12 @@ add_dependencies(pbl_generated_headers pbl_applib_malloc)
@@ -621,7 +621,7 @@ index 1cd2fb14a..3dd0f3959 100644
      PBL_LOG_WRN(
          "No phone connected or phone app does not support app-initiated dictation sessions");
 diff --git a/pebble/applib/voice/voice_window.c b/pebble/applib/voice/voice_window.c
-index bc99881ab..4e65ad724 100644
+index dcb8a0e6b..d9e435407 100644
 --- a/pebble/applib/voice/voice_window.c
 +++ b/pebble/applib/voice/voice_window.c
 @@ -1347,6 +1347,93 @@ static void prv_voice_window_push(VoiceUiData *data) {
@@ -864,10 +864,10 @@ index eb6f1fae6..dc479a88c 100644
    mfg_info_get_model(buffer);
  }
 diff --git a/pebble/apps/system/settings/system.c b/pebble/apps/system/settings/system.c
-index 4f1f57391..bfa0a0ba5 100644
+index 7f61c54cd..7926c5a63 100644
 --- a/pebble/apps/system/settings/system.c
 +++ b/pebble/apps/system/settings/system.c
-@@ -57,7 +57,9 @@ enum {
+@@ -58,7 +58,9 @@ enum {
    SystemInformationItemFirmware,
    SystemInformationItemLanguage,
    SystemInformationItemRecovery,
@@ -877,7 +877,7 @@ index 4f1f57391..bfa0a0ba5 100644
    SystemInformationItemHardware,
    SystemInformationItemSerial,
    SystemInformationItemUptime,
-@@ -213,6 +215,28 @@ static ConfirmationDialog *prv_settings_confirm(const char *title, const char *t
+@@ -217,6 +219,28 @@ static ConfirmationDialog *prv_settings_confirm(const char *title, const char *t
    return confirmation_dialog;
  }
  
@@ -906,7 +906,7 @@ index 4f1f57391..bfa0a0ba5 100644
  // Information Window
  //////////////////////
  
-@@ -220,8 +244,13 @@ static const char *s_information_titles[SystemInformationItem_Count] = {
+@@ -224,8 +248,13 @@ static const char *s_information_titles[SystemInformationItem_Count] = {
    [SystemInformationItemBtAddress] = pbl_i18n_noop("BT Address"),
    [SystemInformationItemFirmware] = pbl_i18n_noop("Firmware"),
    [SystemInformationItemLanguage] = pbl_i18n_noop("Language"),
@@ -920,7 +920,7 @@ index 4f1f57391..bfa0a0ba5 100644
    [SystemInformationItemHardware] = pbl_i18n_noop("Hardware"),
    [SystemInformationItemSerial] = pbl_i18n_noop("Serial"),
    [SystemInformationItemUptime] = pbl_i18n_noop("Uptime"),
-@@ -328,10 +357,19 @@ static void prv_information_window_push(SettingsSystemData *data) {
+@@ -332,10 +361,19 @@ static void prv_information_window_push(SettingsSystemData *data) {
        (char *)(strlen(TINTIN_METADATA.version_tag) >= 2 ? TINTIN_METADATA.version_tag
                                                          : TINTIN_METADATA.version_short);
    info->subtitle_text[SystemInformationItemLanguage] = info->language_string;
@@ -940,7 +940,7 @@ index 4f1f57391..bfa0a0ba5 100644
    info->subtitle_text[SystemInformationItemUptime] = info->uptime_string;
    info->subtitle_text[SystemInformationItemLegal] = "repebble.com/terms";
  
-@@ -1053,6 +1091,29 @@ static void prv_certification_window_load(Window *window) {
+@@ -1071,6 +1109,29 @@ static void prv_certification_window_load(Window *window) {
    // Construct the certification menu
    const RegulatoryFlags *flags = prv_get_regulatory_flags();
  
@@ -970,7 +970,7 @@ index 4f1f57391..bfa0a0ba5 100644
    // Add company name
    prv_append_certification_menu(cd, &(SystemCertificationMenuItem){
                                        .draw_cell_fn = prv_draw_regulatory_id_cell,
-@@ -1116,6 +1177,7 @@ static void prv_certification_window_load(Window *window) {
+@@ -1134,6 +1195,7 @@ static void prv_certification_window_load(Window *window) {
                                        .arg1 = pbl_i18n_get("Watt-hour", data),
                                        .arg2 = prv_get_watt_hour(),
                                      });
@@ -979,10 +979,10 @@ index 4f1f57391..bfa0a0ba5 100644
    if (flags->has_usa_fcc) {
      prv_append_certification_menu(cd, &(SystemCertificationMenuItem){
 diff --git a/pebble/debug/qemu/serial.c b/pebble/debug/qemu/serial.c
-index 924139fea..0d7b9566d 100644
+index 22c88f7b9..e2c9477a4 100644
 --- a/pebble/debug/qemu/serial.c
 +++ b/pebble/debug/qemu/serial.c
-@@ -37,6 +37,7 @@
+@@ -36,6 +36,7 @@
  #include <pebble/services/activity/activity.h>
  #include <pebble/services/activity/activity_private.h>
  #include <pebble/services/clock.h>
@@ -990,7 +990,7 @@ index 924139fea..0d7b9566d 100644
  #include <pebble/services/hrm/hrm_sim.h>
  #include <popups/timeline/peek.h>
  #include <process_management/app_manager.h>
-@@ -150,6 +151,9 @@ static void prv_compass_msg_callback(const uint8_t *data, uint32_t len) {
+@@ -149,6 +150,9 @@ static void prv_compass_msg_callback(const uint8_t *data, uint32_t len) {
  
    PBL_LOG_DBG("Got compass msg: magnetic_heading: %" PRId32 ", calib_status:%u",
                pbl_be32_to_cpu(hdr->magnetic_heading), hdr->calib_status);
@@ -1017,23 +1017,23 @@ index e56dfbf83..71f9760d3 100644
   * @brief Process a new magnetometer sample.
   *
 diff --git a/pebble/kernel/event_loop.c b/pebble/kernel/event_loop.c
-index 4d0c5eb55..3b3aeb9a6 100644
+index e545565cd..92cd1f70c 100644
 --- a/pebble/kernel/event_loop.c
 +++ b/pebble/kernel/event_loop.c
-@@ -623,7 +623,7 @@ static PBL_NOINLINE void prv_launcher_main_loop_init(void) {
+@@ -621,7 +621,7 @@ static PBL_NOINLINE void prv_launcher_main_loop_init(void) {
+ #endif
    battery_charger_init();
    battery_monitor_init();
-   evented_timer_init();
 -#ifdef CONFIG_SENSOR_MAG
 +#if defined(CONFIG_SENSOR_MAG) || defined(CONFIG_POSIX_EMBEDDED)
    ecompass_service_init();
  #endif
    tick_timer_service_init();
 diff --git a/pebble/process_management/process_manager.c b/pebble/process_management/process_manager.c
-index bb33891fc..835f564a7 100644
+index abbba10e7..39231de87 100644
 --- a/pebble/process_management/process_manager.c
 +++ b/pebble/process_management/process_manager.c
-@@ -675,6 +675,10 @@ void process_manager_close_process(PebbleTask task, bool gracefully) {
+@@ -672,6 +672,10 @@ void process_manager_close_process(PebbleTask task, bool gracefully) {
  }
  
  // ----------------------------------------------------------------------------------------------
@@ -1044,7 +1044,7 @@ index bb33891fc..835f564a7 100644
  bool process_manager_send_event_to_process(PebbleTask task, PebbleEvent *e) {
    ProcessContext *context = prv_get_context_for_task(task);
  
-@@ -691,6 +695,9 @@ bool process_manager_send_event_to_process(PebbleTask task, PebbleEvent *e) {
+@@ -688,6 +692,9 @@ bool process_manager_send_event_to_process(PebbleTask task, PebbleEvent *e) {
      process_manager_put_kill_process_event(task, false);
      return false;
    }
@@ -1054,7 +1054,7 @@ index bb33891fc..835f564a7 100644
  
    return true;
  }
-@@ -774,8 +781,125 @@ size_t process_manager_region_bytes_from(PebbleTask task, const void *buf,
+@@ -771,8 +778,125 @@ size_t process_manager_region_bytes_from(PebbleTask task, const void *buf,
    return end - start;
  }
  
@@ -1895,10 +1895,10 @@ index c6b2138e6..b70029a06 100644
      .type = PEBBLE_WORKOUT_EVENT,
      .workout = {
 diff --git a/pebble/services/alarms/alarm.c b/pebble/services/alarms/alarm.c
-index 759d7dec2..582281968 100644
+index f974b9e8f..d37dbf6e2 100644
 --- a/pebble/services/alarms/alarm.c
 +++ b/pebble/services/alarms/alarm.c
-@@ -417,6 +417,79 @@ static int prv_remove_untracked_alarm_pins(struct pbl_settings_file *file) {
+@@ -419,6 +419,79 @@ static int prv_remove_untracked_alarm_pins(struct pbl_settings_file *file) {
    return rv;
  }
  
@@ -1978,7 +1978,7 @@ index 759d7dec2..582281968 100644
  // ----------------------------------------------------------------------------------------------
  //! Scans the all the configured alarms and re-adds them all.
  //! @return True if at least one alarm was found
-@@ -443,6 +516,9 @@ static bool prv_reload_alarms(struct pbl_settings_file *file) {
+@@ -445,6 +518,9 @@ static bool prv_reload_alarms(struct pbl_settings_file *file) {
    prv_persist_armed_alarm(file);
  
    timeline_event_refresh();
