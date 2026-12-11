@@ -21,15 +21,14 @@ struct SettingsView: View {
                 } header: {
                     Text("Display")
                 } footer: {
-                    Text(layout.explanation)
+                    if layout == .fullscreen {
+                        Text("Hold the bottom-left corner for settings.")
+                    }
                 }
                 Section {
-                    Picker("Look", selection: $screenLook) {
-                        ForEach(ScreenLook.allCases) { Text($0.title).tag($0) }
-                    }
+                    Toggle("Raw pixels", isOn: Binding(get: { screenLook == .pixels },
+                                                       set: { screenLook = $0 ? .pixels : .sharp }))
                     Toggle("Sunlight colors", isOn: Binding(get: { engine.sunlight }, set: { engine.sunlight = $0 }))
-                } footer: {
-                    Text("\(screenLook.explanation) Sunlight colors shows the paler colors of a Pebble's screen outdoors.")
                 }
                 Section {
                     Toggle("Pebble Health", isOn: $healthEnabled)

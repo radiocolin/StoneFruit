@@ -18,16 +18,6 @@ enum ControlLayout: String, CaseIterable, Identifiable {
         case .fullscreen: return "Hidden"
         }
     }
-    var explanation: String {
-        switch self {
-        case .bezel:
-            return "The Pebble's buttons sit beside its screen, with the gear for these settings below Back."
-        case .over:
-            return "The Pebble's screen is as large as the watch's, with its buttons over its edges."
-        case .fullscreen:
-            return "The Pebble's screen is as large as the watch's. Its left edge is Back, and its right edge is Up, Select and Down. Hold the bottom-left corner to open these settings."
-        }
-    }
 
     /// Before, Fill screen was a setting of its own, which only changed much with the buttons
     /// beside the screen: those two together are Over the screen.
@@ -151,24 +141,10 @@ struct PebbleWatchView: View {
 }
 
 /// The framebuffer, and the touchscreen on top of it.
-/// How the Pebble's pixels are drawn on the watch's screen.
-enum ScreenLook: String, CaseIterable, Identifiable {
-    case sharp, lcd, pixels
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .sharp: return "Sharp"
-        case .lcd: return "Pebble LCD"
-        case .pixels: return "Raw pixels"
-        }
-    }
-    var explanation: String {
-        switch self {
-        case .sharp: return "Sharp keeps every pixel the same size, with smooth edges."
-        case .lcd: return "Pebble LCD adds the faint grid and paper-white of a Pebble's screen."
-        case .pixels: return "Raw pixels scales without smoothing, so some rows and columns are wider."
-        }
-    }
+/// How the Pebble's pixels are drawn on the watch's screen: evenly with the shader, or raw.
+/// (An earlier "lcd" look reads as sharp.)
+enum ScreenLook: String {
+    case sharp, pixels
 }
 
 struct PebbleScreen: View {
@@ -189,7 +165,7 @@ struct PebbleScreen: View {
                             .resizable()
                             .interpolation(.none)
                     } else {
-                        ShadedScreen(frame: frame, size: dst, lcd: look == .lcd,
+                        ShadedScreen(frame: frame, size: dst,
                                      dim: luminanceReduced ? 0.45 : 0)
                             .allowsHitTesting(false)
                     }

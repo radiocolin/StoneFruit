@@ -106,7 +106,7 @@ enum CompanionKeys {
 
 /// StoneFruit's own settings on the watch, under their UserDefaults keys there.
 enum WatchAppKeys {
-    static let screenLook = "screenLook"        // "sharp", "lcd", "pixels"
+    static let screenLook = "screenLook"        // "sharp", "pixels"
     static let sunlight = "sunlight"
     static let controlLayout = "controlLayout"  // "bezel", "over", "fullscreen"
     static let health = "healthEnabled"

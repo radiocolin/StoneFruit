@@ -34,7 +34,7 @@ final class BezelTests: XCTestCase {
     /// Buttons over the screen: the gear still opens settings.
     func testGearOverScreen() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-controlLayout", "over", "-screenLook", "lcd"]
+        app.launchArguments = ["-controlLayout", "over", "-screenLook", "sharp"]
         app.launch()
         sleep(6)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -47,7 +47,7 @@ final class BezelTests: XCTestCase {
     /// Buttons hidden: holding the bottom-left corner opens the settings.
     func testHiddenButtonsSettings() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-controlLayout", "fullscreen", "-screenLook", "lcd"]
+        app.launchArguments = ["-controlLayout", "fullscreen", "-screenLook", "sharp"]
         app.launch()
         sleep(6)
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.07, dy: 0.95)).press(forDuration: 1.2)

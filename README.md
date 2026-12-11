@@ -13,7 +13,6 @@ health data, music and HomeKit.
 <td align="center"><img src="docs/screens/watch-fullscreen.png" width="220"><br>Hidden</td>
 </tr>
 <tr>
-<td align="center"><img src="docs/screens/watch-lcd.png" width="220"><br>Pebble LCD</td>
 <td align="center"><img src="docs/screens/watch-pixels.png" width="220"><br>Raw pixels</td>
 <td align="center"><img src="docs/screens/watch-sunlight.png" width="220"><br>Sunlight colors</td>
 </tr>
