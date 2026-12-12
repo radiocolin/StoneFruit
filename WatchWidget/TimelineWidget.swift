@@ -12,7 +12,7 @@ struct TimelineWidget: Widget {
         .contentMarginsDisabled()
         .configurationDisplayName("Timeline")
         .description("Your Pebble's next events.")
-        .supportedFamilies([.accessoryRectangular, .accessoryInline])
+        .supportedFamilies([.accessoryRectangular])
     }
 }
 
@@ -55,7 +55,7 @@ struct PinsProvider: TimelineProvider {
                 relevance = TimelineEntryRelevance(score: soon <= 3600 ? 100 : 10,
                                                    duration: max(60, next.end.timeIntervalSince(date)))
             }
-            let frame = frames.last { $0.date <= date }.flatMap { $0.color.isEmpty ? nil : $0 }
+            let frame = frames.last { $0.date <= date } ?? frames.first
             return Entry(date: date, pins: upcoming, relevance: relevance, frame: frame)
         }
         completion(Timeline(entries: Array(entries), policy: .atEnd))
@@ -64,14 +64,12 @@ struct PinsProvider: TimelineProvider {
 
 struct TimelineWidgetView: View {
     let entry: PinsProvider.Entry
-    @Environment(\.widgetFamily) private var family
-
     @Environment(\.widgetRenderingMode) private var renderingMode
     @Environment(\.widgetContentMargins) private var margins
 
+    /// Always PebbleOS's own Quick View; nothing before the app has first drawn it.
     var body: some View {
-        let pins = Array(entry.pins.prefix(2))
-        if family == .accessoryRectangular, let frame = entry.frame, let image = quickView(frame) {
+        if let frame = entry.frame, let image = quickView(frame) {
             if renderingMode == .fullColor {
                 QuickViewCard(image: image, raw: frame.raw ?? false)
             } else {
@@ -82,39 +80,6 @@ struct TimelineWidgetView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(margins)
             }
-        } else if family == .accessoryInline {
-            if let pin = pins.first {
-                Text("\(time(pin)) \(pin.title)")
-            } else {
-                Text("No events")
-            }
-        } else if let pin = pins.first {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 4) {
-                    PebbleIcon(id: pin.icon ?? 4)
-                    Text(time(pin)).font(.headline)
-                }
-                .widgetAccentable()
-                Text(pin.title).font(.headline).lineLimit(1)
-                if pins.count > 1 {
-                    Text("\(time(pins[1])) \(pins[1].title)").foregroundStyle(.secondary).lineLimit(1)
-                } else if let detail = pin.detail {
-                    Text(detail).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(margins)
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 4) {
-                    PebbleIcon(id: 96)
-                    Text("Timeline").font(.headline)
-                }
-                .widgetAccentable()
-                Text("No events").foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(margins)
         }
     }
 
@@ -124,13 +89,6 @@ struct TimelineWidgetView: View {
         let name = renderingMode == .fullColor ? frame.color : frame.shape
         guard let url = QuickViews.directory?.appendingPathComponent(name) else { return nil }
         return UIImage(contentsOfFile: url.path)
-    }
-
-    /// "Now" while it's on, otherwise its start time ("All day" for all-day pins).
-    private func time(_ pin: TimelinePin) -> String {
-        if pin.allDay { return "All day" }
-        if pin.start <= entry.date { return "Now" }
-        return pin.start.formatted(date: .omitted, time: .shortened)
     }
 }
 
@@ -159,18 +117,6 @@ struct QuickViewCard: View {
                 Image(decorative: strip, scale: 1).resizable().interpolation(.none)
             }
         }
-    }
-}
-
-/// One of PebbleOS's timeline icons (TimelineIcons, from scripts/gen-timeline-icons.py), the
-/// height of a headline, or the generic pin's where there's no image for the id.
-struct PebbleIcon: View {
-    let id: Int
-    @ScaledMetric(relativeTo: .headline) private var size = 17
-
-    var body: some View {
-        let name = UIImage(named: "timeline-\(id)") == nil ? "timeline-4" : "timeline-\(id)"
-        Image(name).resizable().frame(width: size, height: size)
     }
 }
 

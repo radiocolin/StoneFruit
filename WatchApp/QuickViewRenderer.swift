@@ -66,11 +66,11 @@ final class QuickViewRenderer {
         }
 
         let now = Date()
-        let pins = TimelinePins.load(now: now).filter { !$0.allDay && $0.start < now + Self.horizon }
+        let pins = TimelinePins.load(now: now).filter { !$0.allDay }
         var dates = Set<Date>([now])
         var t = now
         while t < now + Self.horizon { dates.insert(t); t += 300 }
-        for pin in pins {
+        for pin in pins where pin.start < now + Self.horizon {
             for minute in 0 ... 60 { dates.insert(pin.start - TimeInterval(minute * 60)) }
             dates.insert(pin.end)
         }
@@ -84,18 +84,17 @@ final class QuickViewRenderer {
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         for date in dates.filter({ $0 >= now && $0 < now + Self.horizon }).sorted() {
-            // The event Quick View shows: the one on, or else the next. One PebbleOS no longer has
-            // (deleted on the iPhone, say) is dropped.
+            // The event Quick View shows: the one on, or else the next, however far off; with none,
+            // the timeline's "No events". One PebbleOS no longer has (deleted on the iPhone, say)
+            // is dropped.
             var shown: TimelinePin?
             while let pin = pins.first(where: { $0.end > date && !gone.contains($0.id) }) {
-                if draw(pin, at: date, &color, &shape) { shown = pin; break }
+                if draw(pin.id, at: date, &color, &shape) { shown = pin; break }
                 gone.insert(pin.id)
             }
-            guard let pin = shown else {
-                if last != nil { frames.append(.init(date: date, color: "", shape: "")); last = nil }
-                continue
-            }
-            if let last, last.id == pin.id, last.pixels == color { continue }
+            if shown == nil, !draw("00000000-0000-0000-0000-000000000000", at: date, &color, &shape) { continue }
+            let id = shown?.id ?? ""
+            if let last, last.id == id, last.pixels == color { continue }
             let name = "\(frames.count)"
             guard Self.write(finish(color), outWidth, outHeight, to: dir.appendingPathComponent("\(name).png")),
                   Self.write(Self.mask(finish(shape)), outWidth, outHeight,
@@ -107,7 +106,7 @@ final class QuickViewRenderer {
                 continue
             }
             frames.append(.init(date: date, color: "\(name).png", shape: "\(name)-shape.png", raw: raw))
-            last = (pin.id, color)
+            last = (id, color)
         }
         if let data = try? JSONEncoder().encode(frames) {
             try? data.write(to: dir.appendingPathComponent("frames.json"), options: .atomic)
@@ -119,8 +118,8 @@ final class QuickViewRenderer {
         WidgetCenter.shared.reloadTimelines(ofKind: "StoneFruitTimeline")
     }
 
-    private func draw(_ pin: TimelinePin, at date: Date, _ color: inout [UInt32], _ shape: inout [UInt32]) -> Bool {
-        guard let uuid = UUID(uuidString: pin.id) else { return false }
+    private func draw(_ pin: String, at date: Date, _ color: inout [UInt32], _ shape: inout [UInt32]) -> Bool {
+        guard let uuid = UUID(uuidString: pin) else { return false }
         let at = Int64(date.timeIntervalSince1970)
         return withUnsafeBytes(of: uuid.uuid) { raw in
             let id = raw.bindMemory(to: UInt8.self).baseAddress

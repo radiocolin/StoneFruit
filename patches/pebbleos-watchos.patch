@@ -1110,10 +1110,10 @@ index e545565cd..92cd1f70c 100644
  #endif
    tick_timer_service_init();
 diff --git a/pebble/popups/timeline/peek.c b/pebble/popups/timeline/peek.c
-index 0baac8108..df3ec0ede 100644
+index 0baac8108..b3631147c 100644
 --- a/pebble/popups/timeline/peek.c
 +++ b/pebble/popups/timeline/peek.c
-@@ -608,6 +608,135 @@ void timeline_peek_handle_process_kill(void) {
+@@ -608,6 +608,163 @@ void timeline_peek_handle_process_kill(void) {
    timeline_peek_set_visible(false, false /* animated */);
  }
  
@@ -1121,6 +1121,8 @@ index 0baac8108..df3ec0ede 100644
 +#include <pbl_arch_posix.h>
 +#include <pebble/services/blob_db/pin_db.h>
 +#include <pebbleos_embed.h>
++#include <pbl/i18n/i18n.h>
++#include <pebble/services/timeline/timeline_resources.h>
 +#include <pbl/kernel/sched.h>
 +#include <pthread.h>
 +#include <string.h>
@@ -1144,17 +1146,39 @@ index 0baac8108..df3ec0ede 100644
 +static pthread_cond_t s_qv_done = PTHREAD_COND_INITIALIZER;
 +
 +//! On KernelMain: draws the pin's Quick View as of s_qv.now into s_qv.pixels (GColor8).
++//! The timeline's "No events", as a pin for Quick View to draw when there's no pin.
++static TimelineItem *prv_create_no_events_item(time_t now) {
++  AttributeList attr_list = {};
++  attribute_list_add_cstring(&attr_list, AttributeIdTitle, pbl_i18n_get("No events", &s_qv));
++  attribute_list_add_resource_id(&attr_list, AttributeIdIconPin, TIMELINE_RESOURCE_NO_EVENTS);
++  TimelineItem *item = timeline_item_create_with_attributes(
++      time_util_get_midnight_of(now), PBL_MIN_PER_DAY, TimelineItemTypePin, LayoutIdGeneric,
++      &attr_list, nullptr);
++  attribute_list_destroy_list(&attr_list);
++  if (item) {
++    item->header.all_day = true;
++  }
++  return item;
++}
++
 +static void prv_embed_draw_quick_view([[maybe_unused]] void *data) {
 +  bool ok = false;
 +  TimelineItem item = {};
-+  const int rv = pin_db_get(&s_qv.id, &item);
++  TimelineItem *no_events = nullptr;
++  int rv;
++  if (uuid_is_system(&s_qv.id)) {  // the all-zero id: no pin
++    no_events = prv_create_no_events_item(s_qv.now);
++    rv = no_events ? 0 : -1;
++  } else {
++    rv = pin_db_get(&s_qv.id, &item);
++  }
 +  if (rv != 0) {
 +    PBL_LOG_DBG("Quick View: no pin (%d)", rv);
 +  }
 +  if (rv == 0) {
 +    pbl_embed_realtime_override(s_qv.now);
 +    const GRect frame = GRect(0, 0, PBL_DISPLAY_WIDTH, TIMELINE_PEEK_HEIGHT);
-+    PeekLayout *layout = prv_create_layout(&item, 0 /* num_concurrent */);
++    PeekLayout *layout = prv_create_layout(no_events ?: &item, 0 /* num_concurrent */);
 +    GBitmap *bitmap = gbitmap_create_blank(frame.size, GBitmapFormat8Bit);
 +    if (bitmap) {
 +      GContext ctx = *graphics_context_get_current_context();
@@ -1183,6 +1207,10 @@ index 0baac8108..df3ec0ede 100644
 +    pbl_embed_realtime_override(0);
 +  }
 +  timeline_item_free_allocated_buffer(&item);
++  if (no_events) {
++    timeline_item_destroy(no_events);
++    pbl_i18n_free_all(&s_qv);
++  }
 +  pthread_mutex_lock(&s_qv_state_lock);
 +  s_qv.ok = ok;
 +  s_qv.busy = false;
