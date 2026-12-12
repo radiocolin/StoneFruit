@@ -1,8 +1,7 @@
 #!/bin/bash
 # Xcode Cloud: builds PebbleOS.xcframework from source before Xcode builds the apps.
-# PebbleOS is the tip of its main branch with the watchOS patch, then the native/watchos board
-# is built for the device and simulator slices. If main doesn't build, the commit the submodule
-# records does.
+# PebbleOS is the release the submodule records with the watchOS patch, then the native/watchos
+# board is built for the device and simulator slices.
 set -euo pipefail
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
 
@@ -26,9 +25,4 @@ fi
 
 echo "==> PebbleOS.xcframework"
 cd "$ROOT"
-if ! scripts/build-pebbleos.sh; then
-  echo "warning: PebbleOS main doesn't build; building the commit the submodule records" >&2
-  scripts/pebbleos-source.sh --pinned
-  rm -rf .build/pebbleos-*
-  scripts/build-pebbleos.sh
-fi
+scripts/build-pebbleos.sh

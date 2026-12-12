@@ -31,10 +31,10 @@ index 000000000..452dd7c3a
 +
 +include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/toolchain/watchos.cmake)
 diff --git a/cmake/modules/firmware.cmake b/cmake/modules/firmware.cmake
-index 4baca71c3..3021263d4 100644
+index 3126444e1..d5d5177c4 100644
 --- a/cmake/modules/firmware.cmake
 +++ b/cmake/modules/firmware.cmake
-@@ -35,8 +35,41 @@ function(pbl_link_native)
+@@ -20,8 +20,41 @@ function(pbl_link_native)
    get_property(object_libs GLOBAL PROPERTY PBL_OBJECT_LIBS)
    get_property(static_libs GLOBAL PROPERTY PBL_STATIC_LIBS)
  
@@ -130,11 +130,11 @@ index 000000000..7b98d2492
 +set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 +set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 diff --git a/drivers/display/CMakeLists.txt b/drivers/display/CMakeLists.txt
-index 0f386d811..7e50e7c33 100644
+index a2ede5896..2cf76dcba 100644
 --- a/drivers/display/CMakeLists.txt
 +++ b/drivers/display/CMakeLists.txt
 @@ -5,7 +5,9 @@ pbl_library()
- pbl_library_sources(display.c round_mask.c)
+ pbl_library_sources(display.c)
  pbl_library_sources_ifdef(CONFIG_DISPLAY_QEMU qemu.c)
  pbl_library_sources_ifdef(CONFIG_DISPLAY_SDL sdl/sdl.c)
 -pbl_host_sources_ifdef(CONFIG_DISPLAY_SDL sdl/bottom.c)
@@ -224,7 +224,7 @@ index 4c5d58630..adb1a3a23 100644
    return 0;
  }
 diff --git a/drivers/sensor/accel/sim.c b/drivers/sensor/accel/sim.c
-index d23092435..d38268418 100644
+index 78dd477b8..90fd6b08b 100644
 --- a/drivers/sensor/accel/sim.c
 +++ b/drivers/sensor/accel/sim.c
 @@ -28,6 +28,9 @@ static size_t s_queue_count;
@@ -552,24 +552,19 @@ index f3249278d..7ebc495f3 100644
  
    unsigned int key = arch_irq_lock();
 diff --git a/pebble/applib/CMakeLists.txt b/pebble/applib/CMakeLists.txt
-index 8b2fda8be..39bdde4f7 100644
+index 9d3ea1fe7..0e84f2782 100644
 --- a/pebble/applib/CMakeLists.txt
 +++ b/pebble/applib/CMakeLists.txt
-@@ -63,8 +63,12 @@ add_dependencies(pbl_generated_headers pbl_applib_malloc)
+@@ -31,7 +31,8 @@ if(NOT CONFIG_MIC)
+   list(APPEND excl voice/voice_window.c)
+ endif()
  
- pbl_library()
- pbl_library_sources(${sources} ${applib_malloc_c})
--pbl_library_sources_ifdef(CONFIG_SENSOR_MAG compass_service.c)
--pbl_library_sources_ifndef(CONFIG_SENSOR_MAG compass_service_stub.c)
+-if(CONFIG_SENSOR_MAG)
 +# A host application (CONFIG_POSIX_EMBEDDED) measures headings for the compass service.
 +if(CONFIG_SENSOR_MAG OR CONFIG_POSIX_EMBEDDED)
-+  pbl_library_sources(compass_service.c)
-+else()
-+  pbl_library_sources(compass_service_stub.c)
-+endif()
- pbl_library_sources_ifdef(CONFIG_TOUCH touch_service.c)
- pbl_library_sources_ifndef(CONFIG_TOUCH touch_service_stub.c)
- pbl_library_sources_ifdef(CONFIG_PLATFORM_ROUND ui/window_stack_animation_round.c)
+   list(APPEND excl compass_service_stub.c)
+ else()
+   list(APPEND excl compass_service.c)
 diff --git a/pebble/applib/compass_service.c b/pebble/applib/compass_service.c
 index c4d6245a7..195d8e5d0 100644
 --- a/pebble/applib/compass_service.c
@@ -701,7 +696,7 @@ index 1cd2fb14a..3dd0f3959 100644
      PBL_LOG_WRN(
          "No phone connected or phone app does not support app-initiated dictation sessions");
 diff --git a/pebble/applib/voice/voice_window.c b/pebble/applib/voice/voice_window.c
-index dcb8a0e6b..d9e435407 100644
+index bc99881ab..4e65ad724 100644
 --- a/pebble/applib/voice/voice_window.c
 +++ b/pebble/applib/voice/voice_window.c
 @@ -1347,6 +1347,93 @@ static void prv_voice_window_push(VoiceUiData *data) {
@@ -843,15 +838,15 @@ index 53a58a2e7..1b415b410 100644
  
  void voice_window_transcription_dialog_keep_alive_on_select(VoiceWindow *voice_window,
 diff --git a/pebble/apps/system/health/card_view.c b/pebble/apps/system/health/card_view.c
-index 4b8e8661f..16961a731 100644
+index 5fba71d96..ce59fbf67 100644
 --- a/pebble/apps/system/health/card_view.c
 +++ b/pebble/apps/system/health/card_view.c
 @@ -22,13 +22,22 @@
  // Enum for different card types
  typedef enum {
    Card_ActivitySummary,
--#ifdef CONFIG_SERVICE_HRM
-+#if defined(CONFIG_SERVICE_HRM) || defined(CONFIG_POSIX_EMBEDDED)
+-#ifdef CONFIG_HRM
++#if defined(CONFIG_HRM) || defined(CONFIG_POSIX_EMBEDDED)
    Card_HrSummary,
  #endif
    Card_SleepSummary,
@@ -874,8 +869,8 @@ index 4b8e8661f..16961a731 100644
  
  static Layer *(*s_card_view_create[CardCount])(HealthData *health_data) = {
    [Card_ActivitySummary] = health_activity_summary_card_create,
--#ifdef CONFIG_SERVICE_HRM
-+#if defined(CONFIG_SERVICE_HRM) || defined(CONFIG_POSIX_EMBEDDED)
+-#ifdef CONFIG_HRM
++#if defined(CONFIG_HRM) || defined(CONFIG_POSIX_EMBEDDED)
    [Card_HrSummary] = health_hr_summary_card_create,
  #endif
    [Card_SleepSummary] = health_sleep_summary_card_create,
@@ -883,8 +878,8 @@ index 4b8e8661f..16961a731 100644
  
  static void (*s_card_view_select_click_handler[CardCount])(Layer *layer) = {
    [Card_ActivitySummary] = health_activity_summary_card_select_click_handler,
--#ifdef CONFIG_SERVICE_HRM
-+#if defined(CONFIG_SERVICE_HRM) || defined(CONFIG_POSIX_EMBEDDED)
+-#ifdef CONFIG_HRM
++#if defined(CONFIG_HRM) || defined(CONFIG_POSIX_EMBEDDED)
    [Card_HrSummary] = health_hr_summary_card_select_click_handler,
  #endif
    [Card_SleepSummary] = health_sleep_summary_card_select_click_handler,
@@ -892,8 +887,8 @@ index 4b8e8661f..16961a731 100644
  
  static GColor (*s_card_view_get_bg_color[CardCount])(Layer *layer) = {
    [Card_ActivitySummary] = health_activity_summary_card_get_bg_color,
--#ifdef CONFIG_SERVICE_HRM
-+#if defined(CONFIG_SERVICE_HRM) || defined(CONFIG_POSIX_EMBEDDED)
+-#ifdef CONFIG_HRM
++#if defined(CONFIG_HRM) || defined(CONFIG_POSIX_EMBEDDED)
    [Card_HrSummary] = health_hr_summary_card_get_bg_color,
  #endif
    [Card_SleepSummary] = health_sleep_summary_card_get_bg_color,
@@ -901,8 +896,8 @@ index 4b8e8661f..16961a731 100644
  
  static bool (*s_card_view_show_select_indicator[CardCount])(Layer *layer) = {
    [Card_ActivitySummary] = health_activity_summary_show_select_indicator,
--#ifdef CONFIG_SERVICE_HRM
-+#if defined(CONFIG_SERVICE_HRM) || defined(CONFIG_POSIX_EMBEDDED)
+-#ifdef CONFIG_HRM
++#if defined(CONFIG_HRM) || defined(CONFIG_POSIX_EMBEDDED)
    [Card_HrSummary] = health_hr_summary_show_select_indicator,
  #endif
    [Card_SleepSummary] = health_sleep_summary_show_select_indicator,
@@ -910,9 +905,9 @@ index 4b8e8661f..16961a731 100644
    int next = current + direction;
  
  // Skip over the HR card if we don't support it
--#ifdef CONFIG_SERVICE_HRM
+-#ifdef CONFIG_HRM
 -  if (next == Card_HrSummary && !activity_is_hrm_present()) {
-+#if defined(CONFIG_SERVICE_HRM) || defined(CONFIG_POSIX_EMBEDDED)
++#if defined(CONFIG_HRM) || defined(CONFIG_POSIX_EMBEDDED)
 +  if (next == Card_HrSummary && !prv_hr_card_available()) {
      next = next + direction;
    }
@@ -944,10 +939,10 @@ index eb6f1fae6..dc479a88c 100644
    mfg_info_get_model(buffer);
  }
 diff --git a/pebble/apps/system/settings/system.c b/pebble/apps/system/settings/system.c
-index 7f61c54cd..7926c5a63 100644
+index f2b2a8f7f..9f58e8293 100644
 --- a/pebble/apps/system/settings/system.c
 +++ b/pebble/apps/system/settings/system.c
-@@ -58,7 +58,9 @@ enum {
+@@ -57,7 +57,9 @@ enum {
    SystemInformationItemFirmware,
    SystemInformationItemLanguage,
    SystemInformationItemRecovery,
@@ -957,7 +952,7 @@ index 7f61c54cd..7926c5a63 100644
    SystemInformationItemHardware,
    SystemInformationItemSerial,
    SystemInformationItemUptime,
-@@ -217,6 +219,28 @@ static ConfirmationDialog *prv_settings_confirm(const char *title, const char *t
+@@ -205,6 +207,28 @@ static ConfirmationDialog *prv_settings_confirm(const char *title, const char *t
    return confirmation_dialog;
  }
  
@@ -986,7 +981,7 @@ index 7f61c54cd..7926c5a63 100644
  // Information Window
  //////////////////////
  
-@@ -224,8 +248,13 @@ static const char *s_information_titles[SystemInformationItem_Count] = {
+@@ -212,8 +236,13 @@ static const char *s_information_titles[SystemInformationItem_Count] = {
    [SystemInformationItemBtAddress] = pbl_i18n_noop("BT Address"),
    [SystemInformationItemFirmware] = pbl_i18n_noop("Firmware"),
    [SystemInformationItemLanguage] = pbl_i18n_noop("Language"),
@@ -1000,7 +995,7 @@ index 7f61c54cd..7926c5a63 100644
    [SystemInformationItemHardware] = pbl_i18n_noop("Hardware"),
    [SystemInformationItemSerial] = pbl_i18n_noop("Serial"),
    [SystemInformationItemUptime] = pbl_i18n_noop("Uptime"),
-@@ -332,10 +361,19 @@ static void prv_information_window_push(SettingsSystemData *data) {
+@@ -318,10 +347,19 @@ static void prv_information_window_push(SettingsSystemData *data) {
        (char *)(strlen(TINTIN_METADATA.version_tag) >= 2 ? TINTIN_METADATA.version_tag
                                                          : TINTIN_METADATA.version_short);
    info->subtitle_text[SystemInformationItemLanguage] = info->language_string;
@@ -1020,7 +1015,7 @@ index 7f61c54cd..7926c5a63 100644
    info->subtitle_text[SystemInformationItemUptime] = info->uptime_string;
    info->subtitle_text[SystemInformationItemLegal] = "repebble.com/terms";
  
-@@ -1071,6 +1109,29 @@ static void prv_certification_window_load(Window *window) {
+@@ -1018,6 +1056,29 @@ static void prv_certification_window_load(Window *window) {
    // Construct the certification menu
    const RegulatoryFlags *flags = prv_get_regulatory_flags();
  
@@ -1050,7 +1045,7 @@ index 7f61c54cd..7926c5a63 100644
    // Add company name
    prv_append_certification_menu(cd, &(SystemCertificationMenuItem){
                                        .draw_cell_fn = prv_draw_regulatory_id_cell,
-@@ -1134,6 +1195,7 @@ static void prv_certification_window_load(Window *window) {
+@@ -1081,6 +1142,7 @@ static void prv_certification_window_load(Window *window) {
                                        .arg1 = pbl_i18n_get("Watt-hour", data),
                                        .arg2 = prv_get_watt_hour(),
                                      });
@@ -1059,18 +1054,18 @@ index 7f61c54cd..7926c5a63 100644
    if (flags->has_usa_fcc) {
      prv_append_certification_menu(cd, &(SystemCertificationMenuItem){
 diff --git a/pebble/debug/qemu/serial.c b/pebble/debug/qemu/serial.c
-index 22c88f7b9..e2c9477a4 100644
+index cdd3a5cfc..b4a96c31e 100644
 --- a/pebble/debug/qemu/serial.c
 +++ b/pebble/debug/qemu/serial.c
-@@ -36,6 +36,7 @@
+@@ -37,6 +37,7 @@
  #include <pebble/services/activity/activity.h>
  #include <pebble/services/activity/activity_private.h>
  #include <pebble/services/clock.h>
 +#include <pebble/services/ecompass.h>
- #include <pebble/services/hrm/hrm_sim.h>
+ #include <pebble/services/hrm/hrm_manager.h>
  #include <popups/timeline/peek.h>
  #include <process_management/app_manager.h>
-@@ -149,6 +150,9 @@ static void prv_compass_msg_callback(const uint8_t *data, uint32_t len) {
+@@ -150,6 +151,9 @@ static void prv_compass_msg_callback(const uint8_t *data, uint32_t len) {
  
    PBL_LOG_DBG("Got compass msg: magnetic_heading: %" PRId32 ", calib_status:%u",
                pbl_be32_to_cpu(hdr->magnetic_heading), hdr->calib_status);
@@ -1097,20 +1092,20 @@ index e56dfbf83..71f9760d3 100644
   * @brief Process a new magnetometer sample.
   *
 diff --git a/pebble/kernel/event_loop.c b/pebble/kernel/event_loop.c
-index e545565cd..92cd1f70c 100644
+index 8b88ee021..e228f3e3c 100644
 --- a/pebble/kernel/event_loop.c
 +++ b/pebble/kernel/event_loop.c
-@@ -621,7 +621,7 @@ static PBL_NOINLINE void prv_launcher_main_loop_init(void) {
- #endif
+@@ -594,7 +594,7 @@ static PBL_NOINLINE void prv_launcher_main_loop_init(void) {
    battery_charger_init();
    battery_monitor_init();
+   evented_timer_init();
 -#ifdef CONFIG_SENSOR_MAG
 +#if defined(CONFIG_SENSOR_MAG) || defined(CONFIG_POSIX_EMBEDDED)
    ecompass_service_init();
  #endif
    tick_timer_service_init();
 diff --git a/pebble/popups/timeline/peek.c b/pebble/popups/timeline/peek.c
-index 0baac8108..b3631147c 100644
+index 7a6ef4bf4..143fad9a1 100644
 --- a/pebble/popups/timeline/peek.c
 +++ b/pebble/popups/timeline/peek.c
 @@ -608,6 +608,163 @@ void timeline_peek_handle_process_kill(void) {
@@ -1278,10 +1273,10 @@ index 0baac8108..b3631147c 100644
  TimelinePeek *timeline_peek_get_peek(void) {
    return &s_peek;
 diff --git a/pebble/process_management/process_manager.c b/pebble/process_management/process_manager.c
-index abbba10e7..39231de87 100644
+index 99c0d96ad..d2c521ac7 100644
 --- a/pebble/process_management/process_manager.c
 +++ b/pebble/process_management/process_manager.c
-@@ -672,6 +672,10 @@ void process_manager_close_process(PebbleTask task, bool gracefully) {
+@@ -675,6 +675,10 @@ void process_manager_close_process(PebbleTask task, bool gracefully) {
  }
  
  // ----------------------------------------------------------------------------------------------
@@ -1292,7 +1287,7 @@ index abbba10e7..39231de87 100644
  bool process_manager_send_event_to_process(PebbleTask task, PebbleEvent *e) {
    ProcessContext *context = prv_get_context_for_task(task);
  
-@@ -688,6 +692,9 @@ bool process_manager_send_event_to_process(PebbleTask task, PebbleEvent *e) {
+@@ -691,6 +695,9 @@ bool process_manager_send_event_to_process(PebbleTask task, PebbleEvent *e) {
      process_manager_put_kill_process_event(task, false);
      return false;
    }
@@ -1302,7 +1297,7 @@ index abbba10e7..39231de87 100644
  
    return true;
  }
-@@ -771,8 +778,125 @@ size_t process_manager_region_bytes_from(PebbleTask task, const void *buf,
+@@ -774,8 +781,125 @@ size_t process_manager_region_bytes_from(PebbleTask task, const void *buf,
    return end - start;
  }
  
@@ -1429,7 +1424,7 @@ index abbba10e7..39231de87 100644
    // -EINTR and no event, so wait again rather than hand the process an empty event.
    while (pbl_msgq_get(prv_get_context()->to_process_event_queue, event, PBL_FOREVER) != 0) {
 diff --git a/pebble/samsa/samsa_pbw.c b/pebble/samsa/samsa_pbw.c
-index 6f4534b4f..43f0e5da9 100644
+index 0cb6d0509..a4b43b73c 100644
 --- a/pebble/samsa/samsa_pbw.c
 +++ b/pebble/samsa/samsa_pbw.c
 @@ -12,6 +12,7 @@
@@ -1448,7 +1443,7 @@ index 6f4534b4f..43f0e5da9 100644
  } Install;
  
  static Install s_install;
-@@ -338,9 +340,13 @@ static bool prv_write_file(const char *name, const ZipEntry *entry) {
+@@ -289,9 +291,13 @@ static bool prv_write_file(const char *name, const ZipEntry *entry) {
  // ----------------------------------------------------------------------------
  // Installing
  
@@ -1462,7 +1457,7 @@ index 6f4534b4f..43f0e5da9 100644
  }
  
  //! Write the files and launch, on KernelMain, after the app database's
-@@ -363,7 +369,9 @@ static void prv_install_files(void *data) {
+@@ -314,7 +320,9 @@ static void prv_install_files(void *data) {
      const uint32_t total = install->app.size + install->worker.size + install->res.size;
      ok = app_cache_add_entry(install->id, total) == 0;
    }
@@ -1473,7 +1468,7 @@ index 6f4534b4f..43f0e5da9 100644
      PBL_LOG_INFO("Installed %s as app %" PRId32, install->info.name, install->id);
      if (install->info.flags & PROCESS_INFO_WATCH_FACE) {
        watchface_set_default_install_id(install->id);
-@@ -541,12 +549,87 @@ static void prv_install_isr(void *arg) {
+@@ -477,12 +485,87 @@ static void prv_install_isr(void *arg) {
    }
  }
  
@@ -1782,10 +1777,10 @@ index e8b0aab56..ea0ea7b3a 100644
  pbl_add_subdirectory_ifdef(CONFIG_SERVICE_EVENTED_TIMER evented_timer)
  pbl_add_subdirectory_ifdef(CONFIG_SERVICE_FIRMWARE_UPDATE firmware_update)
 diff --git a/pebble/services/activity/activity.c b/pebble/services/activity/activity.c
-index d24d42df7..dfb931e8c 100644
+index f1959c76c..349e7bdda 100644
 --- a/pebble/services/activity/activity.c
 +++ b/pebble/services/activity/activity.c
-@@ -29,6 +29,7 @@
+@@ -28,6 +28,7 @@
  #include <pebble/services/activity/activity_insights.h>
  #include <pebble/services/activity/activity_private.h>
  #include <pebble/services/activity/health_permission.h>
@@ -1793,7 +1788,7 @@ index d24d42df7..dfb931e8c 100644
  #include <pebble/services/alarms/alarm.h>
  #include <pebble/services/battery/battery_charger.h>
  #include <pebble/services/blob_db/health_db.h>
-@@ -996,6 +997,10 @@ static void prv_stop_tracking_early(void) {
+@@ -995,6 +996,10 @@ static void prv_stop_tracking_early(void) {
  }
  
  // ------------------------------------------------------------------------------------------------
@@ -1804,7 +1799,7 @@ index d24d42df7..dfb931e8c 100644
  // Start activity tracking system callback
  static void prv_start_tracking_cb(void *context) {
    PBL_ASSERT_TASK(PebbleTask_SysWorkq);
-@@ -1014,10 +1019,17 @@ static void prv_start_tracking_cb(void *context) {
+@@ -1013,10 +1018,17 @@ static void prv_start_tracking_cb(void *context) {
      // Subscribe to the accelerometer from SysWorkq
      s_activity_state.test_mode = test_mode;
      if (!test_mode) {
@@ -1822,7 +1817,7 @@ index d24d42df7..dfb931e8c 100644
  
        // Subscribe to get heart rate updates and create our measurement logging
        // session if an hrm is present
-@@ -1037,6 +1049,10 @@ static void prv_start_tracking_cb(void *context) {
+@@ -1036,6 +1048,10 @@ static void prv_start_tracking_cb(void *context) {
      pbl_cron_job_schedule(&s_activity_job);
      s_activity_state.started = true;
      PBL_LOG_INFO("Activity tracking started");
@@ -1833,7 +1828,7 @@ index d24d42df7..dfb931e8c 100644
  
      PebbleEvent event = {
        .type = PEBBLE_ACTIVITY_EVENT,
-@@ -1403,10 +1419,20 @@ typedef struct {
+@@ -1402,10 +1418,20 @@ typedef struct {
    HealthMinuteData minute_data[];
  } ActivityMinuteHistoryRequest;
  
@@ -1854,7 +1849,7 @@ index d24d42df7..dfb931e8c 100644
  }
  
  bool activity_get_minute_history(HealthMinuteData *minute_data, uint32_t *num_records,
-@@ -1486,8 +1512,12 @@ typedef struct {
+@@ -1485,8 +1511,12 @@ typedef struct {
  
  static bool prv_get_minute_heart_rate_handler(ActivityBgRequest *base) {
    ActivityMinuteHeartRateRequest *req = (ActivityMinuteHeartRateRequest *)base;
@@ -1867,7 +1862,7 @@ index d24d42df7..dfb931e8c 100644
  }
  
  bool activity_get_minute_heart_rate(uint8_t *heart_rate_bpm, uint32_t num_minutes,
-@@ -1906,3 +1936,224 @@ void activity_test_set_sleep_history() {
+@@ -1905,3 +1935,224 @@ void activity_test_set_sleep_history() {
  
    prv_write_metric_history(ActivitySettingsKeySleepTotalMinutesHistory, &sleep_history);
  }
@@ -2093,7 +2088,7 @@ index d24d42df7..dfb931e8c 100644
 +}
 +#endif
 diff --git a/pebble/services/activity/workout_service.c b/pebble/services/activity/workout_service.c
-index c6b2138e6..b70029a06 100644
+index 8275dc793..809743d5a 100644
 --- a/pebble/services/activity/workout_service.c
 +++ b/pebble/services/activity/workout_service.c
 @@ -95,7 +95,45 @@ static void prv_unlock(void) {
@@ -2143,10 +2138,10 @@ index c6b2138e6..b70029a06 100644
      .type = PEBBLE_WORKOUT_EVENT,
      .workout = {
 diff --git a/pebble/services/alarms/alarm.c b/pebble/services/alarms/alarm.c
-index f974b9e8f..d37dbf6e2 100644
+index 78b015157..a7835c6f3 100644
 --- a/pebble/services/alarms/alarm.c
 +++ b/pebble/services/alarms/alarm.c
-@@ -419,6 +419,79 @@ static int prv_remove_untracked_alarm_pins(struct pbl_settings_file *file) {
+@@ -416,6 +416,79 @@ static int prv_remove_untracked_alarm_pins(struct pbl_settings_file *file) {
    return rv;
  }
  
@@ -2226,7 +2221,7 @@ index f974b9e8f..d37dbf6e2 100644
  // ----------------------------------------------------------------------------------------------
  //! Scans the all the configured alarms and re-adds them all.
  //! @return True if at least one alarm was found
-@@ -445,6 +518,9 @@ static bool prv_reload_alarms(struct pbl_settings_file *file) {
+@@ -442,6 +515,9 @@ static bool prv_reload_alarms(struct pbl_settings_file *file) {
    prv_persist_armed_alarm(file);
  
    timeline_event_refresh();
@@ -2372,10 +2367,10 @@ index bc6167e90..0a7880ab8 100644
    FirstUseSource first_use_source = (FirstUseSource)source;
    if (!alerts_preferences_check_and_set_first_use_complete(first_use_source)) {
 diff --git a/pebble/services/vibe_pattern/service.c b/pebble/services/vibe_pattern/service.c
-index 5f1a0cdd9..60ae8cbe8 100644
+index ab82b603a..2904fd278 100644
 --- a/pebble/services/vibe_pattern/service.c
 +++ b/pebble/services/vibe_pattern/service.c
-@@ -405,6 +405,36 @@ PBL_SYSCALL(bool, sys_vibe_pattern_enqueue_step, (VAL, uint32_t, duration_ms), (
+@@ -396,6 +396,36 @@ PBL_SYSCALL(bool, sys_vibe_pattern_enqueue_step, (VAL, uint32_t, duration_ms), (
                                             on ? s_vibe_strength_default : VIBE_STRENGTH_OFF);
  }
  
@@ -2412,9 +2407,9 @@ index 5f1a0cdd9..60ae8cbe8 100644
  PBL_SYSCALL(void, sys_vibe_pattern_trigger_start) {
    pbl_mutex_lock(&s_vibe_pattern_mutex, PBL_FOREVER);
    if (s_vibe_queue_head == nullptr || s_pattern_in_progress) {
-@@ -429,6 +459,9 @@ PBL_SYSCALL(void, sys_vibe_pattern_trigger_start) {
-                 step_count, total_duration_ms, s_vibe_queue_head->strength, s_vibe_service_enabled);
+@@ -422,6 +452,9 @@ PBL_SYSCALL(void, sys_vibe_pattern_trigger_start) {
    }
+ #endif
  
 +#ifdef CONFIG_POSIX_EMBEDDED
 +  prv_embed_report_pattern();

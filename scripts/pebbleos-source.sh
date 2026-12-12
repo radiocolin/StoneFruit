@@ -1,41 +1,32 @@
 #!/bin/bash
-# Puts PebbleOS at the tip of its main branch with StoneFruit's watchOS patch, and checks out
-# the third-party code it builds with. StoneFruit tracks main: where the patch doesn't apply to
-# main, this falls back to the commit the submodule records, the last one known to work.
+# Puts PebbleOS at the release the submodule records, with StoneFruit's watchOS patch, and checks
+# out the third-party code it builds with. scripts/pebbleos-update.sh moves the record to a newer
+# release.
 #
-#   scripts/pebbleos-source.sh            main, or the recorded commit
-#   scripts/pebbleos-source.sh --pinned   the recorded commit (after main fails to build)
+#   scripts/pebbleos-source.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PATCH="$ROOT/patches/pebbleos-watchos.patch"
 cd "$ROOT"
 
-# Only a fresh clone: an existing checkout may be on main, with the patch, ahead of the record.
 [ -e PebbleOS/.git ] || git submodule update --init PebbleOS
-PINNED="$(git ls-tree HEAD PebbleOS | awk '{print $3}')"
+# The index, not HEAD: pebbleos-update.sh records a new release there before it's committed.
+PINNED="$(git ls-files -s PebbleOS | awk '{print $2}')"
 cd PebbleOS
 
-if [ "${1:-}" = "--pinned" ] || ! git apply --check --reverse "$PATCH" 2>/dev/null; then
+# Left alone if it's already the recorded release with the patch, which may hold work on it.
+if [ "$(git rev-parse HEAD)" != "$PINNED" ] || ! git apply --check --reverse "$PATCH" 2>/dev/null; then
   git reset -q --hard
-  if [ "${1:-}" = "--pinned" ]; then
-    git checkout -q --detach "$PINNED"
-  else
-    git fetch -q origin main
-    git checkout -q --detach FETCH_HEAD
-    if ! git apply --check "$PATCH" 2>/dev/null; then
-      echo "warning: the watchOS patch doesn't apply to PebbleOS main ($(git rev-parse --short HEAD));" \
-        "using $(git rev-parse --short "$PINNED")" >&2
-      git checkout -q --detach "$PINNED"
-    fi
-  fi
+  git cat-file -e "$PINNED^{commit}" 2>/dev/null || git fetch -q --depth 1 origin "$PINNED"
+  git checkout -q --detach "$PINNED"
   git apply --3way "$PATCH"
 fi
-echo "PebbleOS $(git log -1 --format='%h (%cs)')"
+echo "PebbleOS $(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1) ($(git rev-parse --short HEAD))"
 
 for s in nimble/mynewt-nimble nanopb/nanopb tinymt/TinyMT qr_code_generator/QR-Code-generator \
          speex/speex resources/iconography mbedtls/mbedtls uzlib/uzlib upng/upng samsa/samsa \
          devicetree/devicetree-rebasing fff/fff nonfree/pebbleos-nonfree moddable/moddable sbc/libsbc; do
-  # An older commit may not have them all.
+  # A release may not have them all.
   git config -f .gitmodules --get-regexp '\.path$' | grep -q " third_party/$s$" || continue
   git submodule update --init --depth 1 -- "third_party/$s"
 done
