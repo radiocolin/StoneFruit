@@ -1,0 +1,10 @@
+StoneFruit
+
+- New app icon on iPhone and Apple Watch: a peach.
+- PebbleOS is now release 4.48.2.
+- The timeline widget always shows PebbleOS's own view of your next event, however far off it is.
+
+Please try:
+- Look at the icon on your iPhone's Home Screen and your watch's app grid.
+- Switch the iPhone Home Screen to dark or tinted icons. The peach should still be easy to see.
+- Add the timeline widget to the Smart Stack. It should show your next event.

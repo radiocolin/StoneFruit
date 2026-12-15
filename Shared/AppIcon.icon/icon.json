@@ -1,0 +1,73 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.86275,0.91765,0.97647,1.00000",
+          "srgb:0.56078,0.70588,0.89020,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.14118,0.25098,0.41961,1.00000",
+          "srgb:0.05490,0.10588,0.20000,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Leaf",
+      "layers": [
+        {
+          "image-name": "leaf.svg",
+          "name": "Leaf",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.4
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "Peach",
+      "layers": [
+        {
+          "image-name": "crease.svg",
+          "name": "Crease",
+          "glass": false,
+          "opacity": 0.7
+        },
+        {
+          "image-name": "peach.svg",
+          "name": "Peach",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": [
+      "iOS"
+    ]
+  }
+}
