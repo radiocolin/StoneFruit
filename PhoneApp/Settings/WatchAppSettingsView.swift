@@ -52,6 +52,9 @@ struct WatchAppSettingsView: View {
             }
             Section {
                 Toggle("Weather", isOn: bool(WatchAppKeys.weather))
+                if settings.app[WatchAppKeys.weather] as? Bool ?? true {
+                    Toggle("Weather on timeline", isOn: bool(WatchAppKeys.weatherPins))
+                }
             }
         }
         .navigationTitle("Apple Watch")

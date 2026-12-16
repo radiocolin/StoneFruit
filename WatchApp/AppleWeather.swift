@@ -24,7 +24,9 @@ enum AppleWeather {
             WeatherReport.Day(high: t(day.highTemperature), low: t(day.lowTemperature),
                                       type: pebbleType(day.condition),
                                       precip: day.precipitationChance * 100, uv: Double(day.uvIndex.value),
-                                      wind: s(day.wind.speed))
+                                      wind: s(day.wind.speed), sunrise: day.sun.sunrise, sunset: day.sun.sunset,
+                                      day: phase(day.condition, day.precipitationChance, day.wind.speed),
+                                      night: night(day))
         }
         let hours = hourly.forecast.prefix(24).map { (pebbleType($0.condition), t($0.temperature)) }
         return .init(temperature: t(current.temperature), feelsLike: t(current.apparentTemperature),
@@ -33,6 +35,24 @@ enum AppleWeather {
                      windDirection: current.wind.direction.converted(to: .degrees).value,
                      utcOffset: TimeZone.current.secondsFromGMT(), days: Array(days),
                      hours: hours.count == 24 ? Array(hours) : [])
+    }
+
+    private static func phase(_ c: WeatherCondition, _ rain: Double, _ wind: Measurement<UnitSpeed>) -> WeatherReport.Phase {
+        let unit: UnitSpeed = Locale.current.measurementSystem == .metric ? .kilometersPerHour : .milesPerHour
+        let speed = Int(wind.converted(to: unit).value.rounded())
+        var lines = [c.description]
+        let percent = Int((rain * 100).rounded())
+        if percent > 0 { lines.append("Chance of precipitation \(percent)%") }
+        lines.append("Wind \(speed) \(unit.symbol)")
+        return .init(type: pebbleType(c), text: lines.joined(separator: "\n"))
+    }
+
+    private static func night(_ day: DayWeather) -> WeatherReport.Phase {
+        if #available(watchOS 11, *) {
+            let night = day.overnightForecast
+            return phase(night.condition, night.precipitationChance, night.wind.speed)
+        }
+        return phase(day.condition, day.precipitationChance, day.wind.speed)
     }
 
     /// WeatherKit's conditions to PebbleOS's WeatherType (weather_type_tuples.def).

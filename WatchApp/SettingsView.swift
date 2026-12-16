@@ -7,7 +7,8 @@ struct SettingsView: View {
     @State private var receiver = CompanionReceiver.shared
     @State private var confirmReset = false
     @AppStorage("healthEnabled") private var healthEnabled = false
-    @AppStorage("weatherEnabled") private var weatherEnabled = true
+    @AppStorage(WatchAppKeys.weather) private var weatherEnabled = true
+    @AppStorage(WatchAppKeys.weatherPins) private var weatherPins = true
     @AppStorage("screenLook") private var screenLook = ScreenLook.sharp
     @AppStorage("screenSize") private var screenSize = ScreenSize.fit
     @State private var focusQuietTime = FocusBridge.shared.isEnabled
@@ -60,6 +61,11 @@ struct SettingsView: View {
                     }
                     Section {
                         Toggle("Weather", isOn: $weatherEnabled)
+                            .onChange(of: weatherEnabled) { WeatherService.shared.settingsChanged() }
+                        if weatherEnabled {
+                            Toggle("Weather on timeline", isOn: $weatherPins)
+                                .onChange(of: weatherPins) { WeatherService.shared.settingsChanged() }
+                        }
                     } footer: {
                         // Apple Weather's mark and its legal page, as WeatherKit requires.
                         if let attribution {

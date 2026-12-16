@@ -376,6 +376,11 @@ struct WatchView: View {
                     } label: {
                         Label("Apple Watch", systemImage: "applewatch")
                     }
+                    NavigationLink {
+                        ComplicationsView()
+                    } label: {
+                        Label("Complications", systemImage: "square.grid.2x2")
+                    }
                 }
                 Section {
                     Toggle(isOn: Binding(get: { calendar }, set: { on in

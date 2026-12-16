@@ -277,7 +277,7 @@ final class PKJSRuntime: @unchecked Sendable {
         } as @convention(block) (String) -> Int)
 
         set("openURL", { [weak self] (url: String) in
-            guard let self, let u = URL(string: url) else { return }
+            guard let self, let u = URL(string: url), !AppNetwork.isClosed(self.app) else { return }
             Task { @MainActor in self.manager?.openConfiguration(u, for: self.app) }
         } as @convention(block) (String) -> Void)
 
@@ -341,7 +341,12 @@ final class PKJSRuntime: @unchecked Sendable {
         let usesPlugins = (app.manifestVersion ?? 0) >= 2
         set("plugins", { usesPlugins ? PluginHost.summariesJSON() : "[]" } as @convention(block) () -> String)
         let declared = app.permissions ?? []
-        set("permission", { PluginPermissions.covers(declared, $0) } as @convention(block) (String) -> Bool)
+        let app = self.app
+        // What guards a source may also be read undeclared, by an app that can't send it anywhere.
+        let readable = Set(BuiltInPlugins.readPermissions)
+        set("permission", {
+            PluginPermissions.covers(declared, $0) || (usesPlugins && readable.contains($0) && !AppNetwork.canSend(app))
+        } as @convention(block) (String) -> Bool)
         set("subscribe", { [weak self] (id: Int, json: String) in
             guard let self else { return }
             Task { @MainActor in PluginHost.shared.subscribe(from: self, id: id, json: json) }
@@ -406,8 +411,8 @@ final class PKJSRuntime: @unchecked Sendable {
 
     /// On `queue`.
     private func openSocket(id: Int, url: String, protocolsJSON: String) {
-        guard let u = URL(string: url) else {
-            call("_pkjsWs", [id, "error", "Invalid URL"])
+        guard let u = URL(string: url), AppNetwork.open(for: app) else {
+            call("_pkjsWs", [id, "error", "Can't connect"])
             finishSocket(id, clean: false, code: 1006, reason: "")
             return
         }
@@ -487,6 +492,11 @@ final class PKJSRuntime: @unchecked Sendable {
                                            ["Content-Type": "application/json"], text,
                                            Data(text.utf8).base64EncodedString(), NSNull()])
             }
+            return
+        }
+        guard AppNetwork.open(for: app) else {
+            log("warning", "Blocked \(u.host ?? ""): the app doesn't declare Internet, and read something it doesn't declare")
+            call("_pkjsXhrDone", [id, 0, "", [:], "", "", "error"])
             return
         }
         var req = URLRequest(url: u)

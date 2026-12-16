@@ -245,6 +245,7 @@ final class AppLibrary {
         save()
         PKJSStorage.clear(app.uuid)
         PluginSecureStorage.clear(app.uuid)
+        AppNetwork.forget(app.uuid)
         TimelineEmulator.removeAll(for: app)
         // Later: the host reads the library, which may be starting up now.
         Task { @MainActor in PluginHost.shared.libraryChanged() }

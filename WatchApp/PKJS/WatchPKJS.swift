@@ -374,7 +374,7 @@ final class WatchPKJSRuntime: @unchecked Sendable {
                     callLater("_pkjsSource", [id, false, #"{"code":"PERMISSION_DENIED","message":"The app doesn't declare \#(missing)"}"#])
                 } else {
                     subscriptions.insert(id)
-                    sendWeather(id)
+                    sendWeather(id, request)
                 }
                 break
             }
@@ -396,10 +396,10 @@ final class WatchPKJSRuntime: @unchecked Sendable {
     }
 
     /// The weather, the one source there is without the iPhone, now and each time it's due again.
-    private func sendWeather(_ id: Int) {
+    private func sendWeather(_ id: Int, _ request: [String: Any]) {
         locator.locate(maxAge: 1800) { [weak self] location, _ in
             Task {
-                var answer = await WeatherPlugin.answer(at: location)
+                var answer = await WeatherPlugin.answer(at: location, to: request)
                 let error = answer["error"]
                 answer["pluginUuid"] = WeatherPlugin.uuid
                 guard let data = try? JSONSerialization.data(withJSONObject: error ?? answer) else { return }
@@ -407,7 +407,7 @@ final class WatchPKJSRuntime: @unchecked Sendable {
                 self.callLater("_pkjsSource", [id, error == nil, String(decoding: data, as: UTF8.self)])
                 self.queue.asyncAfter(deadline: .now() + WeatherPlugin.validFor) { [weak self] in
                     guard let self, self.host != nil, self.subscriptions.contains(id) else { return }
-                    self.sendWeather(id)
+                    self.sendWeather(id, request)
                 }
             }
         }

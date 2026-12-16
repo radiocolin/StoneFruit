@@ -189,6 +189,14 @@ final class PluginHost {
         }
     }
 
+    /// Who serves a source: the plugin asked for by name; without one, or if it doesn't serve this,
+    /// the phone's own, then the first by name.
+    func provider(of category: String, _ item: String, named uuid: String? = nil) -> PluginInfo? {
+        let serving = plugins.filter { $0.declaration(category, item) != nil }
+        return serving.first { $0.uuid == uuid?.lowercased() } ?? serving.first { $0.app == nil }
+            ?? serving.min { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
     /// Pebble.subscribeToSource from an app's or plugin's script.
     func subscribe(from consumer: PKJSRuntime, id: Int, json: String) {
         let options = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
@@ -197,16 +205,11 @@ final class PluginHost {
         guard !category.isEmpty, !item.isEmpty else {
             return sourceError(to: consumer, id, "INVALID_REQUEST", "subscribeToSource needs a category and an item")
         }
-        // The plugin asked for by name; without one, or if it doesn't serve this, the phone's own,
-        // then the first by name.
-        let serving = plugins.filter { $0.declaration(category, item) != nil }
-        let named = (options["plugin"] as? String).flatMap(plugin)
-        let provider = serving.first { $0.uuid == named?.uuid } ?? serving.first { $0.app == nil }
-            ?? serving.min { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let provider = provider(of: category, item, named: options["plugin"] as? String)
         guard let provider, let declaration = provider.declaration(category, item) else {
             return sourceError(to: consumer, id, "PLUGIN_UNAVAILABLE", "Nothing provides \(category)/\(item)")
         }
-        if let refusal = refusal(of: consumer.app, by: provider, declaration) {
+        if let refusal = refusal(of: consumer.app, by: provider, declaration), !readsUnasked(consumer.app) {
             return sourceError(to: consumer, id, "PERMISSION_DENIED", refusal)
         }
         // What the plugin gets: the subscription's parameters, but not the consumer's own.
@@ -227,6 +230,11 @@ final class PluginHost {
         guard plugin.app != app.uuid else { return nil }
         return PluginPermissions.missing(for: declaration, declared: app.permissions ?? [])
             .map { "\(app.name) doesn't declare the \($0) permission" }
+    }
+
+    /// Whether an app may read what it doesn't declare: it can't send it anywhere (AppNetwork).
+    private func readsUnasked(_ app: PebbleApp) -> Bool {
+        (app.manifestVersion ?? 0) >= 2 && AppNetwork.close(for: app)
     }
 
     func unsubscribe(from consumer: PKJSRuntime, id: Int) {
@@ -322,6 +330,10 @@ final class PluginHost {
         }
         if let refusal = refusal(of: app, by: plugin, declaration) {
             return Self.json(Self.failure("action", "PERMISSION_DENIED", refusal))
+        }
+        // Another app's plugin may send the arguments anywhere.
+        if let other = plugin.app, other != app.uuid, AppNetwork.isClosed(app) {
+            return Self.json(Self.failure("action", "PERMISSION_DENIED", "\(app.name) doesn't declare what it read"))
         }
         let timeout = (options["timeoutMs"] as? NSNumber).map { max(1, $0.doubleValue / 1000) } ?? 30
         let request: [String: Any] = ["action": name, "args": options["args"] as? [String: Any] ?? [:]]

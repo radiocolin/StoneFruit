@@ -121,11 +121,12 @@ enum WatchAppKeys {
     static let health = "healthEnabled"
     static let focusQuietTime = "focusQuietTime"
     static let weather = "weatherEnabled"
+    static let weatherPins = "weatherPins"      // sunrise and sunset on the timeline
 
     /// Each one's value when never set.
     static let defaults: [String: Any] = [
         screenLook: "sharp", sunlight: false, controlLayout: "bezel", screenSize: "fit",
-        health: false, focusQuietTime: false, weather: true,
+        health: false, focusQuietTime: false, weather: true, weatherPins: true,
     ]
 }
 

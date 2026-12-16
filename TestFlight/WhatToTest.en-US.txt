@@ -1,10 +1,18 @@
 StoneFruit
 
+- The timeline shows each day's sunrise and sunset with the weather, for today and the next two days. Turn it off with "Weather on timeline" in the Apple Watch settings.
+- Choose the readings that watchfaces with complications show, under Complications in the Watch tab.
+- Watchfaces can show pictures of the weather.
+- All weather now comes from Apple Weather.
 - New app icon on iPhone and Apple Watch: a peach.
 - PebbleOS is now release 4.48.2.
 - The timeline widget always shows PebbleOS's own view of your next event, however far off it is.
+- Fixed: weather could take minutes to appear when the watch was away from the iPhone.
 
 Please try:
-- Look at the icon on your iPhone's Home Screen and your watch's app grid.
-- Switch the iPhone Home Screen to dark or tinted icons. The peach should still be easy to see.
+- Press Down on the watchface to open the timeline. Sunset or sunrise should be there, and opening it should show the forecast.
+- Turn "Weather on timeline" off and on again. The sunrises and sunsets should go and come back.
+- Install "Complication Face (Plugin Demo)" from the store, then change the first two readings under Complications. The watchface should follow.
+- Use Solar, Luna, Almanac and Lido for a day. The weather should match the Weather app on your iPhone.
 - Add the timeline widget to the Smart Stack. It should show your next event.
+- Switch the iPhone Home Screen to dark or tinted icons. The peach should still be easy to see.

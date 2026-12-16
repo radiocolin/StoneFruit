@@ -12,6 +12,7 @@ final class TimelineWatcher {
     private lazy var pins: [String: TimelinePin] = Dictionary(
         TimelinePins.load().map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     private var saveScheduled = false
+    private var saved: [String: TimelinePin]?
 
     /// A message on its way to PebbleOS: insert (1), delete (4) or clear (5) in the pin database.
     func observe(endpoint: UInt16, _ payload: Data) {
@@ -46,6 +47,9 @@ final class TimelineWatcher {
             saveScheduled = false
             let now = Date()
             pins = pins.filter { $0.value.end > now.addingTimeInterval(-3600) }
+            // Calendars and the weather are sent whole each time, mostly unchanged: nothing to redraw.
+            guard pins != saved else { return }
+            saved = pins
             TimelinePins.save(Array(pins.values))
             WidgetCenter.shared.reloadTimelines(ofKind: "StoneFruitTimeline")
             QuickViewRenderer.shared.refresh()
@@ -72,8 +76,9 @@ final class TimelineWatcher {
             i += 3 + len
         }
         guard let title = attrs[1], !title.isEmpty else { return nil }
-        // Attribute 2 is the subtitle, 11 the location's name.
-        let detail = [attrs[11], attrs[2]].compactMap { $0 }.first { !$0.isEmpty }
+        // Attribute 2 is the subtitle, 11 the location's name. A weather pin's (layout 6) subtitle
+        // is its temperatures.
+        let detail = (b[41] == 6 ? [attrs[2], attrs[11]] : [attrs[11], attrs[2]]).compactMap { $0 }.first { !$0.isEmpty }
         return TimelinePin(id: id, title: title, detail: detail, start: time, minutes: minutes,
                            allDay: flags & 0x04 != 0, icon: icon)
     }

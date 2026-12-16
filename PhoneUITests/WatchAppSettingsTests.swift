@@ -12,7 +12,7 @@ final class WatchAppSettingsTests: XCTestCase {
         link.tap()
         let toggle = app.switches["Sunlight colors"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Fill screen"].exists)
+        XCTAssertTrue(app.switches["Weather on timeline"].exists)
         toggle.switches.firstMatch.tap()
         sleep(3)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

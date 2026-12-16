@@ -19,10 +19,20 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
     private var timer: Timer?
     private var pending = false
 
-    private(set) var lastSummary: String?
+    private(set) var lastSummary: String? {
+        didSet {
+            #if DEBUG
+            print("weather: \(lastSummary ?? "")")
+            #endif
+        }
+    }
 
     var enabled: Bool {
         UserDefaults.standard.object(forKey: "weatherEnabled") as? Bool ?? true
+    }
+
+    var pinsEnabled: Bool {
+        UserDefaults.standard.object(forKey: WatchAppKeys.weatherPins) as? Bool ?? true
     }
 
     func start() {
@@ -77,7 +87,13 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
     /// What the record needs, in the user's units (°F and mph in the US,
     /// else °C and km/h).
     struct Report {
-        struct Day { var high, low: Double?; var type: UInt8; var precip, uv, wind: Double? }
+        struct Day {
+            var high, low: Double?; var type: UInt8; var precip, uv, wind: Double?
+            var sunrise, sunset: Date?
+            var day, night: Phase
+        }
+        /// A day's or a night's weather, for its timeline pin.
+        struct Phase { var type: UInt8; var text: String }
         var temperature: Double
         var feelsLike: Double?
         var type: UInt8
@@ -101,23 +117,77 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
             report = try await AppleWeather.report(for: location)
         } catch {
             lastSummary = "Weather: \(error.localizedDescription)"
-            #if DEBUG
-            print("weather: \(error)")
-            #endif
             return
         }
-        let name = await placeName(for: location)
-        write(report, name: name, lat: lat, lon: lon)
         lastUpdate = Date()
-        lastSummary = "\(name): \(Int(report.temperature.rounded()))°, \(report.phrase)"
-        #if DEBUG
-        print("weather: \(lastSummary ?? "")")
-        #endif
+        let known = PlaceName.saved(near: location)
+        show(report, name: known ?? "Here", lat: lat, lon: lon)
+        guard known == nil else { return }
+        // Looking up the name can take minutes when the iPhone is out of reach: don't wait for it.
+        Task {
+            let updated = lastUpdate
+            guard let name = await PlaceName.look(up: location), updated == lastUpdate else { return }
+            show(report, name: name, lat: lat, lon: lon)
+        }
     }
 
-    private func placeName(for location: CLLocation) async -> String {
-        let marks = try? await CLGeocoder().reverseGeocodeLocation(location)
-        return marks?.first?.locality ?? marks?.first?.name ?? "Here"
+    private func show(_ report: Report, name: String, lat: Double, lon: Double) {
+        // Turned off in the meantime.
+        guard enabled else { return }
+        write(report, name: name, lat: lat, lon: lon)
+        pin(report, name: name)
+        lastSummary = "\(name): \(Int(report.temperature.rounded()))°, \(report.phrase)"
+    }
+
+    /// Weather or Weather on timeline was turned on or off.
+    func settingsChanged() {
+        if !enabled || !pinsEnabled { unpin() }
+        if !enabled {
+            Notifications.blobDelete(on: PebbleEngine.shared.phone, db: 5, key: Notifications.uuidKey(Self.locationKey))
+        }
+        lastUpdate = .distantPast
+        refresh()
+    }
+
+    // MARK: Timeline
+
+    /// Each day's sunrise and sunset pins: today's, tomorrow's and the next day's, replaced as the
+    /// days go by.
+    private static let pinDays = 3
+
+    private static func pinID(_ day: Int, sunset: Bool) -> UUID {
+        UUID(uuidString: "5f0e5d3c-0000-4000-8000-57046e3a7f\(day)\(sunset ? 1 : 0)")!
+    }
+
+    /// Sunrise and sunset on the timeline, with the weather of the day or night they begin, as the
+    /// Pebble app has them.
+    private func pin(_ r: Report, name: String) {
+        let phone = PebbleEngine.shared.phone
+        guard pinsEnabled else { return unpin() }
+        func degrees(_ v: Double?) -> String { v.map { "\(Int($0.rounded()))°" } ?? "-" }
+        for i in 0 ..< Self.pinDays {
+            let day = i < r.days.count ? r.days[i] : nil
+            for sunset in [false, true] {
+                let id = Self.pinID(i, sunset: sunset)
+                // Near the poles the sun may not rise or set.
+                guard let day, let time = sunset ? day.sunset : day.sunrise else {
+                    Notifications.unpin(on: phone, id: id)
+                    continue
+                }
+                let phase = sunset ? day.night : day.day
+                Notifications.weatherPin(on: phone, id: id, sunset: sunset, time: time, location: name,
+                                         temperatures: "\(degrees(day.high))/\(degrees(day.low))",
+                                         body: phase.text, type: phase.type)
+            }
+        }
+    }
+
+    private func unpin() {
+        for i in 0 ..< Self.pinDays {
+            for sunset in [false, true] {
+                Notifications.unpin(on: PebbleEngine.shared.phone, id: Self.pinID(i, sunset: sunset))
+            }
+        }
     }
 
     static var fahrenheit: Bool { weatherInFahrenheit }

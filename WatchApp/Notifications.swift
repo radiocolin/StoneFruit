@@ -14,12 +14,12 @@ enum Notifications {
 
     private enum Attr: UInt8 {
         case title = 1, subtitle = 2, body = 3, tinyIcon = 4, smallIcon = 5, largeIcon = 6
-        case locationName = 11
+        case locationName = 11, lastUpdated = 14, weatherPinKind = 53
     }
 
     private enum DB: UInt8 { case pins = 1, reminders = 3, notifs = 4 }
     private enum ItemType: UInt8 { case notification = 1, pin = 2, reminder = 3 }
-    private enum Layout: UInt8 { case generic = 1, calendar = 2, reminder = 3, notification = 4 }
+    private enum Layout: UInt8 { case generic = 1, calendar = 2, reminder = 3, notification = 4, weather = 6 }
 
     /// Reminders kept per pin.
     static let maxAlerts = 4
@@ -78,6 +78,27 @@ enum Notifications {
                                      actions: [action(id: 0, type: 0x04, title: "Dismiss")] + actions)
             insert(on: phone, db: .reminders, key: reminder.key, value: reminder.value)
         }
+    }
+
+    /// PebbleOS's Weather app, which a weather pin's More opens.
+    private static let weatherApp = UUID(uuidString: "61B22BC8-1E29-460D-A236-3FE409A439FF")!
+
+    /// Adds a sunrise or sunset pin with the weather, whose `type` is PebbleOS's WeatherType.
+    static func weatherPin(on phone: PhoneLink, id: UUID, sunset: Bool, time: Date, location: String,
+                           temperatures: String, body: String, type: UInt8) {
+        // PARTLY_CLOUDY, CLOUDY_DAY, LIGHT_SNOW, LIGHT_RAIN, HEAVY_RAIN, HEAVY_SNOW,
+        // TIMELINE_WEATHER, TIMELINE_SUN, RAINING_AND_SNOWING
+        let icons: [UInt32] = [0x25, 0x19, 0x21, 0x20, 0x34, 0x35, 0x0E, 0x10, 0x41]
+        let icon = le32(0x8000_0000 | (Int(type) < icons.count ? icons[Int(type)] : 0x0E))
+        let attrs: [(Attr, Data)] = [
+            (.title, Data((sunset ? "Sunset" : "Sunrise").utf8)), (.subtitle, Data(temperatures.utf8)),
+            (.body, Data(body.utf8.prefix(256))), (.tinyIcon, icon), (.largeIcon, icon),
+            (.locationName, Data(location.utf8.prefix(64))), (.lastUpdated, le32(UInt32(Date().timeIntervalSince1970))),
+            (.weatherPinKind, Data([sunset ? 2 : 1])),
+        ]
+        let item = serialize(id: id, parent: weatherApp, time: time, duration: 0, type: .pin, flags: 0x01,
+                             layout: .weather, attrs: attrs, actions: [action(id: 0, type: 0x07, title: "More")])
+        insert(on: phone, db: .pins, key: item.key, value: item.value)
     }
 
     /// Takes a pin and its reminders off the timeline.

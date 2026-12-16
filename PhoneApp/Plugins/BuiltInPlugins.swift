@@ -66,6 +66,9 @@ enum BuiltInPlugins {
         HomePlugin.info,
     ]
 
+    /// The permissions the built-in sources ask of their readers.
+    nonisolated static let readPermissions = ["Location", "Calendar", "ReadMusic", "ReadApps", "HomeControl"]
+
     private static func source(_ category: String, _ item: String, _ properties: [String: [String]],
                                refresh: Int, multiple: Bool = false, needs: String? = nil) -> [String: Any] {
         ["category": category, "items": [item], "properties": properties, "callerPermissions": needs.map { [$0] } ?? [],
@@ -84,7 +87,7 @@ enum BuiltInPlugins {
         let key = "\(request["category"] as? String ?? "")/\(request["item"] as? String ?? "")"
         switch (uuid, kind) {
         case (phone, "source"): return phoneState()
-        case (weather, "source"): return await weatherNow()
+        case (weather, "source"): return await weatherNow(request)
         case (music, "source"): return musicTrack()
         case (music, "action"): return musicAction(request)
         case (calendar, "source"): return calendarEvents(limit: request["limit"] as? Int ?? 10)
@@ -98,7 +101,7 @@ enum BuiltInPlugins {
             if key == "preferences/weather_location" {
                 return one("current", ["name": texts("Current Location"), "current": ["boolean": ["value": true]]])
             }
-            return ["instances": []]
+            return Complications.shared.answer
         default:
             return PluginHost.failure(kind, "INVALID_REQUEST", "Not supported")
         }
@@ -274,10 +277,10 @@ enum BuiltInPlugins {
 
     private static let locator = PKJSLocator()
 
-    private static func weatherNow() async -> [String: Any] {
+    private static func weatherNow(_ request: [String: Any]) async -> [String: Any] {
         let location: CLLocation? = await withCheckedContinuation { c in
             locator.locate(highAccuracy: false, maxAge: 1800) { location, _ in c.resume(returning: location) }
         }
-        return await WeatherPlugin.answer(at: location)
+        return await WeatherPlugin.answer(at: location, to: request)
     }
 }

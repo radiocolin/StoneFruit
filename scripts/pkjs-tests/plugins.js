@@ -32,6 +32,15 @@ Pebble.readSource({ category: 'watch', item: 'app' })
 Pebble.readSource({ category: 'weather', item: 'location' })
   .then(function (e) { var p = e.instances[0].properties; result('weather', !!p.hourly_temperature, p.temperature.shortText.text + ' ' + p.condition.longText.text); },
         function (e) { result('weather', false, JSON.stringify(e)); });
+Pebble.readSource({ category: 'weather', item: 'location', properties: ['condition', 'hourly_condition', 'hourly_temperature'], iconPixelSize: { w: 26, h: 26 } })
+  .then(function (e) {
+    var p = e.instances[0].properties, i = p.condition.image, h = p.hourly_condition.series;
+    result('condition pictures', i.width === 26 && atob(i.pixels).length === 13 * 26 && atob(i.palette).length <= 16 &&
+           h.image.values.length === h.shortText.values.length && !!p.hourly_temperature.series.shortText.values[0] && !p.temperature, p.condition.longText.text);
+  }, function (e) { result('condition pictures', false, JSON.stringify(e)); });
+Pebble.readSource({ category: 'preferences', item: 'complications' })
+  .then(function (e) { var p = e.instances[0].properties; result('complications', !!p.property.shortText.text && p.index.numericValue.value >= 0, e.instances.length + ' readings'); },
+        function (e) { result('complications', false, JSON.stringify(e)); });
 Pebble.readSource({ category: 'preferences', item: 'weather_location' })
   .then(function (e) { result('weather_location', e.instances[0].properties.current.boolean.value === true); },
         function (e) { result('weather_location', false, JSON.stringify(e)); });
