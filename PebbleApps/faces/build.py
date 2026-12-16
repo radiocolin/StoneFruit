@@ -51,6 +51,18 @@ include(../common/face.cmake)
 """
 
 
+def permissions(directory):
+    """What the phone allows the face: it refuses its JavaScript anything these don't name."""
+    result = [{"name": "Location", "reason": "To show the sky and the weather where you are", "required": False}]
+    with open(os.path.join(HERE, directory, "src", "pkjs", "face.js")) as f:
+        if "tides: true" in f.read():
+            result.append({"name": "Internet", "parameters": {"domains": ["marine-api.open-meteo.com"]},
+                           "reason": "To get the tides", "required": False})
+    if directory in HEALTH:
+        result.append({"name": "Health", "reason": "To show your steps and heart rate", "required": False})
+    return result
+
+
 def package(directory, name, uuid):
     result = {
         "name": directory,
@@ -66,6 +78,7 @@ def package(directory, name, uuid):
             "enableMultiJS": False,
             "targetPlatforms": ["emery"],
             "capabilities": ["configurable", "location"],
+            "usesPermissions": permissions(directory),
             "watchapp": {"watchface": True},
             "messageKeys": MESSAGE_KEYS,
             "resources": {"media": []},
@@ -73,7 +86,6 @@ def package(directory, name, uuid):
     }
     if directory in HEALTH:
         result["pebble"]["capabilities"].append("health")
-        result["pebble"]["usesPermissions"] = ["Health"]
     if directory == "poe":
         sheets = ["poe", "poe_tumble", "poe_roll", "poe_graze", "poe_friend", "poe_fire", "poe_ufo", "poe_bath"]
         result["pebble"]["resources"]["media"] = [

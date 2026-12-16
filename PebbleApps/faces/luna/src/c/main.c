@@ -27,21 +27,36 @@ static const Palette s_palettes[] = {
 };
 
 static time_t s_computed;
+static double s_computed_lat, s_computed_lon;
 static double s_phase, s_lit;
 static time_t s_rise, s_set, s_next[4];
 
 static void prv_compute(time_t now) {
-  if (now - s_computed < 600 && s_computed) return;
+  double lat = face_lat(), lon = face_lon();
+  if (now - s_computed < 600 && s_computed && lat == s_computed_lat && lon == s_computed_lon) return;
   s_computed = now;
+  s_computed_lat = lat;
+  s_computed_lon = lon;
   s_phase = astro_moon_phase(now);
   s_lit = astro_moon_lit(now);
-  astro_rise_set(AstroBodyMoon, face_midnight(now), face_lat(), face_lon(), 0.125, &s_rise, &s_set);
+  astro_rise_set(AstroBodyMoon, face_midnight(now), lat, lon, 0.125, &s_rise, &s_set);
   for (int i = 0; i < 4; i++) s_next[i] = astro_next_phase(now, i * 0.25);
 }
 
+#define MOON_D (2 * MOON_R + 1)
+
+// The moon as last worked out, a byte a pixel, and what it was worked out for.
+static uint8_t *s_moon;
+static double s_moon_phase;
+static const Palette *s_moon_pal;
+static bool s_moon_flip;
+
 // The moon, pixel by pixel: a sphere lit from the sun's direction, the seas
-// darker, the terminator soft, the dark side faintly lit by the Earth.
+// darker, the terminator soft, the dark side faintly lit by the Earth. That's
+// slow, so it's kept until the phase is worked out again.
 static void prv_moon(GContext *ctx, GPoint c, int r, double phase, const Palette *pal, bool flip) {
+  bool kept = s_moon && s_moon_phase == phase && s_moon_pal == pal && s_moon_flip == flip;
+  if (!s_moon) s_moon = malloc(MOON_D * MOON_D);
   double e = phase * 360;
   double sx = astro_sin(e), sz = -astro_cos(e);
   GBitmap *fb = graphics_capture_frame_buffer(ctx);
@@ -55,6 +70,11 @@ static void prv_moon(GContext *ctx, GPoint c, int r, double phase, const Palette
       if (d2 > r2) continue;
       int x = c.x + dx;
       if (x < row.min_x || x > row.max_x) continue;
+      uint8_t *pixel = s_moon ? &s_moon[(dy + r) * MOON_D + dx + r] : NULL;
+      if (kept) {
+        row.data[x] = *pixel;
+        continue;
+      }
       // Seen from the south, the moon is upside down.
       int mx = flip ? -dx : dx, my = flip ? -dy : dy;
       double nx = (double)mx / r, nz = astro_sqrt(1 - (double)d2 / r2);
@@ -79,8 +99,12 @@ static void prv_moon(GContext *ctx, GPoint c, int r, double phase, const Palette
       int earthshine = 25 + (int)(nz * 55) - sea / 4;
       uint8_t dark = face_mix_at(GColorBlackARGB8, pal->shadow, earthshine, x, y);
       row.data[x] = t <= 0 ? dark : face_mix_at(dark, surface, t < 40 ? t * 3 : 120 + t * 135 / 255, x, y);
+      if (pixel) *pixel = row.data[x];
     }
   }
+  s_moon_phase = phase;
+  s_moon_pal = pal;
+  s_moon_flip = flip;
   graphics_release_frame_buffer(ctx, fb);
 }
 
@@ -115,6 +139,11 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     strncat(buf, wx, sizeof(buf) - strlen(buf) - 1);
   }
   face_text(ctx, buf, FONT_KEY_GOTHIC_18, GRect(0, 40, w, 22), GTextAlignmentCenter, GColorLightGray);
+
+  face_draw_status(ctx, 6, GColorLightGray, GColorRed);
+
+  // Quick View covers the rest.
+  if (face_visible_height(layer) < b.size.h) return;
 
   face_text(ctx, astro_phase_name(s_phase), FONT_KEY_GOTHIC_24_BOLD, GRect(0, 158, w, 28), GTextAlignmentCenter,
             (GColor){.argb = pal->lit});

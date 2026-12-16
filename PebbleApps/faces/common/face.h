@@ -17,6 +17,7 @@ typedef struct {
   uint8_t theme;         // each face's own
   uint8_t opt1, opt2, opt3;
   uint8_t show_steps, show_hr;  // faces with health.h
+  uint8_t show_battery;  // FACE_STORE builds
 } FaceSettings;
 
 #define FACE_HOURS 12
@@ -74,14 +75,31 @@ time_t face_midnight(time_t now);
 // What an Apple Watch shows of the Pebble's 200 x 228 screen. Filling the watch's screen crops
 // up to FACE_CROP pixels from each side, StoneFruit's buttons sit along the sides, and the
 // watch's corners are rounded, about a circle of FACE_CORNER pixels.
+// Builds for a real Pebble (store.py) define FACE_STORE: its screen is a plain rectangle.
+#ifdef FACE_STORE
+#define FACE_CROP 0
+#define FACE_SIDE 6
+#define FACE_CORNER 0
+#else
 #define FACE_CROP 7
 #define FACE_SIDE 16
 #define FACE_CORNER 48
+#endif
 // How far from each side a row from y to y + h has to stay to be seen whole: FACE_SIDE, or more
 // near the top or bottom.
 int face_inset(int y, int h);
 // A row's box, from y to y + h, as wide as can be seen.
 GRect face_row(int y, int h);
+
+// In the corners at y, 12 high: a crossed-out phone on the left while the phone is out of reach,
+// and the battery on the right if the settings ask. Only in FACE_STORE builds: StoneFruit has
+// its own of both.
+#define FACE_STATUS_H 12
+#ifdef FACE_STORE
+void face_draw_status(GContext *ctx, int y, GColor color, GColor low);
+#else
+static inline void face_draw_status(GContext *ctx, int y, GColor color, GColor low) {}
+#endif
 
 // A small weather icon centred on a point.
 void face_draw_cond(GContext *ctx, GPoint c, int size, uint8_t cond, GColor fg);
@@ -104,6 +122,8 @@ uint32_t face_random(uint32_t *state);
 GPoint face_polar(GPoint c, int32_t r, double deg);
 // A temperature in the units it came in, as Celsius.
 int16_t face_celsius(int16_t t);
+// Whether the weather is in Fahrenheit.
+bool face_fahrenheit(void);
 
 typedef struct {
   FaceSettings defaults;
@@ -119,6 +139,9 @@ typedef struct {
 // Runs a watchface that draws on one layer and redraws every minute.
 void face_main(const FaceSpec *spec);
 Layer *face_layer(void);
+// How much of the layer's height is in view: less than all of it while the timeline's Quick View
+// covers the bottom. The face redraws when that changes.
+int face_visible_height(Layer *layer);
 // Ticks every second rather than every minute, or back.
 void face_tick_seconds(bool seconds);
 

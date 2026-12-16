@@ -37,13 +37,15 @@ static Tide prv_tide(time_t now) {
   int cm;
   s_estimated = !face_tide_at(now, &cm);
   t.now = prv_level(now);
-  t.rising = prv_level(now + 600) > t.now;
-  int prev = t.now, dir = t.rising ? 1 : -1;
-  for (int m = 10; m <= 13 * 60; m += 10) {
+  // Levels are rounded, so near high and low water they can stay the same a while: the direction
+  // is that of the first change.
+  int prev = t.now, dir = 0;
+  for (int m = 10; m <= 15 * 60; m += 10) {
     time_t at = now + m * 60;
     int v = prv_level(at);
     int nd = v > prev ? 1 : v < prev ? -1 : dir;
     if (nd != dir) {
+      if (!dir) t.rising = nd > 0;
       if (dir > 0 && !t.high) t.high = at - 600;
       if (dir < 0 && !t.low) t.low = at - 600;
       dir = nd;
@@ -63,9 +65,10 @@ static Tide prv_tide(time_t now) {
 static void prv_beach(GContext *ctx, GPoint c, int shore, int minute, bool night) {
   GBitmap *fb = graphics_capture_frame_buffer(ctx);
   if (!fb) return;
-  int8_t wave[2 * DISC + 1];
+  int8_t wave[2 * DISC + 1], ripples[2 * DISC + 1];
   for (int q = -DISC; q <= DISC; q++) {
     wave[q + DISC] = (int8_t)(4 * astro_sin(q * 7 + minute * 37) + 2 * astro_sin(q * 17 - minute * 53));
+    ripples[q + DISC] = (int8_t)(3 * astro_sin(q * 9 + minute * 20));
   }
   uint8_t deep = night ? GColorOxfordBlueARGB8 : GColorCobaltBlueARGB8;
   uint8_t shallow = night ? GColorCobaltBlueARGB8 : GColorVividCeruleanARGB8;
@@ -90,7 +93,7 @@ static void prv_beach(GContext *ctx, GPoint c, int shore, int minute, bool night
         int depth = into * 4 > 255 ? 255 : into * 4;
         color = face_mix_at(shallow, deep, depth, x, y);
         // Ripples running along the shore.
-        int rp = (into + (int)(3 * astro_sin(q * 9 + minute * 20))) % 16;
+        int rp = (into + ripples[q + DISC]) % 16;
         if (rp == 0 && into > 8) color = ripple;
       } else if (into >= -1) {
         color = foam;
@@ -213,7 +216,10 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   int w = b.size.w;
   time_t now = face_now();
   struct tm tm = *localtime(&now);
-  GPoint c = GPoint(CX, CY);
+  // With Quick View over the bottom, the dial moves up, over the date and the weather.
+  int visible = face_visible_height(layer);
+  bool covered = visible < b.size.h;
+  GPoint c = GPoint(CX, covered ? visible - R - 1 : CY);
   bool night = face_settings.theme == 0 && astro_sun_alt(now, face_lat(), face_lon()) < -6;
 
   // A boardwalk around it.
@@ -253,6 +259,10 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   prv_ball(ctx, face_polar(c, DISC - 16, minute), tm.tm_min * 23);
   prv_lilo(ctx, c, hour, shore > 0);
 
+  // Under the date and the weather, or in their place.
+  face_draw_status(ctx, covered ? 6 : 32, GColorWhite, GColorYellow);
+  if (covered) return;
+
   // The corners: date and weather above, the tide below.
   // Inside the screen's rounded corners.
   char buf[48];
@@ -269,7 +279,7 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     time_t next = tide.rising ? tide.high : tide.low;
     char when[12] = "--";
     if (next) face_clock_at(when, sizeof(when), next);
-    bool feet = strcmp(face_weather.wind_unit, "mph") == 0;
+    bool feet = face_fahrenheit();
     int height = tide.now;
     if (s_estimated) {
       // Estimated from the moon.

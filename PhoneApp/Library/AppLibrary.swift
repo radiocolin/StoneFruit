@@ -135,12 +135,7 @@ final class AppLibrary {
         let hasBinary = zip.entries.keys.contains { $0.hasSuffix("pebble-app.bin") }
         let pluginScript = (info["plugin"] as? [String: Any])?["script"] as? String
         let pluginOnly = plugin != nil && (info["projectType"] as? String == "plugin" || !hasBinary)
-        let permissions = (info["usesPermissions"] as? [Any] ?? []).compactMap { p -> String? in
-            if let name = p as? String { return name }
-            guard let d = p as? [String: Any], let name = d["name"] as? String else { return nil }
-            let domains = (d["parameters"] as? [String: Any])?["domains"] as? [String] ?? []
-            return domains.isEmpty ? name : "\(name): \(domains.joined(separator: ", "))"
-        }
+        let permissions = PluginPermissions.declared(in: info)
         let entry = PebbleApp(
             uuid: uuid,
             name: info["longName"] as? String ?? info["shortName"] as? String ?? "App",

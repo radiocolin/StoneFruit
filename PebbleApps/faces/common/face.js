@@ -1,6 +1,6 @@
 // What every StoneFruit watchface's PebbleKit JS shares: the weather from
-// Open-Meteo where you are, and a settings page made from the face's FACE
-// (defined above this file): {name, blurb, defaults, options}.
+// the phone, and a settings page made from the face's FACE
+// (defined above this file): {name, defaults, options}.
 
 var COMMON_OPTIONS = [
   {section: 'Time'},
@@ -17,7 +17,13 @@ var COMMON_OPTIONS = [
 var HEALTH_OPTIONS = [
   {section: 'Health'},
   {key: 'ShowSteps', label: 'Steps today', type: 'toggle'},
-  {key: 'ShowHeartRate', label: 'Heart rate', type: 'toggle', note: 'From the last 15 minutes. Needs Pebble Health on.'}
+  {key: 'ShowHeartRate', label: 'Heart rate', type: 'toggle'}
+];
+
+// Pebble's own watches: builds for them define FACE_STORE.
+var STORE_OPTIONS = typeof FACE_STORE === 'undefined' ? [] : [
+  {section: 'Battery'},
+  {key: 'ShowBattery', label: 'Show the battery', type: 'toggle'}
 ];
 
 var WATCH_KEYS = ['Clock', 'ShowDate', 'DateFormat', 'ShowWeather', 'Theme', 'Opt1', 'Opt2', 'Opt3', 'ShowSteps',
@@ -32,13 +38,6 @@ function faceSettings() {
     for (k in saved) s[k] = saved[k];
   } catch (e) {}
   return s;
-}
-
-function usesFahrenheit(s) {
-  if (s.Units == 1) return true;
-  if (s.Units == 2) return false;
-  var lang = (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
-  return /-(US|LR|MM|BS|BZ|KY|PW)\b/i.test(lang);
 }
 
 var queue = [];
@@ -60,93 +59,107 @@ function sendSettings() {
   var s = faceSettings();
   var msg = {};
   WATCH_KEYS.forEach(function (k) { msg[k] = parseInt(s[k], 10) || 0; });
+  if (STORE_OPTIONS.length) msg.ShowBattery = parseInt(s.ShowBattery, 10) || 0;
   send(msg);
 }
 
-// WMO weather codes, as the watch's conditions.
-function condition(code) {
-  if (code <= 1) return 1;
-  if (code == 2) return 2;
-  if (code == 3) return 3;
-  if (code == 45 || code == 48) return 4;
-  if (code >= 51 && code <= 57) return 5;
-  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return 6;
-  if (code >= 95) return 7;
-  if ((code >= 71 && code <= 77) || code == 85 || code == 86) return 8;
-  return 0;
+// The watch's conditions, from the codes weather sources use. Those have no fog or storms.
+var CONDITIONS = {sun: 1, partly_cloudy: 2, cloudy: 3, light_rain: 6, heavy_rain: 6, light_snow: 8, heavy_snow: 8, rain_and_snow: 8};
+
+function condition(code, words) {
+  if (/thunder|storm/i.test(words) && !/snow/i.test(words)) return 7;
+  if (/fog/i.test(words)) return 4;
+  return CONDITIONS[code] || 0;
 }
 
-var fetching = false;
+var weather = null;
 
 function fetchWeather() {
-  if (fetching) return;
-  fetching = true;
   navigator.geolocation.getCurrentPosition(function (pos) {
-    weatherAt(pos.coords.latitude, pos.coords.longitude);
+    var lat = pos.coords.latitude, lon = pos.coords.longitude;
+    send({Lat: Math.round(lat * 10000), Lon: Math.round(lon * 10000)});
+    if (FACE.tides) fetchTides(lat, lon);
   }, function () {
-    fetching = false;
-    console.log('weather: no location');
+    console.log('no location');
   }, {enableHighAccuracy: false, maximumAge: 30 * 60 * 1000, timeout: 30000});
-}
 
-function weatherAt(lat, lon) {
-  var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat.toFixed(3) + '&longitude=' + lon.toFixed(3) +
-    '&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m' +
-    '&hourly=temperature_2m,precipitation_probability&daily=temperature_2m_max,temperature_2m_min' +
-    '&forecast_days=2&timezone=auto&timeformat=unixtime';
-  var xhr = new XMLHttpRequest();
-  xhr.onload = function () {
-    fetching = false;
-    try {
-      deliver(JSON.parse(xhr.responseText), lat, lon);
-    } catch (e) {
-      console.log('weather: ' + e);
-    }
-  };
-  xhr.onerror = function () { fetching = false; console.log('weather: no answer'); };
-  xhr.open('GET', url);
-  xhr.send();
-}
-
-function deliver(json, lat, lon) {
-  var f = usesFahrenheit(faceSettings());
-  function t(c) { return Math.round(f ? c * 9 / 5 + 32 : c); }
-  var cur = json.current, hourly = json.hourly, daily = json.daily;
-  var now = Date.now() / 1000;
-  var first = 0;
-  while (first + 1 < hourly.time.length && hourly.time[first + 1] <= now) first++;
-  var temps = [], precips = [];
-  for (var i = 0; i < 12; i++) {
-    var j = Math.min(first + i, hourly.time.length - 1);
-    temps.push(Math.max(0, Math.min(255, t(hourly.temperature_2m[j]) + 128)));
-    precips.push(hourly.precipitation_probability[j] || 0);
-  }
-  if (FACE.tides) fetchTides(lat, lon);
-  var kph = cur.wind_speed_10m;
-  send({
-    Lat: Math.round(lat * 10000),
-    Lon: Math.round(lon * 10000),
-    Temp: t(cur.temperature_2m),
-    TempC: Math.round(cur.temperature_2m),
-    TempLow: t(daily.temperature_2m_min[0]),
-    TempHigh: t(daily.temperature_2m_max[0]),
-    Cond: condition(cur.weather_code),
-    Wind: Math.round(f ? kph / 1.609 : kph),
-    WindKph: Math.round(kph),
-    WindDir: Math.round(cur.wind_direction_10m),
-    WindUnit: f ? 'mph' : 'km/h',
-    Humidity: Math.round(cur.relative_humidity_2m),
-    Precip: precips[0],
-    HourlyStart: hourly.time[first],
-    HourlyTemp: temps,
-    HourlyPrecip: precips
+  if (!Pebble.subscribeToSource) return;
+  if (weather) weather.unsubscribe();
+  weather = Pebble.subscribeToSource({
+    category: 'weather',
+    item: 'location',
+    properties: ['temperature', 'high', 'low', 'condition', 'condition_code', 'wind_speed', 'wind_direction',
+      'humidity', 'precipitation', 'hourly_temperature', 'hourly_precipitation'],
+    limit: 1,
+    onData: function (envelope) {
+      var here = envelope.instances && envelope.instances[0];
+      if (here) deliver(here.properties);
+    },
+    onError: function (e) { console.log('weather: ' + e.code + ' ' + e.message); }
   });
+}
+
+function deliver(p) {
+  function number(name) { return p[name] && p[name].numericValue; }
+  function words(name) {
+    var v = p[name] || {};
+    return (v.longText || v.shortText || {}).text || '';
+  }
+  var now = number('temperature');
+  if (!now) return;
+  var units = faceSettings().Units;
+  var f = units == 1 || (units != 2 && /F/.test(now.unit));
+  // To the units the face shows, from those the weather came in.
+  function t(value, unit) {
+    var c = /F/.test(unit) ? (value - 32) * 5 / 9 : value;
+    return Math.round(f ? c * 9 / 5 + 32 : c);
+  }
+  var msg = {
+    Temp: t(now.value, now.unit),
+    TempC: Math.round(/F/.test(now.unit) ? (now.value - 32) * 5 / 9 : now.value),
+    Cond: condition(words('condition_code'), words('condition'))
+  };
+  var high = number('high'), low = number('low');
+  if (high) msg.TempHigh = t(high.value, high.unit);
+  if (low) msg.TempLow = t(low.value, low.unit);
+  var wind = number('wind_speed');
+  if (wind) {
+    // Automatic keeps the phone's unit, which needn't go with the temperature's: °C and mph in the UK.
+    var speeds = {'km/h': 1, 'm/s': 3.6, mph: 1.609, knots: 1.852};
+    var unit = speeds[wind.unit] ? wind.unit : 'km/h';
+    var to = units == 1 ? 'mph' : units == 2 ? 'km/h' : unit;
+    var kph = wind.value * speeds[unit];
+    msg.Wind = Math.round(kph / speeds[to]);
+    msg.WindUnit = to;
+    msg.WindKph = Math.round(kph);
+  }
+  var from = number('wind_direction'), humidity = number('humidity'), rain = number('precipitation');
+  if (from) msg.WindDir = Math.round(from.value);
+  if (humidity) msg.Humidity = Math.round(humidity.value);
+  if (rain) msg.Precip = Math.round(rain.value);
+  var hours = p.hourly_temperature && p.hourly_temperature.series;
+  if (hours && hours.numericValue) {
+    var chances = p.hourly_precipitation && p.hourly_precipitation.series;
+    var step = hours.stepSec || 3600;
+    var first = Math.max(0, Math.floor((Date.now() / 1000 - hours.start) / step));
+    var temps = [], precips = [];
+    for (var i = first; i < first + 12; i++) {
+      var values = hours.numericValue.values;
+      var v = values[Math.min(i, values.length - 1)];
+      temps.push(Math.max(0, Math.min(255, t(v === null ? now.value : v, hours.numericValue.unit) + 128)));
+      precips.push((chances && chances.numericValue && chances.numericValue.values[i]) || 0);
+    }
+    msg.HourlyStart = hours.start + first * step;
+    msg.HourlyTemp = temps;
+    msg.HourlyPrecip = precips;
+  }
+  send(msg);
 }
 
 // Hourly sea levels from Open-Meteo's marine forecast, for faces with tides.
 // Inland, it has none: TideStart 0 says so.
 function fetchTides(lat, lon) {
-  var url = 'https://marine-api.open-meteo.com/v1/marine?latitude=' + lat.toFixed(3) + '&longitude=' + lon.toFixed(3) +
+  var url = 'https://marine-api.open-meteo.com/v1/marine?latitude=' + lat.toFixed(2) + '&longitude=' + lon.toFixed(2) +
     '&hourly=sea_level_height_msl&forecast_days=3&timeformat=unixtime&cell_selection=sea';
   var xhr = new XMLHttpRequest();
   xhr.onload = function () {
@@ -180,7 +193,7 @@ function configURL() {
   var s = faceSettings();
   var rows = '';
   var open = false;
-  COMMON_OPTIONS.concat(FACE.health ? HEALTH_OPTIONS : [], FACE.options).forEach(function (o) {
+  COMMON_OPTIONS.concat(FACE.health ? HEALTH_OPTIONS : [], STORE_OPTIONS, FACE.options).forEach(function (o) {
     if (o.section) {
       if (open) rows += '</div>';
       rows += '<h2>' + esc(o.section) + '</h2><div class="group">';
@@ -206,7 +219,7 @@ function configURL() {
     ':root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--line:#c6c6c8;--dim:#6c6c70;--tint:#e8590c}' +
     '@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--line:#38383a;--dim:#98989f}}' +
     'body{margin:0;padding:16px 16px 40px;font:17px -apple-system,system-ui;background:var(--bg)}' +
-    'h1{font-size:30px;margin:8px 4px 4px}p.blurb{color:var(--dim);margin:0 4px 8px;font-size:15px}' +
+    'h1{font-size:30px;margin:8px 4px 4px}' +
     'h2{font-size:13px;font-weight:400;text-transform:uppercase;color:var(--dim);margin:22px 16px 6px}' +
     '.group{background:var(--card);border-radius:12px;overflow:hidden}' +
     '.row{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 16px;gap:12px}' +
@@ -216,9 +229,12 @@ function configURL() {
     'input[type=checkbox]:checked{background:#34c759}' +
     'input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 2px 4px #0003}' +
     'input[type=checkbox]:checked::after{left:22px}' +
+    'p.credit{margin:10px 16px;font-size:13px}p.credit a{color:var(--dim)}' +
     'p.note{color:var(--dim);font-size:13px;margin:-6px 16px 10px}' +
     'button{display:block;width:100%;margin-top:28px;padding:14px;border:0;border-radius:12px;background:var(--tint);color:#fff;font:600 17px -apple-system,system-ui}' +
-    '</style></head><body><h1>' + esc(FACE.name) + '</h1><p class="blurb">' + esc(FACE.blurb) + '</p>' + rows +
+    '</style></head><body><h1>' + esc(FACE.name) + '</h1>' + rows +
+    // Open-Meteo's licence asks for this link.
+    (FACE.tides ? '<p class="credit"><a href="https://open-meteo.com/">Tides by Open-Meteo.com</a></p>' : '') +
     '<button id="save">Save</button><script>' +
     'document.getElementById("save").onclick=function(){var o={};' +
     'document.querySelectorAll("[data-key]").forEach(function(e){o[e.dataset.key]=e.type==="checkbox"?(e.checked?1:0):parseInt(e.value,10)});' +

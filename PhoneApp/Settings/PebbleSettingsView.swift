@@ -1,4 +1,5 @@
 import SwiftUI
+import WeatherKit
 
 /// PebbleOS's own settings, edited on the iPhone. Each control reads the value the watch reported,
 /// or the firmware's default, and writes the firmware's encoding of the new one.
@@ -6,6 +7,8 @@ struct PebbleSettingsView: View {
     @State private var settings = PebbleSettings.shared
     @State private var library = AppLibrary.shared
     @State private var link = WatchLink.shared
+    @State private var weather: WeatherAttribution?
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Form {
@@ -215,7 +218,23 @@ struct PebbleSettingsView: View {
             } header: {
                 Text("Button Combos")
             }
+
+            // Apple Weather's mark and its legal page, as WeatherKit requires.
+            if let weather {
+                Section {
+                    Link(destination: weather.legalPageURL) {
+                        AsyncImage(url: colorScheme == .dark ? weather.combinedMarkDarkURL : weather.combinedMarkLightURL) { image in
+                            image.resizable().scaledToFit()
+                        } placeholder: {
+                            Text(" Weather")
+                        }
+                        .frame(height: 16)
+                    }
+                    .accessibilityLabel("Apple Weather data sources")
+                }
+            }
         }
+        .task { weather = await WeatherPlugin.attribution() }
         .navigationTitle("Pebble Settings")
         .navigationBarTitleDisplayMode(.inline)
     }

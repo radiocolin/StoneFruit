@@ -20,6 +20,18 @@
       "location",
       "health"
     ],
+    "usesPermissions": [
+      {
+        "name": "Location",
+        "reason": "To show the sky and the weather where you are",
+        "required": false
+      },
+      {
+        "name": "Health",
+        "reason": "To show your steps and heart rate",
+        "required": false
+      }
+    ],
     "watchapp": {
       "watchface": true
     },
@@ -114,9 +126,6 @@
           "storageFormat": "pbi"
         }
       ]
-    },
-    "usesPermissions": [
-      "Health"
-    ]
+    }
   }
 }

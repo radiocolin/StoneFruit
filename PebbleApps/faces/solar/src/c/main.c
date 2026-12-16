@@ -160,9 +160,9 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   }
 
   // The time, the date and the weather.
-  bool light = face_settings.theme == 1 && alt > 20;
+  bool light = face_settings.theme == 1 && alt > 12;
   GColor text = GColorWhite;
-  GColor dim = light ? GColorCeleste : face_mix(GColorLightGray, horizon, 60);
+  GColor dim = light ? GColorOxfordBlue : face_mix(GColorLightGray, horizon, 60);
   char buf[32];
   face_time(buf, sizeof(buf), &tm);
   face_text(ctx, buf, FONT_KEY_ROBOTO_BOLD_SUBSET_49, GRect(0, 0, w, 56), GTextAlignmentCenter, text);
@@ -182,6 +182,8 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     y += 20;
   }
   face_draw_health(ctx, GRect(0, y, w, 22), FONT_KEY_GOTHIC_18, GTextAlignmentCenter, dim, GColorFolly, GColorClear);
+
+  face_draw_status(ctx, 6, dim, GColorFolly);
 
   // Sunrise, the length of the day, and sunset.
   // Inside the screen's rounded bottom corners.

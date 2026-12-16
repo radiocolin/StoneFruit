@@ -6,8 +6,7 @@ typealias WeatherReport = WeatherService.Report
 var weatherInFahrenheit: Bool { Locale.current.measurementSystem == .us }
 
 /// Fills PebbleOS's weather database for its Weather app and weather-aware watchfaces, as the
-/// Pebble mobile app does: the watch's location, a forecast from Apple Weather (WeatherKit), or
-/// from Open-Meteo (free, no key) when WeatherKit isn't available to this build,
+/// Pebble mobile app does: the watch's location and a forecast from Apple Weather (WeatherKit),
 /// written as a v4 `WeatherDBEntry` (`pebble/include/pebble/services/blob_db/weather_db.h`).
 @MainActor
 final class WeatherService: NSObject, CLLocationManagerDelegate {
@@ -75,7 +74,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
 
     // MARK: Forecast
 
-    /// What the record needs, from either source, in the user's units (°F and mph in the US,
+    /// What the record needs, in the user's units (°F and mph in the US,
     /// else °C and km/h).
     struct Report {
         struct Day { var high, low: Double?; var type: UInt8; var precip, uv, wind: Double? }
@@ -90,7 +89,6 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
         var days: [Day]
         /// Today's 24 hours from midnight, or none.
         var hours: [(type: UInt8, temperature: Double)]
-        var source: String
     }
 
     private func fetch(for location: CLLocation) async {
@@ -102,21 +100,16 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
         do {
             report = try await AppleWeather.report(for: location)
         } catch {
-            // No WeatherKit (the capability isn't on this build's App ID, or it's down).
+            lastSummary = "Weather: \(error.localizedDescription)"
             #if DEBUG
-            print("weather: WeatherKit failed: \(error)")
+            print("weather: \(error)")
             #endif
-            do {
-                report = try await openMeteo(lat: lat, lon: lon)
-            } catch {
-                lastSummary = "Weather: \(error.localizedDescription)"
-                return
-            }
+            return
         }
         let name = await placeName(for: location)
         write(report, name: name, lat: lat, lon: lon)
         lastUpdate = Date()
-        lastSummary = "\(name): \(Int(report.temperature.rounded()))°, \(report.phrase) (\(report.source))"
+        lastSummary = "\(name): \(Int(report.temperature.rounded()))°, \(report.phrase)"
         #if DEBUG
         print("weather: \(lastSummary ?? "")")
         #endif
@@ -128,103 +121,6 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
     }
 
     static var fahrenheit: Bool { weatherInFahrenheit }
-
-    // MARK: Open-Meteo (fallback)
-
-    private struct OpenMeteo: Decodable {
-        struct Current: Decodable {
-            let temperature_2m: Double
-            let apparent_temperature: Double?
-            let weather_code: Int
-            let wind_speed_10m: Double?
-            let wind_direction_10m: Double?
-        }
-        struct Hourly: Decodable {
-            let temperature_2m: [Double?]
-            let weather_code: [Int?]
-        }
-        struct Daily: Decodable {
-            let weather_code: [Int?]
-            let temperature_2m_max: [Double?]
-            let temperature_2m_min: [Double?]
-            let precipitation_probability_max: [Double?]?
-            let uv_index_max: [Double?]?
-            let wind_speed_10m_max: [Double?]?
-        }
-        let utc_offset_seconds: Int
-        let current: Current
-        let hourly: Hourly
-        let daily: Daily
-    }
-
-    private func openMeteo(lat: Double, lon: Double) async throws -> Report {
-        let fahrenheit = Self.fahrenheit
-        var url = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
-        url.queryItems = [
-            .init(name: "latitude", value: "\(lat)"),
-            .init(name: "longitude", value: "\(lon)"),
-            .init(name: "current", value: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m"),
-            .init(name: "hourly", value: "temperature_2m,weather_code"),
-            .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,wind_speed_10m_max"),
-            .init(name: "timezone", value: "auto"),
-            .init(name: "forecast_days", value: "7"),
-            .init(name: "temperature_unit", value: fahrenheit ? "fahrenheit" : "celsius"),
-            .init(name: "wind_speed_unit", value: fahrenheit ? "mph" : "kmh"),
-        ]
-        let (data, _) = try await URLSession.shared.data(from: url.url!)
-        let f = try JSONDecoder().decode(OpenMeteo.self, from: data)
-        func at(_ a: [Double?]?, _ i: Int) -> Double? { (a != nil && i < a!.count) ? a![i] : nil }
-        let days = (0 ..< min(7, f.daily.weather_code.count)).map { i in
-            Report.Day(high: at(f.daily.temperature_2m_max, i), low: at(f.daily.temperature_2m_min, i),
-                       type: Self.weatherType(f.daily.weather_code[i]),
-                       precip: at(f.daily.precipitation_probability_max, i), uv: at(f.daily.uv_index_max, i),
-                       wind: at(f.daily.wind_speed_10m_max, i))
-        }
-        let hours = f.hourly.weather_code.count >= 24
-            ? (0 ..< 24).map { (Self.weatherType(f.hourly.weather_code[$0]), f.hourly.temperature_2m[$0] ?? 0) } : []
-        return Report(temperature: f.current.temperature_2m, feelsLike: f.current.apparent_temperature,
-                      type: Self.weatherType(f.current.weather_code), phrase: Self.phrase(f.current.weather_code),
-                      windSpeed: f.current.wind_speed_10m, windDirection: f.current.wind_direction_10m,
-                      utcOffset: f.utc_offset_seconds, days: days, hours: hours, source: "Open-Meteo")
-    }
-
-    /// Open-Meteo's WMO codes to PebbleOS's WeatherType (weather_type_tuples.def).
-    static func weatherType(_ wmo: Int?) -> UInt8 {
-        switch wmo ?? -1 {
-        case 0, 1: return 7                         // Sun
-        case 2: return 0                            // PartlyCloudy
-        case 3, 45, 48: return 1                    // CloudyDay
-        case 51, 53, 55, 56, 57, 61, 63, 80, 81: return 3 // LightRain
-        case 65, 82, 95, 96, 99: return 4           // HeavyRain
-        case 71, 73, 77, 85: return 2               // LightSnow
-        case 75, 86: return 5                       // HeavySnow
-        case 66, 67: return 8                       // RainAndSnow
-        case -1: return 255
-        default: return 6                           // Generic
-        }
-    }
-
-    static func phrase(_ wmo: Int) -> String {
-        switch wmo {
-        case 0: return "Clear"
-        case 1: return "Mostly clear"
-        case 2: return "Partly cloudy"
-        case 3: return "Overcast"
-        case 45, 48: return "Fog"
-        case 51, 53, 55: return "Drizzle"
-        case 56, 57, 66, 67: return "Freezing rain"
-        case 61, 80: return "Light rain"
-        case 63, 81: return "Rain"
-        case 65, 82: return "Heavy rain"
-        case 71, 85: return "Light snow"
-        case 73: return "Snow"
-        case 75, 86: return "Heavy snow"
-        case 77: return "Snow grains"
-        case 95: return "Thunderstorm"
-        case 96, 99: return "Hailstorm"
-        default: return "Weather"
-        }
-    }
 
     // MARK: Record (all little-endian)
 

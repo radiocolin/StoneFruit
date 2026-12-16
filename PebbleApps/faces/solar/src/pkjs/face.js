@@ -1,6 +1,5 @@
 var FACE = {
   name: 'Solar',
-  blurb: 'The sun\'s path through today, from midnight to midnight with noon in the middle. The line above the horizon is daylight.',
   defaults: {Theme: 0, Opt1: 1, Opt2: 1},
   health: true,
   options: [

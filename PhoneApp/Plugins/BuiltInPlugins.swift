@@ -10,7 +10,7 @@ import UIKit
 @MainActor
 enum BuiltInPlugins {
     static let phone = "00000000-0000-0000-0001-000000000001"
-    static let weather = "00000000-0000-0000-0001-000000000002"
+    static let weather = WeatherPlugin.uuid
     static let music = "00000000-0000-0000-0001-000000000003"
     static let calendar = "00000000-0000-0000-0001-000000000004"
     static let watchState = "00000000-0000-0000-0001-000000000007"
@@ -24,39 +24,31 @@ enum BuiltInPlugins {
                                                              "charging": ["boolean", "shortText"]], refresh: 60)],
                    actions: [], app: nil, script: nil),
         PluginInfo(uuid: weather, name: "Weather", description: "The weather where you are.",
-                   sources: [source("weather", "location", [
-                       "name": text, "temperature": ["numericValue", "shortText"], "feels_like": ["numericValue", "shortText"],
-                       "high": ["numericValue", "shortText"], "low": ["numericValue", "shortText"],
-                       "condition": text, "condition_code": ["longText"], "humidity": ["numericValue", "shortText"],
-                       "wind_speed": ["numericValue", "shortText"], "wind_direction": ["numericValue"],
-                       "uv_index": ["numericValue", "shortText"], "precipitation": ["numericValue", "shortText"],
-                       "sunrise": ["timestamp", "shortText"], "sunset": ["timestamp", "shortText"],
-                       "hourly_temperature": ["series.numericValue"],
-                   ], refresh: 1800)],
+                   sources: [WeatherPlugin.source],
                    actions: [], app: nil, script: nil),
         PluginInfo(uuid: music, name: "Music", description: "What the Music app plays.",
                    sources: [source("music", "track", ["title": text, "artist": text, "album": text,
-                                                       "playing": ["boolean", "shortText"]], refresh: 5)],
+                                                       "playing": ["boolean", "shortText"]], refresh: 5, needs: "ReadMusic")],
                    actions: [
-                       action("set_playing", "Play or pause music.", required: ["on"],
+                       action("set_playing", "Play or pause music.", needs: "ControlMusic", required: ["on"],
                               properties: ["on": ["type": "boolean", "description": "Play (true) or pause (false)."]],
                               targets: ["music/track/playing"]),
-                       action("next_track", "Skip to the next track.", targets: ["music/track"]),
-                       action("previous_track", "Go back to the previous track.", targets: ["music/track"]),
+                       action("next_track", "Skip to the next track.", needs: "ControlMusic", targets: ["music/track"]),
+                       action("previous_track", "Go back to the previous track.", needs: "ControlMusic", targets: ["music/track"]),
                    ], app: nil, script: nil),
         PluginInfo(uuid: calendar, name: "Calendar", description: "Your next calendar events.",
                    sources: [source("calendar", "event", ["name": text, "location": text, "description": ["longText"],
                                                           "starts_at": ["shortText", "longText", "timestamp"],
                                                           "ends_at": ["shortText", "timestamp"], "all_day": ["boolean"],
-                                                          "calendar": ["shortText"]], refresh: 300, multiple: true)],
+                                                          "calendar": ["shortText"]], refresh: 300, multiple: true, needs: "Calendar")],
                    actions: [], app: nil, script: nil),
         PluginInfo(uuid: watchState, name: "Watch State", description: "The apps on your watch.",
-                   sources: [source("watch", "app", ["name": ["shortText"], "type": ["shortText"]], refresh: 300, multiple: true)],
+                   sources: [source("watch", "app", ["name": ["shortText"], "type": ["shortText"]], refresh: 300, multiple: true, needs: "ReadApps")],
                    actions: [
-                       action("launch_app", "Open an app on the watch.", required: ["uuid"],
+                       action("launch_app", "Open an app on the watch.", needs: "LaunchApps", required: ["uuid"],
                               properties: ["uuid": ["type": "string", "description": "The app's UUID."]],
                               targets: ["watch/app"]),
-                       action("launch_previous_app", "Go back to the app open before this one.", targets: []),
+                       action("launch_previous_app", "Go back to the app open before this one.", needs: "LaunchApps", targets: []),
                    ], app: nil, script: nil),
         PluginInfo(uuid: preferences, name: "Preferences", description: "Your units and complications.",
                    sources: [
@@ -67,20 +59,22 @@ enum BuiltInPlugins {
                        source("preferences", "complications", ["category": ["shortText"], "item": ["shortText"],
                                                                "property": ["shortText"], "index": ["numericValue"]],
                               refresh: 3600, multiple: true),
+                       source("preferences", "weather_location", ["name": text, "current": ["boolean"]],
+                              refresh: 3600, multiple: true, needs: "Location"),
                    ],
                    actions: [], app: nil, script: nil),
         HomePlugin.info,
     ]
 
     private static func source(_ category: String, _ item: String, _ properties: [String: [String]],
-                               refresh: Int, multiple: Bool = false) -> [String: Any] {
-        ["category": category, "items": [item], "properties": properties,
+                               refresh: Int, multiple: Bool = false, needs: String? = nil) -> [String: Any] {
+        ["category": category, "items": [item], "properties": properties, "callerPermissions": needs.map { [$0] } ?? [],
          "supportsMultiple": multiple, "suggestedRefreshIntervalSec": refresh]
     }
 
-    private static func action(_ name: String, _ description: String, required: [String] = [],
+    private static func action(_ name: String, _ description: String, needs: String, required: [String] = [],
                                properties: [String: Any] = [:], targets: [String]) -> [String: Any] {
-        ["name": name, "description": description, "targets": targets,
+        ["name": name, "description": description, "targets": targets, "callerPermissions": [needs],
          "parameters": ["type": "object", "properties": properties, "required": required, "additionalProperties": false]]
     }
 
@@ -100,6 +94,10 @@ enum BuiltInPlugins {
             return await HomePlugin.shared.handle(kind: kind, request: request)
         case (preferences, "source"):
             if key == "preferences/units" { return units() }
+            // The one place the weather is for: where the iPhone is.
+            if key == "preferences/weather_location" {
+                return one("current", ["name": texts("Current Location"), "current": ["boolean": ["value": true]]])
+            }
             return ["instances": []]
         default:
             return PluginHost.failure(kind, "INVALID_REQUEST", "Not supported")
@@ -259,99 +257,27 @@ enum BuiltInPlugins {
     private static func units() -> [String: Any] {
         let locale = Locale.current
         let metric = locale.measurementSystem == .metric
-        let fahrenheit = weatherUsesFahrenheit
         let twelveHour = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale)?.contains("a") ?? false
         let uk = locale.measurementSystem == .uk
         return one("units", [
             "locale": short(locale.identifier.replacingOccurrences(of: "_", with: "-")),
-            "temperature": short(fahrenheit ? "fahrenheit" : "celsius"),
-            "distance": short(metric ? "kilometers" : "miles"),
-            "wind_speed": short(metric ? "kph" : "mph"),
-            "pressure": short(metric || uk ? "hpa" : "inhg"),
+            "temperature": short(locale.measurementSystem == .us ? "°F" : "°C"),
+            "distance": short(metric ? "km" : "mi"),
+            "wind_speed": short(metric ? "km/h" : "mph"),
+            "pressure": short(metric || uk ? "hPa" : "inHg"),
             "precipitation": short(metric || uk ? "mm" : "in"),
             "clock": short(twelveHour ? "12h" : "24h"),
         ])
-    }
-
-    private static var weatherUsesFahrenheit: Bool {
-        Locale.current.measurementSystem == .us
     }
 
     // MARK: Weather
 
     private static let locator = PKJSLocator()
 
-    /// Now and today, from Open-Meteo, where the phone is.
     private static func weatherNow() async -> [String: Any] {
         let location: CLLocation? = await withCheckedContinuation { c in
             locator.locate(highAccuracy: false, maxAge: 1800) { location, _ in c.resume(returning: location) }
         }
-        guard let location else {
-            return ["error": ["code": "PERMISSION_DENIED", "message": "StoneFruit can't get your location"]]
-        }
-        let f = weatherUsesFahrenheit
-        var c = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
-        c.queryItems = [
-            .init(name: "latitude", value: "\(location.coordinate.latitude)"),
-            .init(name: "longitude", value: "\(location.coordinate.longitude)"),
-            .init(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,precipitation"),
-            .init(name: "daily", value: "temperature_2m_max,temperature_2m_min,uv_index_max,sunrise,sunset"),
-            .init(name: "hourly", value: "temperature_2m"),
-            .init(name: "forecast_days", value: "1"),
-            .init(name: "timezone", value: "auto"),
-            .init(name: "timeformat", value: "unixtime"),
-            .init(name: "temperature_unit", value: f ? "fahrenheit" : "celsius"),
-            .init(name: "wind_speed_unit", value: f ? "mph" : "kmh"),
-        ]
-        guard let (data, _) = try? await URLSession.shared.data(from: c.url!),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let current = json["current"] as? [String: Any] else {
-            return ["error": ["code": "UNKNOWN", "message": "The weather service didn't answer"]]
-        }
-        let daily = json["daily"] as? [String: Any] ?? [:]
-        func first(_ k: String) -> Double? { (daily[k] as? [NSNumber])?.first?.doubleValue }
-        let unit = f ? "°F" : "°C"
-        func temp(_ v: Double) -> [String: Any] { number(v, unit, "\(Int(v.rounded()))°") }
-        let code = (current["weather_code"] as? NSNumber)?.intValue ?? -1
-        let (condition, conditionCode) = describe(code)
-        var p: [String: Any] = ["condition": texts(condition), "condition_code": ["longText": ["text": conditionCode]]]
-        if let v = (current["temperature_2m"] as? NSNumber)?.doubleValue { p["temperature"] = temp(v) }
-        if let v = (current["apparent_temperature"] as? NSNumber)?.doubleValue { p["feels_like"] = temp(v) }
-        if let v = first("temperature_2m_max") { p["high"] = temp(v) }
-        if let v = first("temperature_2m_min") { p["low"] = temp(v) }
-        if let v = (current["relative_humidity_2m"] as? NSNumber)?.doubleValue { p["humidity"] = number(v, "%", "\(Int(v))%", min: 0, max: 100) }
-        if let v = (current["wind_speed_10m"] as? NSNumber)?.doubleValue {
-            let u = f ? "mph" : "km/h"
-            p["wind_speed"] = number(v, u, "\(Int(v.rounded())) \(u)")
-        }
-        if let v = (current["wind_direction_10m"] as? NSNumber)?.doubleValue { p["wind_direction"] = ["numericValue": ["value": v, "unit": "°"]] }
-        if let v = (current["precipitation"] as? NSNumber)?.doubleValue { p["precipitation"] = number(v, "mm", "\(v) mm", min: 0) }
-        if let v = first("uv_index_max") { p["uv_index"] = number(v, "", "UV \(Int(v.rounded()))", min: 0) }
-        if let v = first("sunrise") { p["sunrise"] = time(Date(timeIntervalSince1970: v)) }
-        if let v = first("sunset") { p["sunset"] = time(Date(timeIntervalSince1970: v)) }
-        if let hourly = json["hourly"] as? [String: Any], let temps = hourly["temperature_2m"] as? [NSNumber],
-           let times = hourly["time"] as? [NSNumber], let start = times.first {
-            p["hourly_temperature"] = ["series": ["start": start.intValue, "stepSec": 3600,
-                                                  "numericValue": ["values": temps.map(\.doubleValue), "unit": unit]]]
-        }
-        if let place = try? await CLGeocoder().reverseGeocodeLocation(location).first,
-           let name = place.locality ?? place.name {
-            p["name"] = short(name)
-        }
-        return one("current", p, validFor: 1800)
-    }
-
-    /// WMO weather codes, as words and as the condition codes Pebble's weather sources use.
-    private static func describe(_ code: Int) -> (String, String) {
-        switch code {
-        case 0, 1: return ("Clear", "sun")
-        case 2: return ("Partly cloudy", "partly_cloudy")
-        case 3, 45, 48: return (code == 3 ? "Cloudy" : "Fog", "cloudy")
-        case 51, 53, 55, 56, 57, 61, 80: return ("Light rain", "light_rain")
-        case 63, 65, 66, 67, 81, 82, 95, 96, 99: return (code >= 95 ? "Thunderstorm" : "Rain", "heavy_rain")
-        case 71, 77, 85: return ("Light snow", "light_snow")
-        case 73, 75, 86: return ("Snow", "heavy_snow")
-        default: return ("Unknown", "unknown")
-        }
+        return await WeatherPlugin.answer(at: location)
     }
 }

@@ -1,6 +1,5 @@
 var FACE = {
   name: 'Chronometrics',
-  blurb: 'One moment, told eight ways: your time, Greenwich\'s, the sun\'s at your longitude, the stars\', Unix time, the Julian day, Swatch beats, and how far through the year and the day we are.',
   defaults: {Theme: 0, Opt1: 0, Opt2: 1},
   options: [
     {section: 'Chronometrics'},

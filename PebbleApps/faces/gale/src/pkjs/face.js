@@ -1,6 +1,5 @@
 var FACE = {
   name: 'Gale',
-  blurb: 'The wind where you are, as streaks blowing across the face: as fast, as long and as fierce in colour as the wind is strong, named on the Beaufort scale.',
   defaults: {Theme: 0, Opt1: 1, Opt2: 1, ShowWeather: 1},
   health: true,
   options: [

@@ -1,4 +1,5 @@
 import SwiftUI
+import WeatherKit
 
 struct SettingsView: View {
     let engine: PebbleEngine
@@ -10,7 +11,7 @@ struct SettingsView: View {
     @AppStorage("screenLook") private var screenLook = ScreenLook.sharp
     @AppStorage("screenSize") private var screenSize = ScreenSize.fit
     @State private var focusQuietTime = FocusBridge.shared.isEnabled
-    @State private var attribution: (mark: URL, legal: URL)?
+    @State private var attribution: WeatherAttribution?
 
     var body: some View {
         NavigationStack {
@@ -62,8 +63,8 @@ struct SettingsView: View {
                     } footer: {
                         // Apple Weather's mark and its legal page, as WeatherKit requires.
                         if let attribution {
-                            Link(destination: attribution.legal) {
-                                AsyncImage(url: attribution.mark) { image in
+                            Link(destination: attribution.legalPageURL) {
+                                AsyncImage(url: attribution.combinedMarkDarkURL) { image in
                                     image.resizable().scaledToFit()
                                 } placeholder: {
                                     Text(" Weather")
@@ -99,7 +100,7 @@ struct SettingsView: View {
                 #endif
             }
             .navigationTitle("StoneFruit")
-            .task { attribution = await AppleWeather.attribution() }
+            .task { attribution = await WeatherPlugin.attribution() }
             .confirmationDialog("Erase the Pebble's flash? Apps and settings are lost; StoneFruit closes.",
                                 isPresented: $confirmReset) {
                 Button("Erase", role: .destructive) {

@@ -124,6 +124,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
             var app = PebbleApp(uuid: UUID(), name: "JSTest", author: "", isWatchface: false, configurable: false,
                                 hasJS: true, messageKeys: [:])
             app.manifestVersion = 2
+            app.permissions = ["Location", "ReadApps"]
             let runtime = PKJSRuntime(app: app, manager: PKJSManager.shared)
             runtime.start(javascript: js)
             Self.testRuntime = runtime

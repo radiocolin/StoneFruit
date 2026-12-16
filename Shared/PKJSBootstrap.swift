@@ -333,6 +333,9 @@ var window = this, self = this, global = this;
     return { unsubscribe: function() { if (subs[id]) { delete subs[id]; _native.unsubscribe(id); } } };
   };
   P.subscribeSource = P.subscribeToSource;
+  // Everything an app declares is allowed: StoneFruit shows it in My Apps.
+  function permission(p) { return Promise.resolve(_native.permission(String(p)) ? 'granted' : 'denied'); }
+  P.permissions = { query: permission, request: permission };
   P.readSource = function(opts) {
     return new Promise(function(resolve, reject) {
       var o = {}, sub;
@@ -398,11 +401,6 @@ enum PluginBootstrap {
     getItem: function(k) { var v = _native.secureGet(String(k)); return Promise.resolve(v === undefined ? null : v); },
     setItem: function(k, v) { _native.secureSet(String(k), String(v)); return Promise.resolve(); },
     removeItem: function(k) { _native.secureRemove(String(k)); return Promise.resolve(); }
-  };
-  // Everything a plugin declares is allowed: StoneFruit shows it when installing.
-  P.permissions = {
-    query: function() { return Promise.resolve('granted'); },
-    request: function() { return Promise.resolve('granted'); }
   };
   function noAccounts() { var e = new Error('Sign-in through Pebble accounts is not available in StoneFruit'); e.code = 'AUTH_REQUIRED'; return Promise.reject(e); }
   P.oauth = { authorize: noAccounts, getToken: noAccounts, getAccessToken: noAccounts, signOut: function() { return Promise.resolve(); } };

@@ -98,6 +98,9 @@ static void prv_inbox(DictionaryIterator *it, void *context) {
     persist_write_data(KEY_TIDE, &face_tide, sizeof(face_tide));
     weather = true;
   }
+#ifdef FACE_STORE
+  if (prv_int(it, MESSAGE_KEY_ShowBattery, &v)) { face_settings.show_battery = (uint8_t)v; settings = true; }
+#endif
   if (settings) persist_write_data(KEY_SETTINGS, &face_settings, sizeof(face_settings));
   if ((settings || weather) && s_changed) s_changed();
 }
@@ -371,7 +374,12 @@ GPoint face_polar(GPoint c, int32_t r, double deg) {
 }
 
 int16_t face_celsius(int16_t t) {
-  return strcmp(face_weather.wind_unit, "mph") == 0 ? (t - 32) * 5 / 9 : t;
+  return face_fahrenheit() ? (t - 32) * 5 / 9 : t;
+}
+
+bool face_fahrenheit(void) {
+  // Both are the temperature now, so they differ unless the user's is in Celsius too.
+  return face_weather.temp != face_weather.temp_c;
 }
 
 static const FaceSpec *s_spec;
@@ -380,6 +388,16 @@ static Layer *s_layer;
 static bool s_seconds;
 
 Layer *face_layer(void) { return s_layer; }
+
+int face_visible_height(Layer *layer) {
+  GRect b = layer_get_unobstructed_bounds(layer);
+  return b.origin.y + b.size.h;
+}
+
+// Once Quick View has settled: the faces are too slow to draw for each frame of its animation.
+static void prv_unobstructed(void *context) {
+  if (s_layer) layer_mark_dirty(s_layer);
+}
 
 static void prv_tick(struct tm *t, TimeUnits changed) {
   if (changed & MINUTE_UNIT) face_minute();
@@ -402,10 +420,66 @@ static void prv_tap(AccelAxisType axis, int32_t direction) {
   if (s_spec->tap) s_spec->tap();
 }
 
+#ifdef FACE_TIMING
+// Logs how long each drawing takes, for store.py's FACE_TIMING builds.
+static uint32_t prv_ms(void) {
+  time_t t;
+  uint16_t ms = time_ms(&t, NULL);
+  return (uint32_t)t * 1000 + ms;
+}
+
+static void prv_timed_draw(Layer *layer, GContext *ctx) {
+  uint32_t t0 = prv_ms();
+  for (volatile int i = 0; i < 1000000; i++) {}
+  uint32_t t1 = prv_ms();
+  s_spec->draw(layer, ctx);
+  APP_LOG(APP_LOG_LEVEL_INFO, "draw %d ms; a million loops %d ms", (int)(prv_ms() - t1), (int)(t1 - t0));
+}
+#endif
+
+#ifdef FACE_STORE
+void face_draw_status(GContext *ctx, int y, GColor color, GColor low) {
+  graphics_context_set_stroke_width(ctx, 1);
+  if (!connection_service_peek_pebble_app_connection()) {
+    int x = FACE_SIDE + 2;
+    graphics_context_set_stroke_color(ctx, color);
+    graphics_draw_round_rect(ctx, GRect(x, y, 8, FACE_STATUS_H), 1);
+    graphics_draw_line(ctx, GPoint(x + 3, y + 9), GPoint(x + 4, y + 9));
+    graphics_context_set_stroke_color(ctx, low);
+    graphics_context_set_stroke_width(ctx, 2);
+    graphics_draw_line(ctx, GPoint(x - 2, y + 10), GPoint(x + 9, y + 1));
+    graphics_context_set_stroke_width(ctx, 1);
+  }
+  if (face_settings.show_battery) {
+    BatteryChargeState b = battery_state_service_peek();
+    int x = 200 - FACE_SIDE - 20;
+    graphics_context_set_stroke_color(ctx, color);
+    graphics_draw_round_rect(ctx, GRect(x, y + 1, 18, 10), 1);
+    graphics_context_set_fill_color(ctx, color);
+    graphics_fill_rect(ctx, GRect(x + 18, y + 4, 2, 4), 0, GCornerNone);
+    int w = (b.charge_percent * 14 + 50) / 100;
+    graphics_context_set_fill_color(ctx, b.charge_percent <= 20 && !b.is_charging ? low : color);
+    graphics_fill_rect(ctx, GRect(x + 2, y + 3, w ? w : 1, 6), 0, GCornerNone);
+  }
+}
+
+static void prv_connection(bool connected) {
+  if (s_layer) layer_mark_dirty(s_layer);
+}
+
+static void prv_battery(BatteryChargeState charge) {
+  if (s_layer && face_settings.show_battery) layer_mark_dirty(s_layer);
+}
+#endif
+
 static void prv_load(Window *window) {
   Layer *root = window_get_root_layer(window);
   s_layer = layer_create(layer_get_bounds(root));
+#ifdef FACE_TIMING
+  layer_set_update_proc(s_layer, prv_timed_draw);
+#else
   layer_set_update_proc(s_layer, s_spec->draw);
+#endif
   layer_add_child(root, s_layer);
 }
 
@@ -423,10 +497,20 @@ void face_main(const FaceSpec *spec) {
   window_stack_push(s_window, false);
   s_seconds = false;
   tick_timer_service_subscribe(MINUTE_UNIT, prv_tick);
+  unobstructed_area_service_subscribe((UnobstructedAreaHandlers){.did_change = prv_unobstructed}, NULL);
+#ifdef FACE_STORE
+  connection_service_subscribe((ConnectionHandlers){.pebble_app_connection_handler = prv_connection});
+  battery_state_service_subscribe(prv_battery);
+#endif
   if (spec->changed) spec->changed();
   if (spec->tap) accel_tap_service_subscribe(prv_tap);
   app_event_loop();
   if (spec->tap) accel_tap_service_unsubscribe();
+#ifdef FACE_STORE
+  battery_state_service_unsubscribe();
+  connection_service_unsubscribe();
+#endif
+  unobstructed_area_service_unsubscribe();
   tick_timer_service_unsubscribe();
   face_deinit();
   window_destroy(s_window);

@@ -1,6 +1,5 @@
 var FACE = {
   name: 'Luna',
-  blurb: 'Tonight\'s moon, lit from where the sun is, with its seas and the earthshine on its dark side. South of the equator it turns over, as it does in your sky.',
   defaults: {Theme: 0, Opt1: 1, Opt2: 1, Opt3: 1},
   options: [
     {section: 'Luna'},

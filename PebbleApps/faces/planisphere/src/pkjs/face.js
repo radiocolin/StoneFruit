@@ -1,6 +1,5 @@
 var FACE = {
   name: 'Planisphere',
-  blurb: 'The sky over you right now, as if you lay on your back with your head to the north: the horizon is the rim, straight up is the middle.',
   defaults: {Theme: 0, Opt1: 1, Opt2: 1, Opt3: 0},
   options: [
     {section: 'Planisphere'},

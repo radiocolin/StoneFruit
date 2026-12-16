@@ -10,6 +10,8 @@ final class HomePlugin: NSObject, HMHomeManagerDelegate {
     /// The Home watchapp that comes with StoneFruit.
     static let watchappUUID = UUID(uuidString: "5F0E5D3C-7A1B-4E8E-9B0A-0000686F6D65")!
     static let enabledKey = "homeEnabled"
+    /// What an app must declare to see or control the home.
+    static let permission = "HomeControl"
 
     private var manager: HMHomeManager?
     private var loaded = false
@@ -22,12 +24,12 @@ final class HomePlugin: NSObject, HMHomeManagerDelegate {
         return PluginInfo(
             uuid: uuid, name: "Home", description: "The accessories and scenes in your Home app.",
             sources: [
-                ["category": "home", "items": ["device"], "supportsMultiple": true, "suggestedRefreshIntervalSec": 60,
+                ["category": "home", "items": ["device"], "supportsMultiple": true, "suggestedRefreshIntervalSec": 60, "callerPermissions": [permission],
                  "properties": ["name": text, "room": ["shortText"], "home": ["shortText"], "type": ["shortText"],
                                 "on": ["boolean", "shortText"], "brightness": ["numericValue", "shortText"],
                                 "locked": ["boolean", "shortText"], "temperature": ["numericValue", "shortText"],
                                 "reachable": ["boolean"]]],
-                ["category": "home", "items": ["scene"], "supportsMultiple": true, "suggestedRefreshIntervalSec": 3600,
+                ["category": "home", "items": ["scene"], "supportsMultiple": true, "suggestedRefreshIntervalSec": 3600, "callerPermissions": [permission],
                  "properties": ["name": text, "home": ["shortText"]]],
             ],
             actions: [
@@ -45,7 +47,7 @@ final class HomePlugin: NSObject, HMHomeManagerDelegate {
     private static func action(_ name: String, _ description: String, _ args: [String: String],
                                targets: [String]) -> [String: Any] {
         let properties = args.mapValues { ["type": $0] as [String: Any] }
-        return ["name": name, "description": description, "targets": targets,
+        return ["name": name, "description": description, "targets": targets, "callerPermissions": [permission],
                 "parameters": ["type": "object", "properties": properties, "required": Array(args.keys),
                                "additionalProperties": false]]
     }

@@ -2,8 +2,8 @@ import CoreLocation
 import Foundation
 import WeatherKit
 
-/// Apple Weather (WeatherKit) as a weather report for PebbleOS. Needs the WeatherKit capability
-/// on the watch app's App ID; WeatherService falls back to Open-Meteo without it.
+/// Apple Weather (WeatherKit) as a weather report for PebbleOS. Needs WeatherKit on the
+/// watch app's App ID, under both Capabilities and App Services.
 enum AppleWeather {
     static func report(for location: CLLocation) async throws -> WeatherReport {
         let calendar = Calendar.current
@@ -32,28 +32,21 @@ enum AppleWeather {
                      windSpeed: s(current.wind.speed),
                      windDirection: current.wind.direction.converted(to: .degrees).value,
                      utcOffset: TimeZone.current.secondsFromGMT(), days: Array(days),
-                     hours: hours.count == 24 ? Array(hours) : [], source: "Apple Weather")
+                     hours: hours.count == 24 ? Array(hours) : [])
     }
 
     /// WeatherKit's conditions to PebbleOS's WeatherType (weather_type_tuples.def).
     static func pebbleType(_ c: WeatherCondition) -> UInt8 {
-        switch c {
-        case .clear, .mostlyClear, .hot: return 7                                    // Sun
-        case .partlyCloudy: return 0                                                // PartlyCloudy
-        case .mostlyCloudy, .cloudy, .foggy, .haze, .smoky, .blowingDust, .breezy, .windy: return 1 // CloudyDay
-        case .drizzle, .rain, .sunShowers: return 3                                 // LightRain
-        case .heavyRain, .isolatedThunderstorms, .scatteredThunderstorms, .thunderstorms, .strongStorms,
-             .tropicalStorm, .hurricane: return 4                                   // HeavyRain
-        case .flurries, .sunFlurries, .snow: return 2                               // LightSnow
-        case .heavySnow, .blizzard, .blowingSnow: return 5                          // HeavySnow
-        case .sleet, .wintryMix, .freezingRain, .freezingDrizzle, .hail: return 8   // RainAndSnow
-        default: return 6                                                           // Generic
+        switch WeatherPlugin.code(c) {
+        case "sun": return 7
+        case "partly_cloudy": return 0
+        case "cloudy": return 1
+        case "light_rain": return 3
+        case "heavy_rain": return 4
+        case "light_snow": return 2
+        case "heavy_snow": return 5
+        case "rain_and_snow": return 8
+        default: return 6 // Generic
         }
-    }
-
-    /// Apple's attribution, which WeatherKit requires shown with its data.
-    static func attribution() async -> (mark: URL, legal: URL)? {
-        guard let a = try? await WeatherKit.WeatherService.shared.attribution else { return nil }
-        return (a.combinedMarkDarkURL, a.legalPageURL)
     }
 }

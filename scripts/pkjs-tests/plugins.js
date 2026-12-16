@@ -13,7 +13,7 @@ var units = Pebble.subscribeToSource({
   onData: function (e) {
     units.unsubscribe();
     var t = e.instances[0].properties.temperature.shortText.text;
-    result('units', e.pluginUuid === '00000000-0000-0000-0001-000000000009' && /celsius|fahrenheit/.test(t), t);
+    result('units', e.pluginUuid === '00000000-0000-0000-0001-000000000009' && /°[CF]/.test(t), t);
   },
   onError: function (e) { result('units', false, JSON.stringify(e)); }
 });
@@ -27,6 +27,24 @@ Pebble.subscribeToSource({
 Pebble.readSource({ category: 'watch', item: 'app' })
   .then(function (e) { result('readSource', Array.isArray(e.instances), e.instances.length + ' apps'); },
         function (e) { result('readSource', false, JSON.stringify(e)); });
+
+// The test app declares Location and ReadApps, so these are allowed, then refused.
+Pebble.readSource({ category: 'weather', item: 'location' })
+  .then(function (e) { var p = e.instances[0].properties; result('weather', !!p.hourly_temperature, p.temperature.shortText.text + ' ' + p.condition.longText.text); },
+        function (e) { result('weather', false, JSON.stringify(e)); });
+Pebble.readSource({ category: 'preferences', item: 'weather_location' })
+  .then(function (e) { result('weather_location', e.instances[0].properties.current.boolean.value === true); },
+        function (e) { result('weather_location', false, JSON.stringify(e)); });
+Pebble.readSource({ category: 'weather', item: 'location', plugin: 'ffffffff-0000-0000-0000-000000000000' })
+  .then(function (e) { result('missing plugin falls back', e.pluginUuid === '00000000-0000-0000-0001-000000000002'); },
+        function (e) { result('missing plugin falls back', false, JSON.stringify(e)); });
+Pebble.readSource({ category: 'calendar', item: 'event' })
+  .then(function () { result('calendar refused', false); },
+        function (e) { result('calendar refused', e.code === 'PERMISSION_DENIED', e.message); });
+Pebble.invokeAction({ plugin: '00000000-0000-0000-0002-000000000001', action: 'set_locked', args: { id: 'd4', locked: false } })
+  .then(function (r) { result('unlock refused', r.code === 'PERMISSION_DENIED', r.message); });
+Pebble.permissions.query('Location').then(function (s) { result('query granted', s === 'granted', s); });
+Pebble.permissions.query('Calendar').then(function (s) { result('query denied', s === 'denied', s); });
 
 Pebble.invokeAction({ plugin: '00000000-0000-0000-0001-000000000007', action: 'bogus' })
   .then(function (r) { result('unknown action', r.ok === false && r.code === 'INVALID_REQUEST'); });

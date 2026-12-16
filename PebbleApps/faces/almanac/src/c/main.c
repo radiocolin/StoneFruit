@@ -6,6 +6,9 @@
 #include "face.h"
 #include "health.h"
 
+// Clear of the Apple Watch's rounded corners at the top and bottom.
+#define MARGIN (FACE_CORNER ? 22 : 12)
+
 static const char *s_numbers[] = {"twelve", "one", "two", "three", "four", "five", "six",
                                   "seven", "eight", "nine", "ten", "eleven"};
 
@@ -78,8 +81,7 @@ static void prv_hours(char *buf, size_t n, int32_t s) {
 static int prv_para(GContext *ctx, const char *text, const char *font, int y, int bottom, GRect b,
                     GColor color) {
   GFont f = fonts_get_system_font(font);
-  // Clear of the screen's rounded corners at the top and bottom.
-  GRect box = GRect(22, y, b.size.w - 44, bottom - y);
+  GRect box = GRect(MARGIN, y, b.size.w - 2 * MARGIN, bottom - y);
   GSize size = graphics_text_layout_get_content_size(text, f, GRect(0, 0, box.size.w, 400),
                                                      GTextOverflowModeWordWrap, GTextAlignmentLeft);
   if (y + size.h > bottom) return -1;
@@ -99,6 +101,8 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   GColor dim = night_theme ? GColorLightGray : GColorDarkGray;
   graphics_context_set_fill_color(ctx, bg);
   graphics_fill_rect(ctx, b, 0, GCornerNone);
+
+  face_draw_status(ctx, 5, dim, accent);
 
   double lat = face_lat(), lon = face_lon();
   char a[48], p[96], s[160], tmp[32];
@@ -125,9 +129,17 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   strncat(p, ".", sizeof(p) - strlen(p) - 1);
 
   // The sun.
-  time_t rise, set, rise2, set2;
-  astro_rise_set(AstroBodySun, face_midnight(now), lat, lon, -0.833, &rise, &set);
-  astro_rise_set(AstroBodySun, face_midnight(now) + 86400, lat, lon, -0.833, &rise2, &set2);
+  // Today's and tomorrow's, worked out when the day or the place changes.
+  static time_t day_start, rise, set, rise2, set2;
+  static double day_lat, day_lon;
+  time_t start = face_midnight(now);
+  if (start != day_start || lat != day_lat || lon != day_lon) {
+    day_start = start;
+    day_lat = lat;
+    day_lon = lon;
+    astro_rise_set(AstroBodySun, start, lat, lon, -0.833, &rise, &set);
+    astro_rise_set(AstroBodySun, start + 86400, lat, lon, -0.833, &rise2, &set2);
+  }
   char hours[24];
   if (rise && now < rise) {
     prv_hours(hours, sizeof(hours), rise - now);
@@ -153,6 +165,7 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     for (char *c = lower; *c; c++) if (*c >= 'A' && *c <= 'Z') *c += 32;
     if (phase < 0.02 || phase > 0.98) snprintf(moon, sizeof(moon), " The moon is new.");
     else if (phase > 0.48 && phase < 0.52) snprintf(moon, sizeof(moon), " The moon is full.");
+    else if (strcmp(lower + strlen(lower) - 7, "quarter") == 0) snprintf(moon, sizeof(moon), " The moon is at %s, %d%% lit.", lower, lit);
     else snprintf(moon, sizeof(moon), " The moon is a %s, %d%% lit.", lower, lit);
     strncat(s, moon, sizeof(s) - strlen(s) - 1);
   }
@@ -169,13 +182,14 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     else snprintf(season, sizeof(season), "%d day%s until the %s.", days, days == 1 ? "" : "s", north[name]);
   }
 
-  int bottom = b.size.h - 14;
+  int visible = face_visible_height(layer);
+  int bottom = visible < b.size.h ? visible - 4 : b.size.h - 14;
   int y = 12;
   y = prv_para(ctx, a, FONT_KEY_GOTHIC_28_BOLD, y, bottom, b, accent);
   if (y > 0) y = prv_para(ctx, p, FONT_KEY_GOTHIC_24_BOLD, y - 4, bottom, b, fg);
   if (y > 0) {
     graphics_context_set_stroke_color(ctx, dim);
-    graphics_draw_line(ctx, GPoint(22, y + 1), GPoint(52, y + 1));
+    graphics_draw_line(ctx, GPoint(MARGIN, y + 1), GPoint(MARGIN + 30, y + 1));
     y += 4;
     int y2 = prv_para(ctx, s, FONT_KEY_GOTHIC_18, y, bottom, b, dim);
     if (y2 < 0) {

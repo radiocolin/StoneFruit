@@ -1,0 +1,6 @@
+An analog beach. The sunbather is the hour hand, the beach ball is the minute hand, and the sea follows your local tide.
+
+- High and low tide times
+- Day and night
+- Date and weather
+- Battery

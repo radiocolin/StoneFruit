@@ -1,0 +1,7 @@
+Follow the sun across the sky, with sunrise, sunset and day length.
+
+- Dark or changing sky
+- Date and weather
+- Steps and heart rate
+- Battery
+- 12 or 24-hour time

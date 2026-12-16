@@ -1,6 +1,5 @@
 var FACE = {
   name: 'Orrery',
-  blurb: 'The solar system today, from above the Sun. The planets are where they are in their orbits, and the months around the edge are where the Earth will be on the first of each.',
   defaults: {Theme: 0, Opt1: 1, Opt2: 1, Opt3: 1},
   options: [
     {section: 'Orrery'},

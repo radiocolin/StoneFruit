@@ -340,6 +340,8 @@ final class PKJSRuntime: @unchecked Sendable {
         // Using plugins: any app or plugin made for them (manifestVersion 2).
         let usesPlugins = (app.manifestVersion ?? 0) >= 2
         set("plugins", { usesPlugins ? PluginHost.summariesJSON() : "[]" } as @convention(block) () -> String)
+        let declared = app.permissions ?? []
+        set("permission", { PluginPermissions.covers(declared, $0) } as @convention(block) (String) -> Bool)
         set("subscribe", { [weak self] (id: Int, json: String) in
             guard let self else { return }
             Task { @MainActor in PluginHost.shared.subscribe(from: self, id: id, json: json) }
@@ -351,7 +353,7 @@ final class PKJSRuntime: @unchecked Sendable {
         set("invokeAction", { [weak self] (id: Int, json: String) in
             guard let self else { return }
             Task { @MainActor in
-                let result = await PluginHost.shared.invokeAction(json: json, from: self.app.name)
+                let result = await PluginHost.shared.invokeAction(json: json, from: self.app)
                 self.actionResult(id, json: result)
             }
         } as @convention(block) (Int, String) -> Void)

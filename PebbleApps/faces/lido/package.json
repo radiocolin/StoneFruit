@@ -19,6 +19,23 @@
       "configurable",
       "location"
     ],
+    "usesPermissions": [
+      {
+        "name": "Location",
+        "reason": "To show the sky and the weather where you are",
+        "required": false
+      },
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "marine-api.open-meteo.com"
+          ]
+        },
+        "reason": "To get the tides",
+        "required": false
+      }
+    ],
     "watchapp": {
       "watchface": true
     },

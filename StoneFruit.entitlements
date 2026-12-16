@@ -18,5 +18,7 @@
 	<array>
 		<string>iCloud.com.colinsentme.stonefruit</string>
 	</array>
+	<key>com.apple.developer.weatherkit</key>
+	<true/>
 </dict>
 </plist>

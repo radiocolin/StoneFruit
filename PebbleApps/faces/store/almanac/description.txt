@@ -1,0 +1,7 @@
+The time, weather, sun and moon in plain English.
+
+- Light or dark
+- Date
+- Countdown to the next equinox or solstice
+- Steps and heart rate
+- Battery

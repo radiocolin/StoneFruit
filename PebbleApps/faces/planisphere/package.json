@@ -19,6 +19,13 @@
       "configurable",
       "location"
     ],
+    "usesPermissions": [
+      {
+        "name": "Location",
+        "reason": "To show the sky and the weather where you are",
+        "required": false
+      }
+    ],
     "watchapp": {
       "watchface": true
     },

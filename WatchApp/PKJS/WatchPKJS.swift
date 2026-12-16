@@ -27,6 +27,8 @@ final class WatchPKJS {
         let name: String
         let messageKeys: [String: Int]
         let javascript: String
+        /// What the app declares in usesPermissions.
+        var permissions: [String]?
     }
 
     /// Keeps an installed .pbw's PebbleKit JS and message keys, to run it here later.
@@ -49,7 +51,8 @@ final class WatchPKJS {
             }
         }
         let name = info["longName"] as? String ?? info["shortName"] as? String ?? "App"
-        if let data = try? JSONEncoder().encode(Script(name: name, messageKeys: keys, javascript: js)) {
+        if let data = try? JSONEncoder().encode(Script(name: name, messageKeys: keys, javascript: js,
+                                                        permissions: PluginPermissions.declared(in: info))) {
             try? data.write(to: url, options: .atomic)
         }
     }
@@ -199,6 +202,8 @@ final class WatchPKJSRuntime: @unchecked Sendable {
     private var ready = false
     private var queued: [(String, String?)] = []
     private let locator = WatchPKJSLocator()
+    /// On `queue`: the script's subscriptions to the weather.
+    private var subscriptions: Set<Int> = []
 
     /// `_native`'s functions, in the order of their indexes in calls from QuickJS.
     private static let natives = [
@@ -207,7 +212,7 @@ final class WatchPKJSRuntime: @unchecked Sendable {
         "xhr", "sendAppMessage", "openURL", "notify", "geolocate",
         "timelineToken", "timelineSubscribe", "timelineSubscriptions", "timelinePin",
         "respond", "plugins", "subscribe", "unsubscribe", "invokeAction", "configMessage",
-        "secureGet", "secureSet", "secureRemove", "refreshSources", "showNotification",
+        "secureGet", "secureSet", "secureRemove", "refreshSources", "showNotification", "permission",
     ]
     private static let cNames: [UnsafePointer<CChar>?] = natives.map { UnsafePointer(strdup($0)) }
 
@@ -357,11 +362,27 @@ final class WatchPKJSRuntime: @unchecked Sendable {
             }
         case "timelineToken":
             return json(Self.token("pkjs.timelineToken.\(uuid.uuidString)"))
-        case "timelineSubscriptions", "plugins":
+        case "timelineSubscriptions":
             return json(Native.emptyList)
+        case "plugins":
+            return json([["uuid": WeatherPlugin.uuid, "name": "Weather", "sources": [WeatherPlugin.source], "actions": []]])
         case "subscribe":
             let id = Int(num(0))
+            let request = (try? JSONSerialization.jsonObject(with: Data((str(1) ?? "{}").utf8))) as? [String: Any] ?? [:]
+            if request["category"] as? String == WeatherPlugin.category, request["item"] as? String == WeatherPlugin.item {
+                if let missing = PluginPermissions.missing(for: WeatherPlugin.source, declared: script.permissions ?? []) {
+                    callLater("_pkjsSource", [id, false, #"{"code":"PERMISSION_DENIED","message":"The app doesn't declare \#(missing)"}"#])
+                } else {
+                    subscriptions.insert(id)
+                    sendWeather(id)
+                }
+                break
+            }
             callLater("_pkjsSource", [id, false, #"{"code":"PLUGIN_UNAVAILABLE","message":"Plugins need the iPhone"}"#])
+        case "unsubscribe":
+            subscriptions.remove(Int(num(0)))
+        case "permission":
+            return json(PluginPermissions.covers(script.permissions ?? [], str(0) ?? ""))
         case "invokeAction":
             let id = Int(num(0))
             callLater("_pkjsActionResult", [id, #"{"ok":false,"code":"PLUGIN_UNAVAILABLE","message":"Plugins need the iPhone"}"#])
@@ -372,6 +393,24 @@ final class WatchPKJSRuntime: @unchecked Sendable {
             break
         }
         return nil
+    }
+
+    /// The weather, the one source there is without the iPhone, now and each time it's due again.
+    private func sendWeather(_ id: Int) {
+        locator.locate(maxAge: 1800) { [weak self] location, _ in
+            Task {
+                var answer = await WeatherPlugin.answer(at: location)
+                let error = answer["error"]
+                answer["pluginUuid"] = WeatherPlugin.uuid
+                guard let data = try? JSONSerialization.data(withJSONObject: error ?? answer) else { return }
+                guard let self else { return }
+                self.callLater("_pkjsSource", [id, error == nil, String(decoding: data, as: UTF8.self)])
+                self.queue.asyncAfter(deadline: .now() + WeatherPlugin.validFor) { [weak self] in
+                    guard let self, self.host != nil, self.subscriptions.contains(id) else { return }
+                    self.sendWeather(id)
+                }
+            }
+        }
     }
 
     private enum Native { static let emptyList: [String] = [] }

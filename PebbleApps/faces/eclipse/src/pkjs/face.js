@@ -1,6 +1,5 @@
 var FACE = {
   name: 'Eclipse',
-  blurb: 'The sun is the hour hand and the moon the minute hand. Eleven times a day the moon passes over the sun: the sky goes dark, the stars come out and the corona shows.',
   defaults: {Theme: 0, Opt1: 1, Opt2: 1},
   options: [
     {section: 'Eclipse'},

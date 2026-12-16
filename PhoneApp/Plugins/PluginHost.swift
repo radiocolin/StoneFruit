@@ -197,16 +197,17 @@ final class PluginHost {
         guard !category.isEmpty, !item.isEmpty else {
             return sourceError(to: consumer, id, "INVALID_REQUEST", "subscribeToSource needs a category and an item")
         }
-        let provider: PluginInfo?
-        if let uuid = options["plugin"] as? String {
-            provider = plugin(uuid).flatMap { $0.declaration(category, item) != nil ? $0 : nil }
-        } else {
-            // A plugin the user installed comes before the phone's own.
-            let serving = plugins.filter { $0.declaration(category, item) != nil }
-            provider = serving.first { $0.app != nil } ?? serving.first
-        }
-        guard let provider else {
+        // The plugin asked for by name; without one, or if it doesn't serve this, the phone's own,
+        // then the first by name.
+        let serving = plugins.filter { $0.declaration(category, item) != nil }
+        let named = (options["plugin"] as? String).flatMap(plugin)
+        let provider = serving.first { $0.uuid == named?.uuid } ?? serving.first { $0.app == nil }
+            ?? serving.min { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        guard let provider, let declaration = provider.declaration(category, item) else {
             return sourceError(to: consumer, id, "PLUGIN_UNAVAILABLE", "Nothing provides \(category)/\(item)")
+        }
+        if let refusal = refusal(of: consumer.app, by: provider, declaration) {
+            return sourceError(to: consumer, id, "PERMISSION_DENIED", refusal)
         }
         // What the plugin gets: the subscription's parameters, but not the consumer's own.
         var request: [String: Any] = ["category": category, "item": item]
@@ -217,6 +218,15 @@ final class PluginHost {
         subscriptions[ObjectIdentifier(consumer), default: [:]][id]?.timer?.invalidate()
         subscriptions[ObjectIdentifier(consumer), default: [:]][id] = sub
         poll(sub, force: false)
+    }
+
+    /// Why an app may not use a plugin's source or action, or nil if it may: it must be made for
+    /// plugins, and declare what the source or action asks of its callers. Its own it may always use.
+    private func refusal(of app: PebbleApp, by plugin: PluginInfo, _ declaration: [String: Any]) -> String? {
+        guard (app.manifestVersion ?? 0) >= 2 else { return "\(app.name) isn't made for plugins" }
+        guard plugin.app != app.uuid else { return nil }
+        return PluginPermissions.missing(for: declaration, declared: app.permissions ?? [])
+            .map { "\(app.name) doesn't declare the \($0) permission" }
     }
 
     func unsubscribe(from consumer: PKJSRuntime, id: Int) {
@@ -299,7 +309,7 @@ final class PluginHost {
 
     /// Pebble.invokeAction. Always an answer: `{ok: true, text, refreshed}` or
     /// `{ok: false, code, message}`.
-    func invokeAction(json: String, from caller: String) async -> String {
+    func invokeAction(json: String, from app: PebbleApp) async -> String {
         let options = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
         guard let uuid = options["plugin"] as? String, let name = options["action"] as? String else {
             return Self.json(Self.failure("action", "INVALID_REQUEST", "invokeAction needs a plugin and an action"))
@@ -307,8 +317,11 @@ final class PluginHost {
         guard let plugin = plugin(uuid) else {
             return Self.json(Self.failure("action", "PLUGIN_UNAVAILABLE", "No plugin \(uuid)"))
         }
-        guard plugin.actions.contains(where: { $0["name"] as? String == name }) else {
+        guard let declaration = plugin.actions.first(where: { $0["name"] as? String == name }) else {
             return Self.json(Self.failure("action", "INVALID_REQUEST", "\(plugin.name) has no action \(name)"))
+        }
+        if let refusal = refusal(of: app, by: plugin, declaration) {
+            return Self.json(Self.failure("action", "PERMISSION_DENIED", refusal))
         }
         let timeout = (options["timeoutMs"] as? NSNumber).map { max(1, $0.doubleValue / 1000) } ?? 30
         let request: [String: Any] = ["action": name, "args": options["args"] as? [String: Any] ?? [:]]
@@ -321,7 +334,7 @@ final class PluginHost {
         } else {
             result["ok"] = false
             if result["code"] == nil { result["code"] = "UNKNOWN" }
-            PKJSManager.shared.appendLog("[\(caller)] \(plugin.name) \(name): \(result["code"] ?? "")")
+            PKJSManager.shared.appendLog("[\(app.name)] \(plugin.name) \(name): \(result["code"] ?? "")")
         }
         return Self.json(result)
     }
