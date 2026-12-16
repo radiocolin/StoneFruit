@@ -43,15 +43,18 @@ struct StoreFilter: Equatable {
     var sort = StoreSort.saved
     var emeryOnly = true
 
-    func apply(_ apps: [StoreApp], query: String = "") -> [StoreApp] {
+    func apply(_ apps: [StoreApp], query: String = "") -> [StoreApp] { sort.apply(matching(apps, query: query)) }
+
+    /// The apps that pass the filters, in the order given.
+    func matching(_ apps: [StoreApp], query: String = "") -> [StoreApp] {
         var list = apps
-        if let category { list = list.filter { $0.category == nil || $0.category == category.name } }
+        if let category { list = list.filter { $0.category == nil || $0.category == category.name || $0.category!.hasPrefix(category.name + ", ") } }
         if emeryOnly { list = list.filter(\.supportsEmery) }
         let q = query.trimmingCharacters(in: .whitespaces)
         if !q.isEmpty {
             list = list.filter { $0.title.localizedCaseInsensitiveContains(q) || ($0.author ?? "").localizedCaseInsensitiveContains(q) }
         }
-        return sort.apply(list)
+        return list
     }
 
     /// Sort is a remembered preference rather than a filter, so it doesn't count here and
@@ -167,6 +170,7 @@ struct StoreView: View {
                 }
             } else if let category = filter.category {
                 CategoryPage(source: source, kind: kind, category: category, filter: filter)
+                    .id("\(sourceID)-\(kind.rawValue)-\(category.slug)")
             } else {
                 if let error { Text(error).foregroundStyle(.secondary) }
                 ForEach(collections) { c in
@@ -243,30 +247,119 @@ struct StoreView: View {
 }
 
 /// A category's apps, inline on the store's page while the filter picks it.
+/// A collection's or category's apps. In the store's own order they come a page at a time, ahead of
+/// the scrolling. The store can't sort, so any other order needs the whole list first: that's
+/// fetched at once, several pages at a time.
+@MainActor
+@Observable
+final class StorePager {
+    typealias Fetch = @Sendable (_ offset: Int) async throws -> [StoreApp]
+
+    private(set) var apps: [StoreApp] = []
+    private(set) var done = false
+    private(set) var failed = false
+    /// Where the next page starts.
+    private(set) var offset = 0
+    /// What has come, in the store's order.
+    @ObservationIgnored private var loaded: [StoreApp] = []
+    @ObservationIgnored private var known: Set<String> = []
+    @ObservationIgnored private var fetch: Fetch?
+    /// The order to show, or nil for the store's.
+    @ObservationIgnored private var sort: StoreSort?
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    private static let parallel = 6
+
+    /// Shows the list in an order; nil for the store's.
+    func show(in sort: StoreSort?, fetch: @escaping Fetch) {
+        guard self.fetch == nil || sort != self.sort else { return }
+        self.fetch = fetch
+        self.sort = sort
+        task?.cancel()
+        task = nil
+        failed = false
+        apps = sort == nil ? loaded : done ? sort!.apply(loaded) : []
+        if sort != nil || loaded.isEmpty { more() }
+    }
+
+    /// Loads the next page, or all the rest when they have to be sorted.
+    func more() {
+        guard task == nil, !done, let fetch else { return }
+        failed = false
+        let all = sort != nil
+        task = Task { [weak self] in
+            while let start = self?.offset {
+                let pages = try? await Self.pages(from: start, count: all ? Self.parallel : 1, fetch)
+                guard !Task.isCancelled, let self else { return }
+                guard let pages else { failed = true; break }
+                for page in pages where !done {
+                    if page.isEmpty { done = true }
+                    loaded += page.filter { self.known.insert($0.id).inserted }
+                    offset += StoreAPI.pageSize
+                }
+                if done || !all { break }
+            }
+            guard !Task.isCancelled, let self else { return }
+            if let sort { if done { apps = sort.apply(loaded) } } else { apps = loaded }
+            task = nil
+        }
+    }
+
+    private nonisolated static func pages(from start: Int, count: Int, _ fetch: @escaping Fetch) async throws -> [[StoreApp]] {
+        try await withThrowingTaskGroup(of: (Int, [StoreApp]).self) { group in
+            for i in 0 ..< count {
+                group.addTask {
+                    let offset = start + i * StoreAPI.pageSize
+                    // Once more if it fails: one page of many would lose them all.
+                    if let page = try? await fetch(offset) { return (i, page) }
+                    return (i, try await fetch(offset))
+                }
+            }
+            var pages = [[StoreApp]](repeating: [], count: count)
+            for try await (i, page) in group { pages[i] = page }
+            return pages
+        }
+    }
+}
+
+/// The end of a list that's still loading.
+private struct StorePagerFooter: View {
+    let pager: StorePager
+
+    var body: some View {
+        if pager.failed {
+            Button("Try Again") { pager.more() }.frame(maxWidth: .infinity)
+        } else if !pager.done {
+            ProgressView().frame(maxWidth: .infinity).task(id: pager.offset) { pager.more() }
+        }
+    }
+}
+
 private struct CategoryPage: View {
     let source: StoreSource
     let kind: StoreKind
     let category: StoreCategory
     let filter: StoreFilter
-    @State private var apps: [StoreApp] = []
-    @State private var done = false
+    @State private var pager = StorePager()
 
     var body: some View {
-        Section(category.name) {
-            StoreResults(apps: filter.apply(apps))
-            if !done {
-                ProgressView().frame(maxWidth: .infinity).task(id: apps.count) { await more() }
+        Section {
+            // A List's row makes all its cards at once: the rest are on the category's own page.
+            StoreResults(apps: Array(filter.matching(pager.apps).prefix(60)))
+            if pager.apps.isEmpty { StorePagerFooter(pager: pager) }
+        } header: {
+            HStack {
+                Text(category.name)
+                Spacer()
+                NavigationLink("See all", value: StoreRoute.category(category)).font(.footnote)
             }
         }
-        .task(id: category.slug) { apps = []; done = false }
-    }
-
-    private func more() async {
-        let page = (try? await StoreAPI.list(source, kind: kind, category: category.slug, offset: apps.count)) ?? []
-        let known = Set(apps.map(\.id))
-        let new = page.filter { !known.contains($0.id) }
-        apps += new
-        if new.isEmpty { done = true }
+        .task(id: filter.sort) {
+            let (source, kind, slug) = (source, kind, category.slug)
+            pager.show(in: filter.sort == .featured ? nil : filter.sort) {
+                try await StoreAPI.list(source, kind: kind, category: slug, offset: $0)
+            }
+        }
     }
 }
 
@@ -361,15 +454,19 @@ struct StoreResults: View {
 /// pushes just its app.
 struct StoreGrid: View {
     let apps: [StoreApp]
+    /// Called as the last several rows come up, to have more ready by the end.
+    var nearEnd: () -> Void = {}
     @Environment(\.storeNavigate) private var navigate
 
     var body: some View {
+        let last = Set(apps.suffix(60).map(\.id))
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 160), spacing: 14, alignment: .top)],
                   spacing: 18) {
             ForEach(apps) { app in
                 Button { navigate(.app(app)) } label: { StoreTile(app: app, width: nil) }
                     .buttonStyle(.borderless)
                     .tint(.primary)
+                    .onAppear { if last.contains(app.id) { nearEnd() } }
             }
         }
     }
@@ -397,19 +494,50 @@ struct StoreListView: View {
     var collection: String?
     var category: String?
     var categories: [StoreCategory]
-    @State private var apps: [StoreApp] = []
-    @State private var done = false
+    @State private var pager = StorePager()
     @State private var query = ""
-    @State private var filter = StoreFilter()
+    @State private var filter: StoreFilter
 
-    private var shown: [StoreApp] { filter.apply(apps, query: query) }
+    init(title: String, source: StoreSource, kind: StoreKind, collection: String? = nil, category: String? = nil,
+         categories: [StoreCategory]) {
+        self.title = title
+        self.source = source
+        self.kind = kind
+        self.collection = collection
+        self.category = category
+        self.categories = categories
+        // Lists that are an order of their own, such as Most Loved, open in it.
+        let ordered = collection != nil && collection != "all"
+        _filter = State(initialValue: StoreFilter(sort: ordered ? .featured : .saved))
+    }
+
+    /// Whether the store's order is the one picked: both stores have all apps by newest release,
+    /// and Pebble its most loved by hearts.
+    private var inStoreOrder: Bool {
+        switch filter.sort {
+        case .featured: return true
+        case .newest: return collection == "all"
+        case .loved: return collection == "most-loved" && source.id == StoreSource.pebble.id
+        case .name: return false
+        }
+    }
 
     var body: some View {
         ScrollView {
-            StoreGrid(apps: shown)
-                .padding(.horizontal)
-                .padding(.top, 8)
-            loader.padding(.vertical, 24)
+            // Lazy, so that the footer loads more only once it's scrolled to.
+            LazyVStack(spacing: 0) {
+                StoreGrid(apps: filter.matching(pager.apps, query: query)) { pager.more() }
+                    .padding(.horizontal)
+                    .padding(.top, 8)
+                StorePagerFooter(pager: pager)
+                    .padding(.vertical, 24)
+            }
+        }
+        .task(id: filter.sort) {
+            let (source, kind, collection, category) = (source, kind, collection, category)
+            pager.show(in: inStoreOrder ? nil : filter.sort) {
+                try await StoreAPI.list(source, kind: kind, collection: collection, category: category, offset: $0)
+            }
         }
         .navigationTitle(title)
         .searchable(text: $query, prompt: "Filter \(title)")
@@ -420,21 +548,6 @@ struct StoreListView: View {
         }
     }
 
-    @ViewBuilder
-    private var loader: some View {
-        if !done {
-            ProgressView().frame(maxWidth: .infinity).task(id: apps.count) { await more() }
-        }
-    }
-
-    private func more() async {
-        let page = (try? await StoreAPI.list(source, kind: kind, collection: collection, category: category,
-                                             offset: apps.count)) ?? []
-        let known = Set(apps.map(\.id))
-        let new = page.filter { !known.contains($0.id) }
-        apps += new
-        if new.isEmpty { done = true }
-    }
 }
 
 struct StoreAppView: View {

@@ -4,7 +4,7 @@ import XCTest
 final class ConfigTests: XCTestCase {
     func testCancelClosesSettings() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-StoneFruitShowConfig", "6A9E0D01-AEA0-444F-AA20-3F03D7F65A1B"]
+        app.launchArguments = ["-StoneFruitShowConfig", "5F0E5D3C-7A1B-4E8E-9B0A-FA0000000001"]  // Solar
         app.launch()
         let cancel = app.buttons["Cancel"].firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 15), "the settings page did not open")

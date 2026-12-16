@@ -53,6 +53,7 @@ struct StoreApp: Decodable, Identifiable, Hashable {
         let pbw_file: String?
         let version: String?
         let release_notes: String?
+        var published_date: String? = nil
     }
     struct Compatibility: Decodable, Hashable {
         let supported: Bool?
@@ -77,8 +78,8 @@ struct StoreApp: Decodable, Identifiable, Hashable {
     var created_at: String? = nil
     var published_date: String? = nil
 
-    /// When it was last released, for sorting by newest.
-    var date: String { published_date ?? created_at ?? "" }
+    /// When it was last released, for sorting by newest: Rebble has it on the app, Pebble on its release.
+    var date: String { published_date ?? latest_release?.published_date ?? created_at ?? "" }
 
     var iconURL: URL? {
         let candidates = [list_image?["144x144"], list_image?["80x80"], icon_image?["48x48"], icon_image?["28x28"]]
@@ -154,10 +155,14 @@ enum StoreAPI {
     }
 
     /// A collection (most-loved, all...) or a category, a page at a time.
+    /// The apps in a page of a list, the most the stores send. Some come with fewer: they leave out
+    /// apps that don't fit the watch. One past the end is empty.
+    static let pageSize = 100
+
     static func list(_ source: StoreSource, kind: StoreKind, collection: String? = nil, category: String? = nil,
                      offset: Int = 0) async throws -> [StoreApp] {
         let path = category.map { "v1/apps/category/\($0)" } ?? "v1/apps/collection/\(collection ?? "all")/\(kind.rawValue)"
-        let page = try await get(url(source, path, [.init(name: "limit", value: "30"), .init(name: "offset", value: "\(offset)"),
+        let page = try await get(url(source, path, [.init(name: "limit", value: "\(pageSize)"), .init(name: "offset", value: "\(offset)"),
                                                     .init(name: "filter_hardware", value: "true")]), as: Page.self)
         return page.data
     }

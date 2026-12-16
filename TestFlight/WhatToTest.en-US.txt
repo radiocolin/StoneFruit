@@ -7,6 +7,9 @@ StoneFruit
 - New app icon on iPhone and Apple Watch: a peach.
 - PebbleOS is now release 4.48.2.
 - The timeline widget always shows PebbleOS's own view of your next event, however far off it is.
+- Fixed: in the store, apps under "See all" moved around while you looked at them.
+- Fixed: "Newest" in the store goes by when an app was last updated.
+- Most Loved in the store opens with the most loved first.
 - Fixed: weather could take minutes to appear when the watch was away from the iPhone.
 
 Please try:
@@ -14,5 +17,6 @@ Please try:
 - Turn "Weather on timeline" off and on again. The sunrises and sunsets should go and come back.
 - Install "Complication Face (Plugin Demo)" from the store, then change the first two readings under Complications. The watchface should follow.
 - Use Solar, Luna, Almanac and Lido for a day. The weather should match the Weather app on your iPhone.
+- Open "See all" in the store and scroll. Apps should stay where they are, with more appearing at the bottom.
 - Add the timeline widget to the Smart Stack. It should show your next event.
 - Switch the iPhone Home Screen to dark or tinted icons. The peach should still be easy to see.

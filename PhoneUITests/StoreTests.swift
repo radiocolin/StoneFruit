@@ -20,15 +20,59 @@ final class StoreTests: XCTestCase {
         seeAll.tap()
         let listTitle = app.navigationBars.firstMatch.identifier
         shot("1-faces-see-all")
-        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'TimeStyle'")).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
-        card.tap()
-        XCTAssertTrue(app.navigationBars["TimeStyle"].waitForExistence(timeout: 10), "the app page did not open")
+        // A card reads "title, author, hearts".
+        let cards = app.scrollViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS ', '"))
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 10))
+        let label = cards.firstMatch.label
+        sleep(5)
+        XCTAssertEqual(cards.firstMatch.label, label, "the list moved without being scrolled")
+        cards.firstMatch.tap()
+        let title = String(label.prefix(upTo: label.range(of: ", ")!.lowerBound))
+        let page = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", title)).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "\(title)'s page did not open")
         shot("2-app-page")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 5),
                       "Back did not return to the list: other apps were pushed too")
         shot("3-back-to-list")
+        // More load as it's scrolled.
+        let first = cards.firstMatch
+        for _ in 0 ..< 8 { app.swipeUp(velocity: .fast) }
+        XCTAssertNotEqual(first.label, label)
+        XCTAssertGreaterThan(cards.count, 3, "no more apps loaded")
+        shot("4-scrolled")
+    }
+
+    /// Every list opens with apps in it, also those StoneFruit has to fetch whole to sort.
+    func testListOrders() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Store"].firstMatch.tap()
+        let cards = app.scrollViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS ', '"))
+        let seeAll = app.buttons.matching(identifier: "See all")
+        XCTAssertTrue(seeAll.element(boundBy: 2).waitForExistence(timeout: 15))
+        seeAll.element(boundBy: 2).tap()
+        XCTAssertTrue(app.navigationBars["All Watchfaces"].waitForExistence(timeout: 5))
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 10))
+        shot("8-all-newest")
+        app.navigationBars.buttons.firstMatch.tap()
+        let faces = app.buttons["Faces"].firstMatch
+        for _ in 0 ..< 6 where !(faces.exists && faces.isHittable) { app.swipeUp() }
+        faces.tap()
+        XCTAssertTrue(app.navigationBars["Faces"].waitForExistence(timeout: 5))
+        let start = Date()
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 60))
+        print("STORETIME faces \(Date().timeIntervalSince(start))")
+        shot("9-faces-newest")
+        app.navigationBars.buttons.firstMatch.tap()
+        for _ in 0 ..< 6 where !app.buttons["Apps"].firstMatch.isHittable { app.swipeDown() }
+        app.buttons["Apps"].firstMatch.tap()
+        let games = app.buttons["Games"].firstMatch
+        for _ in 0 ..< 6 where !(games.exists && games.isHittable) { app.swipeUp() }
+        games.tap()
+        XCTAssertTrue(app.navigationBars["Games"].waitForExistence(timeout: 5))
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 30))
+        shot("10-games-newest")
     }
 
     func testSearchAndApps() throws {
