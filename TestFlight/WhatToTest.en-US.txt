@@ -1,7 +1,7 @@
 StoneFruit
 
 - The timeline shows each day's sunrise and sunset with the weather, for today and the next two days. Turn it off with "Weather on timeline" in the Apple Watch settings.
-- Choose the readings that watchfaces with complications show, under Complications in the Watch tab.
+- Choose what watchfaces made for shared complications show, under Watchface Complications in the Watch tab. It appears once you install such a watchface, and lists the ones that use it.
 - Watchfaces can show pictures of the weather.
 - All weather now comes from Apple Weather.
 - New app icon on iPhone and Apple Watch: a peach.
@@ -15,7 +15,7 @@ StoneFruit
 Please try:
 - Press Down on the watchface to open the timeline. Sunset or sunrise should be there, and opening it should show the forecast.
 - Turn "Weather on timeline" off and on again. The sunrises and sunsets should go and come back.
-- Install "Complication Face (Plugin Demo)" from the store, then change the first two readings under Complications. The watchface should follow.
+- Install "Complication Face (Plugin Demo)" from the store, then pick something else for the first two under Watchface Complications. The watchface should show what you picked.
 - Use Solar, Luna, Almanac and Lido for a day. The weather should match the Weather app on your iPhone.
 - Open "See all" in the store and scroll. Apps should stay where they are, with more appearing at the bottom.
 - Add the timeline widget to the Smart Stack. It should show your next event.

@@ -101,7 +101,7 @@ enum BuiltInPlugins {
             if key == "preferences/weather_location" {
                 return one("current", ["name": texts("Current Location"), "current": ["boolean": ["value": true]]])
             }
-            return Complications.shared.answer
+            return await Complications.shared.answer()
         default:
             return PluginHost.failure(kind, "INVALID_REQUEST", "Not supported")
         }

@@ -69,6 +69,7 @@ final class PluginHost {
                 script: block["script"] as? String))
         }
         plugins = list
+        Complications.shared.libraryChanged()
         let data = (try? JSONSerialization.data(withJSONObject: list.map(\.summary))) ?? Data("[]".utf8)
         Self.lock.withLock { Self.summaries = String(decoding: data, as: UTF8.self) }
         // A plugin updated or removed: start it afresh next time.

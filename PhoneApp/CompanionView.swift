@@ -315,6 +315,13 @@ struct LibraryAppView: View {
                         Label("Settings", systemImage: "gearshape")
                     }
                 }
+                if Complications.shared.users.contains(where: { $0.uuid == app.uuid }) {
+                    NavigationLink {
+                        ComplicationsView()
+                    } label: {
+                        Label("Complications", systemImage: "square.grid.2x2")
+                    }
+                }
                 if !app.isPluginOnly {
                     let missing = WatchSync.shared.isOnWatch(app.uuid) == false
                     Button {
@@ -376,10 +383,12 @@ struct WatchView: View {
                     } label: {
                         Label("Apple Watch", systemImage: "applewatch")
                     }
-                    NavigationLink {
-                        ComplicationsView()
-                    } label: {
-                        Label("Complications", systemImage: "square.grid.2x2")
+                    if !Complications.shared.users.isEmpty {
+                        NavigationLink {
+                            ComplicationsView()
+                        } label: {
+                            Label("Watchface Complications", systemImage: "square.grid.2x2")
+                        }
                     }
                 }
                 Section {

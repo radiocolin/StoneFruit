@@ -47,6 +47,7 @@ final class SettingsTests: XCTestCase {
     /// Watch → Complications: a slot takes another reading, and Reset puts the first ones back.
     func testComplications() throws {
         let app = XCUIApplication()
+        app.launchArguments = ["-StoneFruitComplications", "-homeDemo", "YES", "-homeEnabled", "YES"]
         app.launch()
         func keep(_ name: String) {
             sleep(1)
@@ -54,26 +55,33 @@ final class SettingsTests: XCTestCase {
             a.name = name; a.lifetime = .keepAlways; add(a)
         }
         app.tabBars.buttons["Watch"].tap()
-        app.buttons["Complications"].firstMatch.tap()
+        app.buttons["Watchface Complications"].firstMatch.tap()
         let reset = app.buttons["Reset"].firstMatch
         XCTAssertTrue(reset.waitForExistence(timeout: 5))
         if reset.isEnabled {
             reset.tap()
             app.buttons.matching(identifier: "Reset").allElementsBoundByIndex.last?.tap()
         }
-        XCTAssertTrue(app.staticTexts["Battery level"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["iPhone battery"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Shown on"].exists)
+        sleep(8)
         keep("complications-1-list")
-        app.staticTexts["Empty"].firstMatch.tap()
+        app.staticTexts["None"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Complication 5"].waitForExistence(timeout: 5))
-        app.buttons["Name"].firstMatch.tap()
-        keep("complications-2-picked")
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Name"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Empty"].exists)
+        sleep(8)
+        keep("complications-2-choices")
+        let door = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Front Door'")).firstMatch
+        for _ in 0 ..< 5 where !(door.exists && door.isHittable) { app.swipeUp(velocity: .slow) }
+        keep("complications-2b-home")
+        door.tap()
+        XCTAssertTrue(app.navigationBars["Watchface Complications"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Front Door"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Locked"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["None"].exists)
         keep("complications-3-changed")
         reset.tap()
         sleep(1)
         app.buttons.matching(identifier: "Reset").allElementsBoundByIndex.last?.tap()
-        XCTAssertTrue(app.staticTexts["Empty"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["None"].waitForExistence(timeout: 5))
     }
 }

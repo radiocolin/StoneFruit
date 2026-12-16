@@ -40,14 +40,27 @@ final class WeatherPicturesTests: XCTestCase {
         let instances = try XCTUnwrap(Complications.answer(for: [nil] + Complications.standard)["instances"] as? [[String: Any]])
         // Empty slots are left out, and the others keep their place as their id.
         XCTAssertEqual(instances.map { $0["instanceId"] as? String }, ["1", "2", "3", "4"])
-        let choices = Complications.choices(in: BuiltInPlugins.all)
-        XCTAssertNil(choices.first { $0.source.hasPrefix("preferences/") })
-        let weather = try XCTUnwrap(choices.first { $0.source == "weather/location" })
-        XCTAssertTrue(weather.readings.contains { $0.property == "temperature" })
-        XCTAssertFalse(weather.readings.contains { $0.property.hasPrefix("hourly_") })
-        // Every reading picked to begin with is one a plugin serves.
-        for reading in Complications.standard.compactMap({ $0 }) {
-            XCTAssertTrue(choices.contains { $0.readings.contains(reading) }, reading.property)
+        // Everything to pick, and what's picked to begin with, is something a plugin serves.
+        let offered = Complications.commonGroups.flatMap(\.choices).map(\.reading)
+        for reading in offered {
+            XCTAssertTrue(BuiltInPlugins.all.contains {
+                ($0.declaration(reading.category, reading.item)?["properties"] as? [String: [String]])?[reading.property] != nil
+            }, reading.property)
         }
+        for reading in Complications.standard.compactMap({ $0 }) {
+            XCTAssertTrue(offered.contains { $0.isSame(as: reading) }, reading.property)
+        }
+    }
+
+    /// The next event is the first with a time, and a device is found wherever it's listed.
+    @MainActor
+    func testComplicationInstances() {
+        func event(allDay: Bool) -> [String: Any] { ["properties": ["all_day": ["boolean": ["value": allDay]]]] }
+        let next = Complications.Reading(category: "calendar", item: "event", property: "name")
+        XCTAssertEqual(Complications.index(of: next, in: [event(allDay: true), event(allDay: false)]), 1)
+        XCTAssertEqual(Complications.index(of: next, in: [event(allDay: true)]), 0)
+        let door = Complications.Reading(category: "home", item: "device", property: "locked", instance: "b")
+        XCTAssertEqual(Complications.index(of: door, in: [["instanceId": "a"], ["instanceId": "b"]]), 1)
+        XCTAssertEqual(Complications.index(of: door, in: [["instanceId": "a"]]), Int.max)
     }
 }
