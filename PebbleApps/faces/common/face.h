@@ -101,6 +101,11 @@ void face_draw_status(GContext *ctx, int y, GColor color, GColor low);
 static inline void face_draw_status(GContext *ctx, int y, GColor color, GColor low) {}
 #endif
 
+// How wide a line of text is.
+int face_text_width(const char *text, const char *font);
+// Text in a box, in the smaller font if the first is too wide for it.
+void face_text_fit(GContext *ctx, const char *text, const char *font, const char *smaller, GRect box,
+                   GTextAlignment align, GColor color);
 // A small weather icon centred on a point.
 void face_draw_cond(GContext *ctx, GPoint c, int size, uint8_t cond, GColor fg);
 // Text centred in a box.

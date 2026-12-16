@@ -105,21 +105,27 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   int left = face_inset(y + 10, 26);
   int right = face_inset(y + 22, 14), right2 = face_inset(y + 26, 14);
   face_time(buf, sizeof(buf), &tm);
-  face_text(ctx, buf, FONT_KEY_LECO_32_BOLD_NUMBERS, GRect(left, y + 4, 110, 40), GTextAlignmentLeft, GColorWhite);
+  // Smaller with two figures for the hour, to leave room for the rest.
+  bool wide = strlen(buf) > 4;
+  const char *font = wide ? FONT_KEY_LECO_26_BOLD_NUMBERS_AM_PM : FONT_KEY_LECO_32_BOLD_NUMBERS;
+  face_text(ctx, buf, font, GRect(left, y + (wide ? 8 : 4), 110, 40), GTextAlignmentLeft, GColorWhite);
+  int after = left + face_text_width(buf, font) + 6;
+  GRect upper = GRect(after, y + 2, w - after - right, 22), lower = GRect(after, y + 20, w - after - right2, 22);
   if (face_settings.show_date) {
     face_date(buf, sizeof(buf), &tm);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(100, y + 2, w - 100 - right, 22), GTextAlignmentRight, ink);
+    face_text_fit(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, FONT_KEY_GOTHIC_14_BOLD, upper, GTextAlignmentRight, ink);
   }
   if (face_has_weather()) {
     face_weather_line(buf, sizeof(buf));
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18, GRect(96, y + 20, w - 96 - right2, 22), GTextAlignmentRight, ink);
+    if (face_text_width(buf, FONT_KEY_GOTHIC_14) > lower.size.w) face_temp(buf, sizeof(buf), face_weather.temp);
+    face_text_fit(ctx, buf, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14, lower, GTextAlignmentRight, ink);
   } else if (face_settings.opt3) {
     // Days until the next equinox or solstice.
     double sun = astro_sun(d).lon;
     double next = astro_floor(sun / 90 + 1) * 90;
     snprintf(buf, sizeof(buf), "%s in %dd", ((int)next % 360) == 0 ? "Equinox" : ((int)next % 180) == 0 ? "Equinox" : "Solstice",
              (int)(astro_days_until_sun_lon(d, next) + 0.5));
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18, GRect(96, y + 20, w - 96 - right2, 22), GTextAlignmentRight, ink);
+    face_text_fit(ctx, buf, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_14, lower, GTextAlignmentRight, ink);
   }
 }
 

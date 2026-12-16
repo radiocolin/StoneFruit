@@ -310,6 +310,21 @@ void face_text(GContext *ctx, const char *text, const char *font, GRect box, GTe
   graphics_draw_text(ctx, text, fonts_get_system_font(font), box, GTextOverflowModeTrailingEllipsis, align, NULL);
 }
 
+int face_text_width(const char *text, const char *font) {
+  return graphics_text_layout_get_content_size(text, fonts_get_system_font(font), GRect(0, 0, 400, 40),
+                                               GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft).w;
+}
+
+void face_text_fit(GContext *ctx, const char *text, const char *font, const char *smaller, GRect box,
+                   GTextAlignment align, GColor color) {
+  if (face_text_width(text, font) > box.size.w) {
+    font = smaller;
+    // About the same baseline.
+    box.origin.y += 3;
+  }
+  face_text(ctx, text, font, box, align, color);
+}
+
 GColor face_temp_color(int16_t c) {
   if (c < -10) return GColorLiberty;
   if (c < 0) return GColorPictonBlue;

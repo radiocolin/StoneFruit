@@ -267,13 +267,21 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   // Inside the screen's rounded corners.
   char buf[48];
   int top = face_inset(10, 14);
+  GRect row = GRect(top, 4, w - 2 * top, 22);
+  int room = row.size.w;
   if (face_settings.show_date) {
     face_date(buf, sizeof(buf), &tm);
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(top, 4, w / 2 - top, 22), GTextAlignmentLeft, GColorWhite);
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, row, GTextAlignmentLeft, GColorWhite);
+    room -= face_text_width(buf, FONT_KEY_GOTHIC_18_BOLD) + 8;
   }
   if (face_has_weather()) {
+    // In words beside the date if there's room, else as a picture.
     face_weather_line(buf, sizeof(buf));
-    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(w / 2, 4, w / 2 - top, 22), GTextAlignmentRight, GColorWhite);
+    if (face_text_width(buf, FONT_KEY_GOTHIC_18_BOLD) > room) {
+      face_temp(buf, sizeof(buf), face_weather.temp);
+      face_draw_cond(ctx, GPoint(w - top - face_text_width(buf, FONT_KEY_GOTHIC_18_BOLD) - 12, 16), 16, face_weather.cond, GColorWhite);
+    }
+    face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, row, GTextAlignmentRight, GColorWhite);
   }
   if (face_settings.opt1) {
     time_t next = tide.rising ? tide.high : tide.low;

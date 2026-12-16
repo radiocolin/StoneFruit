@@ -182,7 +182,8 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     snprintf(t, sizeof(t), "  %d°", face_weather.temp);
     strncat(buf, t, sizeof(buf) - strlen(buf) - 1);
   }
-  face_text(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, GRect(after, y + 4, w - after - in, 22), GTextAlignmentRight, GColorLightGray);
+  face_text_fit(ctx, buf, FONT_KEY_GOTHIC_18_BOLD, FONT_KEY_GOTHIC_14_BOLD, GRect(after, y + 4, w - after - in, 22),
+                GTextAlignmentRight, GColorLightGray);
 }
 
 int main(void) {

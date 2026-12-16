@@ -9,6 +9,7 @@ StoneFruit
 - The timeline widget always shows PebbleOS's own view of your next event, however far off it is.
 - Fixed: in the store, apps under "See all" moved around while you looked at them.
 - Fixed: "Newest" in the store goes by when an app was last updated.
+- Fixed: the date was cut off on Lido and Orrery, and Orrery's time ran into it from 10:00 to 12:59.
 - Most Loved in the store opens with the most loved first.
 - Fixed: weather could take minutes to appear when the watch was away from the iPhone.
 
