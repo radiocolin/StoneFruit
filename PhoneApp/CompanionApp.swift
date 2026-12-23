@@ -350,7 +350,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
     private var activationWaiters: [CheckedContinuation<Void, Never>] = []
 
     /// Returns once the watch session is activated, or after 10 s.
-    private func waitUntilActivated() async {
+    func waitUntilActivated() async {
         guard WCSession.isSupported(), WCSession.default.activationState != .activated else { return }
         await withCheckedContinuation { c in
             activationWaiters.append(c)
@@ -394,6 +394,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
             await CalendarSync.shared.sync()
             await RemindersSync.shared.sync()
             TimelineEmulator.resendAll()
+            ShortcutPins.resend()
         } while resyncAgain
         resyncing = false
         if background != .invalid { UIApplication.shared.endBackgroundTask(background) }
@@ -410,7 +411,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
         }
     }
 
-    private func updateState(_ session: WCSession) {
+    func updateState(_ session: WCSession) {
         let state: Connection
         if !session.isPaired { state = .notPaired }
         else if !session.isWatchAppInstalled { state = .appNotInstalled }

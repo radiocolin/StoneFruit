@@ -39,6 +39,11 @@ asks for dictation, watchOS opens its own dictation, Scribble and keyboard inste
 Mode, watchfaces update once a minute rather than every second. When the iPhone is out of reach, the watch runs
 Pebble apps' JavaScript itself, over its own Wi-Fi or cellular connection.
 
+StoneFruit adds actions to Shortcuts on the iPhone and the watch. They send the Pebble a notification
+with the icon, color and vibration you choose, turn Quiet Time on or off, change the watchface, open
+an app, set an alarm, add a pin to the timeline and vibrate the watch. On the watch they
+open StoneFruit. From the iPhone, everything but the vibration waits until StoneFruit is open there.
+
 StoneFruit comes with twelve watchfaces of its own, built on the time, the weather and the sky
 where you are: Solar, Luna, Orrery, Planisphere, Forecast, Gale, Almanac, Révolution,
 Chronometrics, Eclipse, Lido and Meridian. Each has its own options, and all but Meridian have

@@ -2795,6 +2795,21 @@ index 53a58a2e7..1b415b410 100644
  void voice_window_regain_focus(VoiceWindow *voice_window);
  
  void voice_window_transcription_dialog_keep_alive_on_select(VoiceWindow *voice_window,
+diff --git a/pebble/apps/system/alarms/alarms.c b/pebble/apps/system/alarms/alarms.c
+index e6e8cf667..5dd8b00a6 100644
+--- a/pebble/apps/system/alarms/alarms.c
++++ b/pebble/apps/system/alarms/alarms.c
+@@ -273,7 +273,9 @@ static void prv_alarm_list_draw_row_callback(GContext *ctx, const Layer *cell_la
+                     true);
+   const char *enabled = node->info.enabled ? pbl_i18n_get("ON", data) : pbl_i18n_get("OFF", data);
+ 
+-  graphics_context_set_compositing_mode(ctx, GCompOpTint);
++  // Only luminance tinting keeps a clear tint clear: the plain one draws it black.
++  graphics_context_set_compositing_mode(ctx, node->info.is_smart ? GCompOpTint
++                                                                 : GCompOpTintLuminance);
+   // If the alarm is not smart, use the icon as spacing but don't render it.
+   // Otherwise if the alarm is smart draw according to the menu highlight.
+   graphics_context_set_tint_color(
 diff --git a/pebble/apps/system/health/card_view.c b/pebble/apps/system/health/card_view.c
 index 5fba71d96..ce59fbf67 100644
 --- a/pebble/apps/system/health/card_view.c
@@ -4163,10 +4178,10 @@ index 8275dc793..809743d5a 100644
      .type = PEBBLE_WORKOUT_EVENT,
      .workout = {
 diff --git a/pebble/services/alarms/alarm.c b/pebble/services/alarms/alarm.c
-index 78b015157..a7835c6f3 100644
+index 78b015157..7d64c1c1e 100644
 --- a/pebble/services/alarms/alarm.c
 +++ b/pebble/services/alarms/alarm.c
-@@ -416,6 +416,79 @@ static int prv_remove_untracked_alarm_pins(struct pbl_settings_file *file) {
+@@ -416,6 +416,147 @@ static int prv_remove_untracked_alarm_pins(struct pbl_settings_file *file) {
    return rv;
  }
  
@@ -4174,6 +4189,7 @@ index 78b015157..a7835c6f3 100644
 +// ----------------------------------------------------------------------------------------------
 +// Alarms for a host application (pebbleos_embed.h), to ring while the firmware isn't running.
 +
++#include <pbl_arch_posix.h>
 +#include <pebbleos_embed.h>
 +
 +static pbl_embed_alarms_cb s_embed_alarms_cb;
@@ -4241,12 +4257,79 @@ index 78b015157..a7835c6f3 100644
 +  s_embed_alarms_ctx = ctx;
 +  s_embed_alarms_cb = cb;
 +}
++
++//! An alarm to add, packed into a pointer.
++typedef union {
++  struct {
++    uint8_t hour;
++    uint8_t minute;
++    uint8_t days;
++    bool smart;
++  };
++  uint32_t bits;
++} EmbedNewAlarm;
++
++static void prv_embed_add_alarm(void *data) {
++  const EmbedNewAlarm new = {.bits = (uint32_t)(uintptr_t)data};
++  EmbedAlarms *list = pbl_zalloc_check(sizeof(EmbedAlarms));
++  alarm_for_each(prv_embed_collect, list);
++  int same = ALARM_INVALID_ID;
++  for (int i = 0; i < list->count; i++) {
++    const struct pbl_embed_alarm *a = &list->alarms[i];
++    if (a->hour == new.hour && a->minute == new.minute && a->days == new.days &&
++        a->smart == new.smart) {
++      same = a->id;
++      break;
++    }
++  }
++  pbl_free(list);
++  if (same != ALARM_INVALID_ID) {
++    alarm_set_enabled(same, true);
++    return;
++  }
++  if (!alarm_can_schedule()) {
++    PBL_LOG_ERR("No room for another alarm");
++    return;
++  }
++
++  bool days[PBL_DAY_PER_WEEK];
++  for (int i = 0; i < PBL_DAY_PER_WEEK; i++) {
++    days[i] = new.days & (1 << i);
++  }
++  const AlarmInfo info = {
++    .hour = new.hour,
++    .minute = new.minute,
++    .kind = new.days == 0      ? ALARM_KIND_JUST_ONCE
++            : new.days == 0x7f ? ALARM_KIND_EVERYDAY
++            : new.days == 0x3e ? ALARM_KIND_WEEKDAYS
++            : new.days == 0x41 ? ALARM_KIND_WEEKENDS
++                               : ALARM_KIND_CUSTOM,
++    .scheduled_days = &days,
++    .is_smart = new.smart,
++    .vibrate_enabled = true,
++  };
++  alarm_create(&info);
++}
++
++static void prv_embed_add_alarm_isr(void *data) {
++  (void)pbl_sys_work_call_from_isr(prv_embed_add_alarm, data);
++}
++
++void pbl_embed_add_alarm(int hour, int minute, uint8_t days, bool smart) {
++  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
++    return;
++  }
++  const EmbedNewAlarm new = {
++    .hour = (uint8_t)hour, .minute = (uint8_t)minute, .days = days & 0x7f, .smart = smart
++  };
++  pbl_posix_irq_run(prv_embed_add_alarm_isr, (void *)(uintptr_t)new.bits);
++}
 +#endif
 +
  // ----------------------------------------------------------------------------------------------
  //! Scans the all the configured alarms and re-adds them all.
  //! @return True if at least one alarm was found
-@@ -442,6 +515,9 @@ static bool prv_reload_alarms(struct pbl_settings_file *file) {
+@@ -442,6 +583,9 @@ static bool prv_reload_alarms(struct pbl_settings_file *file) {
    prv_persist_armed_alarm(file);
  
    timeline_event_refresh();
@@ -4256,6 +4339,16 @@ index 78b015157..a7835c6f3 100644
    return alarm_found;
  }
  
+@@ -598,6 +742,9 @@ static void prv_add_and_schedule_alarm(struct pbl_settings_file *file, Alarm *al
+   prv_check_and_schedule_alarm(file, alarm, true /* refresh */);
+   prv_persist_alarm(file, alarm);
+   prv_persist_armed_alarm(file);
++#ifdef CONFIG_POSIX_EMBEDDED
++  prv_embed_alarms_changed();
++#endif
+ }
+ 
+ // ----------------------------------------------------------------------------------------------
 diff --git a/pebble/services/blob_db/settings_blob_db.c b/pebble/services/blob_db/settings_blob_db.c
 index 28a25f706..76466a5d8 100644
 --- a/pebble/services/blob_db/settings_blob_db.c
@@ -5036,10 +5129,10 @@ index 000000000..88dedd6c4
 +  };
 +}
 diff --git a/pebble/services/notifications/do_not_disturb.c b/pebble/services/notifications/do_not_disturb.c
-index bc6167e90..0a7880ab8 100644
+index bc6167e90..4bc838da7 100644
 --- a/pebble/services/notifications/do_not_disturb.c
 +++ b/pebble/services/notifications/do_not_disturb.c
-@@ -280,6 +280,24 @@ void do_not_disturb_set_manually_enabled(bool enable) {
+@@ -280,6 +280,36 @@ void do_not_disturb_set_manually_enabled(bool enable) {
    prv_do_update();
  }
  
@@ -5059,21 +5152,36 @@ index bc6167e90..0a7880ab8 100644
 +void pbl_embed_set_do_not_disturb(bool enabled) {
 +  pbl_posix_irq_run(prv_embed_dnd_isr, enabled ? (void *)1 : nullptr);
 +}
++
++static void prv_embed_toggle_dnd([[maybe_unused]] void *data) {
++  do_not_disturb_set_manually_enabled(!do_not_disturb_is_active());
++}
++
++static void prv_embed_toggle_dnd_isr([[maybe_unused]] void *data) {
++  (void)pbl_sys_work_call_from_isr(prv_embed_toggle_dnd, nullptr);
++}
++
++void pbl_embed_toggle_do_not_disturb(void) {
++  pbl_posix_irq_run(prv_embed_toggle_dnd_isr, nullptr);
++}
 +#endif
 +
  void do_not_disturb_toggle_manually_enabled(ManualDNDFirstUseSource source) {
    FirstUseSource first_use_source = (FirstUseSource)source;
    if (!alerts_preferences_check_and_set_first_use_complete(first_use_source)) {
 diff --git a/pebble/services/vibe_pattern/service.c b/pebble/services/vibe_pattern/service.c
-index ab82b603a..2904fd278 100644
+index ab82b603a..246e86c6d 100644
 --- a/pebble/services/vibe_pattern/service.c
 +++ b/pebble/services/vibe_pattern/service.c
-@@ -396,6 +396,36 @@ PBL_SYSCALL(bool, sys_vibe_pattern_enqueue_step, (VAL, uint32_t, duration_ms), (
+@@ -396,6 +396,70 @@ PBL_SYSCALL(bool, sys_vibe_pattern_enqueue_step, (VAL, uint32_t, duration_ms), (
                                             on ? s_vibe_strength_default : VIBE_STRENGTH_OFF);
  }
  
 +#ifdef CONFIG_POSIX_EMBEDDED
++#include <pbl_arch_posix.h>
 +#include <pebbleos_embed.h>
++#include <pthread.h>
++#include <string.h>
 +
 +static pbl_embed_vibes_cb s_embed_vibes_cb;
 +static void *s_embed_vibes_ctx;
@@ -5100,12 +5208,43 @@ index ab82b603a..2904fd278 100644
 +  }
 +  s_embed_vibes_cb(durations, strengths, count, s_embed_vibes_ctx);
 +}
++
++static pthread_mutex_t s_embed_vibrate_lock = PTHREAD_MUTEX_INITIALIZER;
++static uint32_t s_embed_vibrate[PBL_EMBED_VIBRATE_MAX];
++static size_t s_embed_vibrate_count;
++
++static void prv_embed_vibrate([[maybe_unused]] void *data) {
++  uint32_t durations[PBL_EMBED_VIBRATE_MAX];
++  pthread_mutex_lock(&s_embed_vibrate_lock);
++  const size_t count = s_embed_vibrate_count;
++  memcpy(durations, s_embed_vibrate, count * sizeof(uint32_t));
++  s_embed_vibrate_count = 0;
++  pthread_mutex_unlock(&s_embed_vibrate_lock);
++  for (size_t i = 0; i < count; i++) {
++    sys_vibe_pattern_enqueue_step(durations[i], i % 2 == 0);
++  }
++  if (count > 0) {
++    sys_vibe_pattern_trigger_start();
++  }
++}
++
++static void prv_embed_vibrate_isr([[maybe_unused]] void *data) {
++  (void)pbl_sys_work_call_from_isr(prv_embed_vibrate, nullptr);
++}
++
++void pbl_embed_vibrate(const uint32_t *durations_ms, size_t count) {
++  pthread_mutex_lock(&s_embed_vibrate_lock);
++  s_embed_vibrate_count = PBL_MIN(count, (size_t)PBL_EMBED_VIBRATE_MAX);
++  memcpy(s_embed_vibrate, durations_ms, s_embed_vibrate_count * sizeof(uint32_t));
++  pthread_mutex_unlock(&s_embed_vibrate_lock);
++  pbl_posix_irq_run(prv_embed_vibrate_isr, nullptr);
++}
 +#endif
 +
  PBL_SYSCALL(void, sys_vibe_pattern_trigger_start) {
    pbl_mutex_lock(&s_vibe_pattern_mutex, PBL_FOREVER);
    if (s_vibe_queue_head == nullptr || s_pattern_in_progress) {
-@@ -422,6 +452,9 @@ PBL_SYSCALL(void, sys_vibe_pattern_trigger_start) {
+@@ -422,6 +486,9 @@ PBL_SYSCALL(void, sys_vibe_pattern_trigger_start) {
    }
  #endif
  
@@ -5453,10 +5592,10 @@ index 000000000..ca29232ad
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 000000000..4c58f6c24
+index 000000000..49b5152b0
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,246 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -5604,6 +5743,10 @@ index 000000000..4c58f6c24
 +typedef void (*pbl_embed_alarms_cb)(const struct pbl_embed_alarm *alarms, int count, void *ctx);
 +void pbl_embed_set_alarms_callback(pbl_embed_alarms_cb cb, void *ctx);
 +
++//! Sets an alarm: on the weekdays @p days, bit 0 Sunday, or once with 0. One like it that's there
++//! already is turned on instead. Only once PebbleOS is up.
++void pbl_embed_add_alarm(int hour, int minute, uint8_t days, bool smart);
++
 +//! Workout states.
 +enum pbl_embed_workout_state {
 +  PBL_EMBED_WORKOUT_STOPPED = 0,
@@ -5640,6 +5783,8 @@ index 000000000..4c58f6c24
 +
 +//! Turns Quiet Time on or off, as its manual toggle does.
 +void pbl_embed_set_do_not_disturb(bool enabled);
++//! Off if Quiet Time is on for any reason, on otherwise, as its button on the watch does.
++void pbl_embed_toggle_do_not_disturb(void);
 +
 +//! The buttons the window in front responds to, as bits by pbl_embed_button_id: Back always,
 +//! and every button on a watchface. Cheap enough to ask after every frame.
@@ -5651,6 +5796,11 @@ index 000000000..4c58f6c24
 +typedef void (*pbl_embed_vibes_cb)(const uint32_t *durations_ms, const int32_t *strengths,
 +                                   size_t count, void *ctx);
 +void pbl_embed_set_vibes_callback(pbl_embed_vibes_cb cb, void *ctx);
++
++//! Vibrates: @p count steps of @p durations_ms, on and off by turns. At most
++//! PBL_EMBED_VIBRATE_MAX of them. Only once PebbleOS is up.
++#define PBL_EMBED_VIBRATE_MAX 32
++void pbl_embed_vibrate(const uint32_t *durations_ms, size_t count);
 +
 +//! The size of Timeline Quick View, the bar PebbleOS shows over a watchface for an event.
 +void pbl_embed_quick_view_size(int *width, int *height);

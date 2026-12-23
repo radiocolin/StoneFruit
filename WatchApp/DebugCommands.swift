@@ -126,6 +126,12 @@ enum DebugCommands {
             let rest = line.dropFirst("notify ".count).split(separator: "|", maxSplits: 2).map(String.init)
             Notifications.post(on: engine.phone, title: rest.first ?? "Test",
                                subtitle: rest.count > 2 ? rest[1] : "Debug", body: rest.count > 1 ? rest[rest.count - 1] : "")
+        case "message":
+            // message {json}: as if from the iPhone. A `start` is in minutes from now.
+            guard var m = (try? JSONSerialization.jsonObject(with: Data(line.dropFirst("message ".count).utf8)))
+                as? [String: Any] else { break }
+            if let start = m[CompanionKeys.start] as? Double { m[CompanionKeys.start] = Date() + start * 60 }
+            print("debug: message -> \(CompanionReceiver.shared.handle(message: m))")
         case "snapshot":
             // snapshot calendar Title A,Title B: a complete snapshot from the iPhone, the events an
             // hour apart from an hour from now, under ids made from their titles.

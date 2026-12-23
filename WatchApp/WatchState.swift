@@ -31,7 +31,7 @@ final class WatchState {
     private(set) var apps: [String]?
     /// Their names, whether each is a watchface, and their versions, for the iPhone to list
     /// those it doesn't have.
-    private var appInfo: [[String: Any]] = []
+    private(set) var appInfo: [[String: Any]] = []
     /// The apps that come with StoneFruit, still to go on a new Pebble; the StoneFruit face
     /// last, which opens it.
     private var defaults: [URL] = []

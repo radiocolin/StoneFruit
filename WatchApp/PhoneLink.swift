@@ -52,6 +52,8 @@ final class PhoneLink: @unchecked Sendable {
     /// the app often arrives as it starts, before PebbleOS is up.
     private var pendingUntilOpen = Data()
     private static let pendingLimit = 256 * 1024
+    /// What waits for the session, which opens once PebbleOS is up.
+    private var workUntilOpen: [() -> Void] = []
     private var txFrames: [Data] = []        // control frames waiting (open/close)
     private var txInFlight: (seq: UInt8, payload: Data, consumed: Int)?
     private var txSeq: UInt8 = 0
@@ -147,6 +149,13 @@ final class PhoneLink: @unchecked Sendable {
             }
             self.txQueue.append(msg)
             self.pumpTx()
+        }
+    }
+
+    /// Runs this now if PebbleOS is up, or as soon as it is.
+    func whenOpen(_ work: @escaping () -> Void) {
+        queue.async {
+            if self.isOpen { work() } else { self.workUntilOpen.append(work) }
         }
     }
 
@@ -283,6 +292,8 @@ final class PhoneLink: @unchecked Sendable {
         txQueue.append(pendingUntilOpen)
         pendingUntilOpen.removeAll()
         pumpTx()
+        workUntilOpen.forEach { $0() }
+        workUntilOpen.removeAll()
         onSessionOpened?()
     }
 

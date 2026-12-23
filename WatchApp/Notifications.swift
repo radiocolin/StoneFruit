@@ -14,7 +14,7 @@ enum Notifications {
 
     private enum Attr: UInt8 {
         case title = 1, subtitle = 2, body = 3, tinyIcon = 4, smallIcon = 5, largeIcon = 6
-        case locationName = 11, lastUpdated = 14, weatherPinKind = 53
+        case locationName = 11, lastUpdated = 14, bgColor = 28, vibration = 49, weatherPinKind = 53
     }
 
     private enum DB: UInt8 { case pins = 1, reminders = 3, notifs = 4 }
@@ -26,16 +26,26 @@ enum Notifications {
 
     private static var token: UInt16 = 1
 
-    /// Shows a notification on the Pebble, as if it came from a phone.
+    /// Shows a notification on the Pebble, as if it came from a phone. Its `icon` is a
+    /// TimelineResourceId, its `color` a GColor8, and its `vibration`, instead of the one in
+    /// Settings, milliseconds on and off by turns.
     static func post(on phone: PhoneLink, title: String, subtitle: String?, body: String,
-                     icon: Icon = .generic) {
+                     icon: UInt32 = Icon.generic.rawValue, color: UInt8? = nil, vibration: [Int] = [],
+                     date: Date = Date()) {
         var attrs: [(Attr, Data)] = [(.title, Data(title.utf8.prefix(64)))]
         if let subtitle, !subtitle.isEmpty { attrs.append((.subtitle, Data(subtitle.utf8.prefix(64)))) }
         attrs.append((.body, Data(body.utf8.prefix(512))))
-        attrs.append((.tinyIcon, le32(icon.rawValue)))
+        attrs.append((.tinyIcon, le32(icon)))
+        if let color { attrs.append((.bgColor, Data([color]))) }
+        if !vibration.isEmpty {
+            // A Uint32List: a count in 16 bits, padding to 32, then the values.
+            var list = le32(UInt32(vibration.count))
+            vibration.forEach { list.append(le32(UInt32(clamping: $0))) }
+            attrs.append((.vibration, list))
+        }
         let dismiss = action(id: 0, type: 0x04, title: "Dismiss")
         let item = serialize(id: UUID(), parent: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)),
-                             time: Date(), duration: 0, type: .notification, flags: 0,
+                             time: date, duration: 0, type: .notification, flags: 0,
                              layout: .notification, attrs: attrs, actions: [dismiss])
         insert(on: phone, db: .notifs, key: item.key, value: item.value)
     }
@@ -44,12 +54,13 @@ enum Notifications {
     /// minutes before it starts. A to-do (from Reminders) has a Complete action, which the
     /// Pebble sends to the phone.
     static func pin(on phone: PhoneLink, id: UUID, title: String, location: String?, body: String?,
-                    start: Date, minutes: Int, allDay: Bool, alerts: [Int] = [], todo: Bool = false) {
-        let icon = todo ? Icon.reminder : Icon.calendar
+                    start: Date, minutes: Int, allDay: Bool, alerts: [Int] = [], todo: Bool = false,
+                    icon: UInt32? = nil) {
+        let icon = icon ?? (todo ? Icon.reminder : Icon.calendar).rawValue
         var attrs: [(Attr, Data)] = [(.title, Data(title.utf8.prefix(64)))]
         if let location, !location.isEmpty { attrs.append((.locationName, Data(location.utf8.prefix(64)))) }
         if let body, !body.isEmpty { attrs.append((.body, Data(body.utf8.prefix(256)))) }
-        attrs.append((.tinyIcon, le32(icon.rawValue)))
+        attrs.append((.tinyIcon, le32(icon)))
         // Flags: visible, all day.
         let flags: UInt8 = 0x01 | (allDay ? 0x04 : 0)
         let actions = todo ? [action(id: 1, type: 0x10, title: "Complete")] : []
@@ -72,7 +83,7 @@ enum Notifications {
             guard at > Date() else { continue }
             var rattrs: [(Attr, Data)] = [(.title, Data(title.utf8.prefix(64)))]
             if let location, !location.isEmpty { rattrs.append((.locationName, Data(location.utf8.prefix(64)))) }
-            rattrs.append((.tinyIcon, le32(icon.rawValue)))
+            rattrs.append((.tinyIcon, le32(icon)))
             let reminder = serialize(id: rid, parent: id, time: at,
                                      duration: 0, type: .reminder, flags: 0, layout: .reminder, attrs: rattrs,
                                      actions: [action(id: 0, type: 0x04, title: "Dismiss")] + actions)

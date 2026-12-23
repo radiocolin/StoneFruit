@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import PebbleOS
 import WatchConnectivity
 
 /// Receives what the iPhone companion sends over WatchConnectivity: .pbw apps
@@ -121,7 +122,8 @@ final class CompanionReceiver: NSObject {
                           minutes: message[CompanionKeys.minutes] as? Int ?? 0,
                           allDay: message[CompanionKeys.allDay] as? Bool ?? false,
                           alerts: message[CompanionKeys.alerts] as? [Int] ?? [],
-                          todo: message[CompanionKeys.todo] as? Bool ?? false)
+                          todo: message[CompanionKeys.todo] as? Bool ?? false,
+                          icon: (message[CompanionKeys.icon] as? Int).map(UInt32.init(clamping:)))
     }
 
     fileprivate func installPBW(at url: URL, name: String) {
@@ -143,8 +145,34 @@ final class CompanionReceiver: NSObject {
             let title = message[CompanionKeys.title] as? String ?? "iPhone"
             let body = message[CompanionKeys.body] as? String ?? ""
             let subtitle = message[CompanionKeys.subtitle] as? String
-            Notifications.post(on: PebbleEngine.shared.phone, title: title, subtitle: subtitle, body: body)
+            Notifications.post(on: PebbleEngine.shared.phone, title: title, subtitle: subtitle, body: body,
+                               icon: (message[CompanionKeys.icon] as? Int).map(UInt32.init(clamping:))
+                                   ?? Notifications.Icon.generic.rawValue,
+                               color: (message[CompanionKeys.color] as? Int).map(UInt8.init(clamping:)),
+                               vibration: message[CompanionKeys.vibration] as? [Int] ?? [],
+                               date: message[CompanionKeys.date] as? Date ?? Date())
             lastEvent = "Notification: \(title)"
+            return ["ok": true]
+        case CompanionKeys.quietTime:
+            let change = message[CompanionKeys.value] as? String
+            PebbleEngine.shared.phone.whenOpen {
+                if change == "toggle" {
+                    pbl_embed_toggle_do_not_disturb()
+                } else {
+                    pbl_embed_set_do_not_disturb(change == "on")
+                }
+            }
+            return ["ok": true]
+        case CompanionKeys.alarm:
+            guard let hour = message[CompanionKeys.hour] as? Int,
+                  let minute = message[CompanionKeys.minutes] as? Int else { return ["ok": false] }
+            let days = UInt8(clamping: message[CompanionKeys.days] as? Int ?? 0)
+            let smart = message[CompanionKeys.smart] as? Bool ?? false
+            PebbleEngine.shared.phone.whenOpen { pbl_embed_add_alarm(Int32(hour), Int32(minute), days, smart) }
+            return ["ok": true]
+        case CompanionKeys.vibrate:
+            let durations = (message[CompanionKeys.vibration] as? [Int] ?? []).map { UInt32(clamping: $0) }
+            PebbleEngine.shared.phone.whenOpen { pbl_embed_vibrate(durations, durations.count) }
             return ["ok": true]
         case CompanionKeys.pin:
             addPin(message)

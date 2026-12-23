@@ -18,6 +18,20 @@ enum CompanionKeys {
 
     // Kinds
     static let notification = "notification"
+    /// In a notification or a pin: its `icon`, a TimelineResourceId. In a notification: its
+    /// `color`, a GColor8, and `vibration`, milliseconds on and off by turns.
+    static let icon = "icon"
+    static let color = "color"
+    static let vibration = "vibration"
+    /// Quiet Time, from Shortcuts: `value` is `on`, `off` or `toggle`.
+    static let quietTime = "quietTime"
+    /// An alarm to set, from Shortcuts: `hour`, `minutes`, `days` (bit 0 Sunday, 0 for once), `smart`.
+    static let alarm = "alarm"
+    static let hour = "hour"
+    static let days = "days"
+    static let smart = "smart"
+    /// Vibrates the Pebble with a `vibration`.
+    static let vibrate = "vibrate"
     static let pin = "pin"
     /// Several pins at once: `pins`, an array of pin dictionaries.
     static let pins = "pins"
