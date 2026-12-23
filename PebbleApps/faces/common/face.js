@@ -326,12 +326,12 @@ function configURL() {
     'input[type=checkbox]:checked{background:#34c759}' +
     'input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 2px 4px #0003}' +
     'input[type=checkbox]:checked::after{left:22px}' +
-    'p.credit{margin:10px 16px;font-size:13px}p.credit a{color:var(--dim)}' +
+    'p.credit{margin:10px 16px;font-size:13px}p.credit,p.credit a{color:var(--dim)}' +
     'p.note{color:var(--dim);font-size:13px;margin:-6px 16px 10px}' +
     'button{display:block;width:100%;margin-top:28px;padding:14px;border:0;border-radius:12px;background:var(--tint);color:#fff;font:600 17px -apple-system,system-ui}' +
     '</style></head><body><h1>' + esc(FACE.name) + '</h1>' + rows +
     // Open-Meteo's licence asks for this link.
-    (FACE.tides ? '<p class="credit"><a href="https://open-meteo.com/">Tides by Open-Meteo.com</a></p>' : '') +
+    (FACE.tides ? '<p class="credit">Tides by <a href="https://tidesandcurrents.noaa.gov/">NOAA</a> and <a href="https://open-meteo.com/">Open-Meteo.com</a></p>' : '') +
     '<button id="save">Save</button><script>' +
     'document.getElementById("save").onclick=function(){var o={};' +
     'document.querySelectorAll("[data-key]").forEach(function(e){o[e.dataset.key]=e.type==="checkbox"?(e.checked?1:0):isNaN(e.value)?e.value:parseInt(e.value,10)});' +
