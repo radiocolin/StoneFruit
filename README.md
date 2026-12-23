@@ -30,6 +30,11 @@ health data, music and HomeKit.
 <img src="docs/screens/phone-watch.png" width="150">
 </p>
 
+StoneFruit draws the Pebble's own fonts, icons and shapes at about the Apple Watch's resolution
+instead of enlarging the Pebble's screen. Letters and lines are fitted to the watch's pixels, and
+the dot patterns that stand in for shades on a Pebble become the shades themselves. Pebble apps and
+watchfaces get this without any changes.
+
 The Pebble's buttons sit along the edges of the watch's screen, and the Digital Crown scrolls.
 Where Apple has a better service than the Pebble did, StoneFruit uses it: weather comes from
 WeatherKit, for the Pebble's own Weather app and for watchfaces that read Pebble's weather plugin,
@@ -38,6 +43,14 @@ weather are on the timeline. When a Pebble app
 asks for dictation, watchOS opens its own dictation, Scribble and keyboard instead. In Low Power
 Mode, watchfaces update once a minute rather than every second. When the iPhone is out of reach, the watch runs
 Pebble apps' JavaScript itself, over its own Wi-Fi or cellular connection.
+
+The Pebble's Music app shows and controls what plays in Apple Music on the iPhone, once Music controls
+is on in the Watch tab. It shows the album cover, which comes from Music, or from the iTunes Store
+when Music doesn't have it. Album art in Pebble Settings turns the cover off.
+
+The Pebble's vibrations play as Apple Watch haptics. While your wrist is down, watchOS doesn't let
+apps play their own, so StoneFruit uses the standard notification alert instead, which needs
+notifications to be allowed.
 
 StoneFruit adds actions to Shortcuts on the iPhone and the watch. They send the Pebble a notification
 with the icon, color and vibration you choose, turn Quiet Time on or off, change the watchface, open
@@ -93,7 +106,8 @@ gets a fix later.
 
 Like any watchOS app, StoneFruit only runs while it's in front, so set *Return to Clock* to
 StoneFruit to keep it there. iOS doesn't let apps read other apps' notifications, so the watch
-only gets notifications StoneFruit sends itself. Many older Pebble apps depend on web services
+only gets notifications StoneFruit sends itself. Nor does it let them see what other music apps play,
+so the Pebble's Music app only follows Apple Music. Many older Pebble apps depend on web services
 that no longer exist.
 
 ## License
