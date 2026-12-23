@@ -5849,10 +5849,10 @@ index 000000000..49b5152b0
 +#endif
 diff --git a/soc/native/posix/embed/sharp.c b/soc/native/posix/embed/sharp.c
 new file mode 100644
-index 000000000..dd3620505
+index 000000000..aa6d441b8
 --- /dev/null
 +++ b/soc/native/posix/embed/sharp.c
-@@ -0,0 +1,1869 @@
+@@ -0,0 +1,1932 @@
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
 +// The sharp canvas (sharp.h), drawn with CoreGraphics and CoreText.
@@ -6044,6 +6044,53 @@ index 000000000..dd3620505
 +  }
 +}
 +
++//! How many pixels of the 5 by 5 around one are like it, itself included.
++static int prv_like(const uint8_t *c, int stride, int w, int h, int x, int y) {
++  const uint8_t e = c[y * stride + x];
++  int like = 0;
++  for (int j = MAX(0, y - 2); j <= MIN(h - 1, y + 2); j++) {
++    for (int i = MAX(0, x - 2); i <= MIN(w - 1, x + 2); i++) {
++      like += c[j * stride + i] == e;
++    }
++  }
++  return like;
++}
++
++//! Whether a pixel is on a thin line: few around are like it, but from one to the next they go on
++//! further than the dots at the edge of a pattern do.
++static bool prv_on_line(const uint8_t *c, int stride, int w, int h, int x, int y) {
++  enum { FAR = 8, SIDE = 2 * FAR + 1 };
++  if (prv_like(c, stride, w, h, x, y) > 7) {
++    return false;
++  }
++  const uint8_t e = c[y * stride + x];
++  bool seen[SIDE][SIDE] = {};
++  int8_t queue[SIDE * SIDE][2];
++  int n = 1;
++  queue[0][0] = queue[0][1] = 0;
++  seen[FAR][FAR] = true;
++  for (int k = 0; k < n; k++) {
++    for (int dy = queue[k][1] - 1; dy <= queue[k][1] + 1; dy++) {
++      for (int dx = queue[k][0] - 1; dx <= queue[k][0] + 1; dx++) {
++        if (x + dx < 0 || y + dy < 0 || x + dx >= w || y + dy >= h ||
++            seen[dy + FAR][dx + FAR] || c[(y + dy) * stride + x + dx] != e) {
++          continue;
++        }
++        seen[dy + FAR][dx + FAR] = true;
++        if (prv_like(c, stride, w, h, x + dx, y + dy) > 7) {
++          continue; // the middle of a pattern
++        }
++        if (abs(dx) == FAR || abs(dy) == FAR) {
++          return true;
++        }
++        queue[n][0] = (int8_t)dx;
++        queue[n++][1] = (int8_t)dy;
++      }
++    }
++  }
++  return false;
++}
++
 +//! Gives the dithered parts of a picture, whose colors are @p c, the shades they stand for.
 +static void prv_undither(const uint8_t *c, int stride, int w, int h, uint32_t *px) {
 +  if (w < 6 || h < 6) {
@@ -6071,7 +6118,8 @@ index 000000000..dd3620505
 +      // At the edge of something else, some of what is around it is that.
 +      const bool *step = s_step[e & 63];
 +      if (step[row[x - 1] & 63] + step[row[x + 1] & 63] + step[row[x - stride] & 63] +
-+              step[row[x + stride] & 63] >= 2) {
++              step[row[x + stride] & 63] >= 2 &&
++          !prv_on_line(c, stride, w, h, x, y)) {
 +        alone[y * w + x] = 1;
 +        any = true;
 +      }
@@ -6080,9 +6128,11 @@ index 000000000..dd3620505
 +  if (!any) {
 +    return;
 +  }
-+  static const int8_t s_near[][2] = {{1, 1}, {-1, 1}, {1, -1}, {-1, -1}, {2, 0}, {-2, 0}, {0, 2},
-+                                     {0, -2}, {2, 2}, {-2, 2}, {2, -2}, {-2, -2}, {4, 0}, {-4, 0},
-+                                     {0, 4}, {0, -4}};
++  // Along a diagonal, along the other, across, and up and down
++  static const int8_t s_near[4][4][2] = {{{1, 1}, {-1, -1}, {2, 2}, {-2, -2}},
++                                         {{-1, 1}, {1, -1}, {-2, 2}, {2, -2}},
++                                         {{2, 0}, {-2, 0}, {4, 0}, {-4, 0}},
++                                         {{0, 2}, {0, -2}, {0, 4}, {0, -4}}};
 +  memset(mask, 0, len);
 +  any = false;
 +  for (int y = 1; y < h - 1; y++) {
@@ -6091,12 +6141,17 @@ index 000000000..dd3620505
 +        continue;
 +      }
 +      const uint8_t e = c[y * stride + x];
-+      int like = 0;
-+      for (size_t k = 0; k < sizeof(s_near) / sizeof(s_near[0]) && like < 2; k++) {
-+        const int i = x + s_near[k][0], j = y + s_near[k][1];
-+        like += i >= 0 && j >= 0 && i < w && j < h && alone[j * w + i] && c[j * stride + i] == e;
++      // In one direction only, they may be a dotted line.
++      int directions = 0, like = 0;
++      for (int k = 0; k < 4; k++) {
++        const int before = like;
++        for (int q = 0; q < 4; q++) {
++          const int i = x + s_near[k][q][0], j = y + s_near[k][q][1];
++          like += i >= 0 && j >= 0 && i < w && j < h && alone[j * w + i] && c[j * stride + i] == e;
++        }
++        directions += like > before;
 +      }
-+      if (like < 2) {
++      if (like < 2 || directions < 2) {
 +        continue;
 +      }
 +      any = true;
@@ -6114,6 +6169,14 @@ index 000000000..dd3620505
 +  }
 +  if (!any) {
 +    return;
++  }
++  // Lines through a pattern stay.
++  for (int y = 0; y < h; y++) {
++    for (int x = 0; x < w; x++) {
++      if (mask[y * w + x] && prv_on_line(c, stride, w, h, x, y)) {
++        mask[y * w + x] = 0;
++      }
++    }
 +  }
 +  // Over 4 by 4 pixels, centered: a whole pattern, wherever it begins
 +  static const uint8_t s_weight[5] = {1, 2, 2, 2, 1};
@@ -6147,7 +6210,7 @@ index 000000000..dd3620505
 +      const size_t at = (size_t)y * w + x;
 +      const uint8_t *e = &c[y * stride + x];
 +      if (mask[at] || *e < 0xc0 || e[-1] == *e || e[1] == *e || e[-stride] == *e ||
-+          e[stride] == *e) {
++          e[stride] == *e || prv_on_line(c, stride, w, h, x, y)) {
 +        continue;
 +      }
 +      uint32_t r = 0, g = 0, b = 0, sum = 0, shaded = 0;
@@ -6165,7 +6228,7 @@ index 000000000..dd3620505
 +          }
 +        }
 +      }
-+      if (shaded >= 2) {
++      if (shaded > 0) {
 +        out[at] = 0xff000000u | (r / sum) << 16 | (g / sum) << 8 | (b / sum);
 +      }
 +    }
