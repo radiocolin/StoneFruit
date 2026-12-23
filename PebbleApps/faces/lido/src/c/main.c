@@ -18,11 +18,7 @@ static bool s_estimated;
 // The sea level at a time: the phone's forecast, else a guess from the moon.
 static int prv_level(time_t t) {
   int cm;
-  if (face_tide_at(t, &cm)) return cm;
-  double d = astro_days(t);
-  AstroPos moon = astro_moon(d);
-  double h = astro_lst(d, face_lon()) - moon.ra;
-  return (int)(100 * astro_cos(2 * h));
+  return face_tide_at(t, &cm) ? cm : face_tide_guess(t);
 }
 
 typedef struct {

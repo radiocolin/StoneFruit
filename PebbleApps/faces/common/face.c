@@ -636,3 +636,9 @@ bool face_tide_at(time_t t, int *cm) {
   *cm = face_tide.level[i] + (face_tide.level[i + 1] - face_tide.level[i]) * f / 3600;
   return true;
 }
+
+int face_tide_guess(time_t t) {
+  double d = astro_days(t);
+  double h = astro_lst(d, face_lon()) - astro_moon(d).ra;
+  return (int)(100 * astro_cos(2 * h));
+}

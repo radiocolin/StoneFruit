@@ -182,3 +182,5 @@ typedef struct {
 extern FaceTide face_tide;
 // The sea level at a time, in cm; false without tide data for then.
 bool face_tide_at(time_t t, int *cm);
+// A guess at it from the moon, for where there's no data: high with the moon overhead or underfoot.
+int face_tide_guess(time_t t);

@@ -225,12 +225,13 @@ static void prv_tide_pixel(GBitmapDataRowInfo *row, int x, int r, int32_t angle)
 
 static void prv_tide(time_t now) {
   int cm[TIDE_STEPS + 1], lo = 100000, hi = -100000;
+  // Without the phone's sea levels, as inland, a guess from the moon.
+  bool known = face_tide_at(now, &cm[0]);
   for (int i = 0; i <= TIDE_STEPS; i++) {
+    time_t t = now + i * (43200 / TIDE_STEPS);
+    if (!known) cm[i] = face_tide_guess(t);
     // Past the last hour known, as it was then.
-    if (!face_tide_at(now + i * (43200 / TIDE_STEPS), &cm[i])) {
-      if (!i) return;
-      cm[i] = cm[i - 1];
-    }
+    else if (!face_tide_at(t, &cm[i])) cm[i] = cm[i - 1];
     if (cm[i] < lo) lo = cm[i];
     if (cm[i] > hi) hi = cm[i];
   }
