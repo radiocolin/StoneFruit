@@ -5865,10 +5865,10 @@ index 000000000..49b5152b0
 +#endif
 diff --git a/soc/native/posix/embed/sharp.c b/soc/native/posix/embed/sharp.c
 new file mode 100644
-index 000000000..d373b8a0f
+index 000000000..94da2e8bf
 --- /dev/null
 +++ b/soc/native/posix/embed/sharp.c
-@@ -0,0 +1,1945 @@
+@@ -0,0 +1,1946 @@
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
 +// The sharp canvas (sharp.h), drawn with CoreGraphics and CoreText.
@@ -6170,7 +6170,7 @@ index 000000000..d373b8a0f
 +      if (like < 2 || directions < 2) {
 +        continue;
 +      }
-+      // A small mark with soft edges has a few such dots too, but close together.
++      // A small or thin mark with soft edges has a few such dots too, but close together.
 +      int left = x, right = x, top = y, bottom = y;
 +      for (int j = MAX(0, y - 4); j <= MIN(h - 1, y + 4); j++) {
 +        for (int i = MAX(0, x - 4); i <= MIN(w - 1, x + 4); i++) {
@@ -6182,7 +6182,8 @@ index 000000000..d373b8a0f
 +          }
 +        }
 +      }
-+      if (right - left < 5 && bottom - top < 5) {
++      const int across = right - left, down = bottom - top;
++      if (MAX(across, down) < 5 || MIN(across, down) < 3) {
 +        continue;
 +      }
 +      any = true;

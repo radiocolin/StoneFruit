@@ -1,6 +1,6 @@
 StoneFruit
 
-- New watchface: Meridian. Inside the minutes, its dial is your next 12 hours, clockwise from the hour hand: the teal band is the tide, blue blocks are each hour's chance of rain, grey arcs are when you're busy, and the hour dots have the temperature's colour and are smaller at night. The hub is tonight's moon, the dots trail tails in the wind, and steps run up the minute hand. Turn any of it off in its settings.
+- New watchface: Meridian. Its dial is the shape of the screen, and fills it. Inside the minutes, it is your next 12 hours, clockwise from the hour hand: the teal band is the tide, blue blocks are each hour's chance of rain, grey arcs are when you're busy, and the hour dots have the temperature's colour and are smaller at night. The hub is tonight's moon, the dots trail tails in the wind, and steps run up the minute hand. Turn any of it off in its settings.
 - The timeline shows each day's sunrise and sunset with the weather, for today and the next two days. Turn it off with "Weather on timeline" in the Apple Watch settings.
 - Watchface Complications, in the Watch tab, is one list of what you like to see. Watchfaces made for it show the first few. It appears once you have such a watchface.
 - Watchfaces can show pictures of the weather.
@@ -13,8 +13,13 @@ StoneFruit
 - Fixed: the date was cut off on Lido and Orrery, and Orrery's time ran into it from 10:00 to 12:59.
 - Most Loved in the store opens with the most loved first.
 - Fixed: weather could take minutes to appear when the watch was away from the iPhone.
+- The Pebble's Music app shows the album cover. Turn it off with "Album art" in Pebble Settings.
+- Fixed: the Pebble's Music app could miss what plays on the iPhone.
+- Fixed: the Pebble's vibrations were lost while your wrist was down.
 
 Please try:
+- Play something in Apple Music with "Music controls" on, and open Music on the Pebble. It should show the song and its cover, and follow when the song changes.
+- Send the Pebble a notification from Shortcuts with your wrist down. The watch should tap you.
 - Use Meridian for a day. The grey arcs should match your calendar, without all-day events or ones marked Free.
 - Meridian shows the first two of your Watchface Complications in the middle of its dial. Pick something else for Top or Bottom in its Settings, and it should show that instead.
 - Tides on Meridian and Lido now come from NOAA where it has a station nearby, tidal rivers included. Elsewhere they're from the marine forecast, or estimated from the moon. Check them against a local tide table.

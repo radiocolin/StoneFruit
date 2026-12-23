@@ -1,4 +1,4 @@
-// Meridian: an analog dial that is also the next twelve hours. The hour hand is now, and going
+// Meridian: an analog dial the shape of the screen that is also the next twelve hours. The hour hand is now, and going
 // clockwise from it each place inside the minutes is what that hour will bring: a dim teal band
 // swells with the tide, a block of blue for each hour is its chance of rain, grey arcs are when
 // you're busy, and the hours' dots have the colour of the temperature and shrink at night. The
@@ -12,7 +12,12 @@
 
 #define CX 100
 #define CY 114
-#define R 84  // inside the sides the watch shows
+// The dial is a rectangle with round corners, inside the sides the watch shows. Bands follow its
+// edge, so where they are is given as in a round dial of radius R: R is the edge, less is inside.
+#define HALF_W 95
+#define HALF_H 111
+#define CORNER 62
+#define R 84
 #define PX 256  // lengths are in 256ths of a pixel
 #define PXF(x) ((int)((x) * PX))
 
@@ -58,6 +63,7 @@ static struct {
 
 static GBitmap *s_fb;
 static GPoint s_c;
+static int s_half_h = HALF_H;
 
 static int prv_clamp(int v) { return v < 0 ? 0 : v > PX ? PX : v; }
 
@@ -118,18 +124,36 @@ static void prv_bar(int ox, int oy, int32_t angle, int from, int to, int half, b
 
 static void prv_disc(int radius, uint8_t color) { prv_bar(0, 0, 0, 0, 0, radius, true, color); }
 
-// Calls for each pixel between two distances from the centre, with its own and its angle.
-typedef void (*RingPixel)(GBitmapDataRowInfo *row, int x, int r, int32_t angle);
+// Where a point is between the middle and the edge of the dial, as a radius.
+static int prv_radius(int x, int y) {
+  int qx = abs(x) - PXF(HALF_W - CORNER), qy = abs(y) - (s_half_h - CORNER) * PX;
+  int d = qx > 0 && qy > 0 ? prv_sqrt((uint32_t)(qx * qx + qy * qy)) : qx > qy ? qx : qy;
+  return d - PXF(CORNER) + PXF(R);
+}
+
+// How far from the centre a radius is at an angle.
+static int prv_reach(int32_t angle, int radius) {
+  int s = sin_lookup(angle) / 4, c = cos_lookup(angle) / 4;
+  int from = 0, to = PXF(HALF_W + HALF_H);
+  while (to - from > 4) {
+    int middle = (from + to) / 2;
+    if (prv_radius(s * (middle / 4) / 4096, c * (middle / 4) / 4096) < radius) from = middle;
+    else to = middle;
+  }
+  return from;
+}
+
+// Calls for each pixel between two radii, with its own, its distance from the centre and its angle.
+typedef void (*RingPixel)(GBitmapDataRowInfo *row, int x, int r, int dist, int32_t angle);
 static void prv_ring(int inner, int outer, RingPixel pixel) {
   int height = gbitmap_get_bounds(s_fb).size.h;
-  int in2 = inner * inner, out2 = outer * outer;
-  for (int y = -outer; y <= outer; y++) {
+  for (int y = -s_half_h; y <= s_half_h; y++) {
     if (s_c.y + y < 0 || s_c.y + y >= height) continue;
     GBitmapDataRowInfo row = gbitmap_get_data_row_info(s_fb, s_c.y + y);
-    for (int x = -outer; x <= outer; x++) {
-      int d2 = x * x + y * y;
-      if (d2 < in2 || d2 > out2) continue;
-      pixel(&row, s_c.x + x, prv_sqrt((uint32_t)d2 << 16), atan2_lookup(x * 64, -y * 64) & 0xFFFF);
+    for (int x = -HALF_W; x <= HALF_W; x++) {
+      int r = prv_radius(x * PX, y * PX);
+      if (r < inner * PX || r > outer * PX) continue;
+      pixel(&row, s_c.x + x, r, prv_sqrt((uint32_t)(x * x + y * y) << 16), atan2_lookup(x * 64, -y * 64) & 0xFFFF);
     }
   }
 }
@@ -152,7 +176,8 @@ static uint8_t prv_temp_color(int16_t temp) {
 static void prv_ticks(void) {
   for (int i = 0; i < TICKS; i++) {
     bool hour = i % 5 == 0;
-    prv_bar(0, 0, TRIG_MAX_ANGLE * i / TICKS, PXF(hour ? 77 : 79), PXF(83), i == 0 ? PXF(2) : hour ? PXF(1.3) : PXF(0.8), false,
+    int32_t a = TRIG_MAX_ANGLE * i / TICKS;
+    prv_bar(0, 0, a, prv_reach(a, PXF(hour ? 75 : 78)), prv_reach(a, PXF(83)), i == 0 ? PXF(2.2) : hour ? PXF(1.5) : PXF(0.8), false,
             hour ? GColorWhiteARGB8 : GColorLightGrayARGB8);
   }
 }
@@ -161,7 +186,7 @@ static void prv_ticks(void) {
 static int prv_along(int32_t seconds, int r) { return seconds * r / 6875; }
 
 static time_t s_now;
-static void prv_rain_pixel(GBitmapDataRowInfo *row, int x, int r, int32_t angle) {
+static void prv_rain_pixel(GBitmapDataRowInfo *row, int x, int r, int dist, int32_t angle) {
   int32_t ahead = ((angle - s_hour_angle) & 0xFFFF) * 675 / 1024;
   if (ahead > AHEAD) return;
   int32_t into = s_now + ahead - face_weather.hourly_start;
@@ -170,8 +195,8 @@ static void prv_rain_pixel(GBitmapDataRowInfo *row, int x, int r, int32_t angle)
   int chance = face_weather.hourly_precip[h < FACE_HOURS ? h : FACE_HOURS - 1];
   if (chance < 10) return;
   // A pixel between one hour and the next.
-  int edge = prv_along(part < 1800 ? part : 3600 - part, r) - PX / 2;
-  int end = prv_along(ahead < AHEAD - ahead ? ahead : AHEAD - ahead, r);
+  int edge = prv_along(part < 1800 ? part : 3600 - part, dist) - PX / 2;
+  int end = prv_along(ahead < AHEAD - ahead ? ahead : AHEAD - ahead, dist);
   int side = prv_clamp((edge < end ? edge : end) + PX / 2);
   int outer = PXF(53.5) + chance * PXF(5.5) / 100;
   prv_blend(row, x, GColorBlueMoonARGB8, side * prv_clamp(outer - r + PX / 2) / PX * prv_clamp(r - PXF(52.3) + PX / 2) / PX);
@@ -184,7 +209,7 @@ static void prv_rain(time_t now) {
 }
 
 static int32_t s_arc_from, s_arc_span;
-static void prv_busy_pixel(GBitmapDataRowInfo *row, int x, int r, int32_t angle) {
+static void prv_busy_pixel(GBitmapDataRowInfo *row, int x, int r, int dist, int32_t angle) {
   int32_t in = (angle - s_arc_from) & 0xFFFF;
   // How far inside the arc's nearer end, along it: 2 pi / 65536 a step, and half a pixel's gap.
   int32_t end = in < s_arc_span - in ? in : s_arc_span - in;
@@ -194,7 +219,7 @@ static void prv_busy_pixel(GBitmapDataRowInfo *row, int x, int r, int32_t angle)
   }
   if (end > 2000) end = 2000;
   if (end < -2000) return;
-  int cover = prv_clamp(end * (r / 16) / 652 - PX / 4);
+  int cover = prv_clamp(end * (dist / 16) / 652 - PX / 4);
   int radial = prv_clamp(PXF(1.6) - abs(r - PXF(63)) + PX / 2);
   prv_blend(row, x, GColorLightGrayARGB8, cover * radial / PX);
 }
@@ -212,7 +237,7 @@ static void prv_busy(time_t now) {
 }
 
 static int16_t s_tide[TIDE_STEPS + 1];  // the band's outer edge
-static void prv_tide_pixel(GBitmapDataRowInfo *row, int x, int r, int32_t angle) {
+static void prv_tide_pixel(GBitmapDataRowInfo *row, int x, int r, int dist, int32_t angle) {
   int32_t ahead = ((angle - s_hour_angle) & 0xFFFF) * 675 / 1024;
   if (ahead > AHEAD) return;
   int32_t at = ahead * TIDE_STEPS;
@@ -243,11 +268,12 @@ static void prv_tide(time_t now) {
 }
 
 // The hours: a dot each, with a tail pointing where the wind goes.
-#define DOTS 70
+#define DOTS 69
 static void prv_dot(int h, int *x, int *y) {
   int32_t a = TRIG_MAX_ANGLE * h / 12;
-  *x = sin_lookup(a) / 4 * DOTS / 64;
-  *y = -cos_lookup(a) / 4 * DOTS / 64;
+  int reach = prv_reach(a, PXF(DOTS));
+  *x = sin_lookup(a) / 4 * (reach / 4) / 4096;
+  *y = -cos_lookup(a) / 4 * (reach / 4) / 4096;
 }
 
 static void prv_tails(void) {
@@ -362,38 +388,49 @@ static void prv_icon(GContext *ctx, GPoint p, int icon, int size) {
 }
 
 static void prv_comp(GContext *ctx, int i, time_t now) {
+  // Inside the bands, less room with Quick View.
+  int side = i ? 1 : -1, room = s_half_h - (R - 40);
+  bool large = room > 60;
+  const char *big = large ? FONT_KEY_GOTHIC_24_BOLD : FONT_KEY_GOTHIC_18_BOLD;
+  const char *small = large ? FONT_KEY_GOTHIC_18_BOLD : FONT_KEY_GOTHIC_14_BOLD;
+  int half = large ? 15 : 12;
+#define TEXT_AT(middle) GRect(s_c.x - 42, (middle) - half, 84, 2 * half + 2)
   if (s_comps[i].icon == ICON_DATE) {
     char day[12], date[16];
     struct tm tm = *localtime(&now);
     strftime(day, sizeof(day), "%a", &tm);
     snprintf(date, sizeof(date), "%s %d", day, tm.tm_mday);
-    face_text_fit(ctx, date, FONT_KEY_GOTHIC_18_BOLD, FONT_KEY_GOTHIC_14_BOLD,
-                  GRect(s_c.x - 28, s_c.y + (i ? 1 : -1) * 22 - 12, 56, 20), GTextAlignmentCenter, GColorWhite);
+    face_text_fit(ctx, date, big, small, TEXT_AT(s_c.y + side * room / 2), GTextAlignmentCenter, GColorWhite);
     return;
   }
   // Old news is no news.
   if (!s_comps[i].updated || now - s_comps[i].updated > 2 * 3600) return;
-  int side = i ? 1 : -1;
   const char *text = s_comps[i].text;
   if (!text[0]) {
-    prv_icon(ctx, GPoint(s_c.x, s_c.y + side * 23), s_comps[i].icon, 22);
+    prv_icon(ctx, GPoint(s_c.x, s_c.y + side * room / 2), s_comps[i].icon, large ? 28 : 22);
     return;
   }
   bool icon = s_comps[i].icon != 0;
-  int middle = s_c.y + side * (icon ? 18 : 22);
-  if (icon) prv_icon(ctx, GPoint(s_c.x, s_c.y + side * 31), s_comps[i].icon, 16);
-  // Numbers fit at 18, as small as reads at a glance. Names go smaller before they're cut short.
-  face_text_fit(ctx, text, FONT_KEY_GOTHIC_18_BOLD, FONT_KEY_GOTHIC_14_BOLD, GRect(s_c.x - 28, middle - 12, 56, 20),
-                GTextAlignmentCenter, GColorWhite);
+  int middle = s_c.y + side * (icon ? room * 42 / 100 : room / 2);
+  if (icon) prv_icon(ctx, GPoint(s_c.x, s_c.y + side * room * 3 / 4), s_comps[i].icon, large ? 20 : 16);
+  // Names go smaller before they're cut short.
+  if (graphics_text_layout_get_content_size(text, fonts_get_system_font(small), GRect(0, 0, 400, 40),
+                                            GTextOverflowModeFill, GTextAlignmentLeft).w > 84) {
+    big = FONT_KEY_GOTHIC_18_BOLD;
+    small = FONT_KEY_GOTHIC_14_BOLD;
+  }
+  face_text_fit(ctx, text, big, small, TEXT_AT(middle), GTextAlignmentCenter, GColorWhite);
 }
 
 static void prv_draw(Layer *layer, GContext *ctx) {
   GRect b = layer_get_bounds(layer);
   time_t now = face_now();
   struct tm tm = *localtime(&now);
-  // With Quick View over the bottom, the dial moves up.
+  // With Quick View over the bottom, the dial is shorter.
   int visible = face_visible_height(layer);
-  s_c = GPoint(CX, visible < b.size.h ? visible - R - 1 : CY);
+  bool covered = visible < b.size.h;
+  s_half_h = covered ? visible / 2 - 2 : HALF_H;
+  s_c = GPoint(CX, covered ? visible / 2 : CY);
   s_hour_angle = TRIG_MAX_ANGLE * ((tm.tm_hour % 12) * 60 + tm.tm_min) / 720;
   int32_t minute = TRIG_MAX_ANGLE * tm.tm_min / 60;
 
@@ -415,13 +452,15 @@ static void prv_draw(Layer *layer, GContext *ctx) {
 
   s_fb = graphics_capture_frame_buffer(ctx);
   if (!s_fb) return;
-  prv_hand(s_hour_angle, PXF(53), PXF(3.7), GColorWhiteARGB8);
-  prv_hand(minute, PXF(76), PXF(2.4), GColorWhiteARGB8);
+  // To the minutes at the sides.
+  int length = (s_half_h < HALF_W ? s_half_h : HALF_W) * PX - PXF(9);
+  prv_hand(s_hour_angle, length * 66 / 100, PXF(4), GColorWhiteARGB8);
+  prv_hand(minute, length, PXF(2.6), GColorWhiteARGB8);
   if (SHOWN(LayerSteps)) {
     int steps = (int)health_service_sum_today(HealthMetricStepCount);
     if (steps > s_options.goal) steps = s_options.goal;
     // Inside the hand, which stays white around it. From the hub's edge, so the first steps show.
-    if (steps > 0) prv_bar(0, 0, minute, 0, PXF(8) + (int)((int64_t)steps * PXF(65) / s_options.goal), PXF(1.1), true, GColorBrilliantRoseARGB8);
+    if (steps > 0) prv_bar(0, 0, minute, 0, PXF(8) + (int)((int64_t)steps * (length - PXF(11)) / s_options.goal), PXF(1.1), true, GColorBrilliantRoseARGB8);
   }
   prv_disc(PXF(8.4), GColorBlackARGB8);
   if (SHOWN(LayerMoon)) prv_moon(now);
