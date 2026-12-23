@@ -74,7 +74,6 @@
 		68418F2B0B8DF6A394DAAE1B /* Gale.pbw in Resources */ = {isa = PBXBuildFile; fileRef = AD5857085E04FADEEF544855 /* Gale.pbw */; };
 		6E63FF273D2FEB4768A07319 /* Revolution.pbw in Resources */ = {isa = PBXBuildFile; fileRef = DF364B536E35792544007111 /* Revolution.pbw */; };
 		6EEB0E8787B7FEFF37B48EDF /* ZipReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = E73D4C28C2169683520CE102 /* ZipReader.swift */; };
-		75973A0C0C5EDAFDDF124A9E /* ScreenRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C761374C37EDA9D9DAF9B8B8 /* ScreenRenderer.swift */; };
 		76D633ADAC7FFCC442EB79DE /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000b.png in Resources */ = {isa = PBXBuildFile; fileRef = 8C333FF0441F3BBCDD0D0F26 /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000b.png */; };
 		77EA9DDC995071A97CB3B919 /* Complications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D37BD4E0696298F1BD6D2B6 /* Complications.swift */; };
 		7910B3755EB71AA08A892568 /* PluginPermissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0D49D157AC51549D534B23 /* PluginPermissions.swift */; };
@@ -343,7 +342,6 @@
 		BF934DAEEC8EACBF9802A6F1 /* DictationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationTests.swift; sourceTree = "<group>"; };
 		C47845418B6227EDD006958F /* libunicode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = libunicode.h; sourceTree = "<group>"; };
 		C70EEBF71BA9D94232D3EB4A /* 5f0e5d3c-7a1b-4e8e-9b0a-fa0000000008.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "5f0e5d3c-7a1b-4e8e-9b0a-fa0000000008.png"; sourceTree = "<group>"; };
-		C761374C37EDA9D9DAF9B8B8 /* ScreenRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRenderer.swift; sourceTree = "<group>"; };
 		C8F0777968A39E987D43E35C /* TimelineEmulator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineEmulator.swift; sourceTree = "<group>"; };
 		CA7FB130A0FB51FC0AA41FC3 /* StoneFruitWatchUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StoneFruitWatchUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		CD4272DD273C2D767FB9F3B4 /* 5f0e5d3c-7a1b-4e8e-9b0a-fa0000000004.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "5f0e5d3c-7a1b-4e8e-9b0a-fa0000000004.png"; sourceTree = "<group>"; };
@@ -621,7 +619,6 @@
 				E955CC0D99F8D2BAB853A0A9 /* PebbleEngine.swift */,
 				04F9CC679143CC9D515DABD5 /* PhoneLink.swift */,
 				6DCDADD0D6DE06CC915C2404 /* QuickViewRenderer.swift */,
-				C761374C37EDA9D9DAF9B8B8 /* ScreenRenderer.swift */,
 				1F1A8F78A8EDE1BB7C419A65 /* SensorBridge.swift */,
 				073DDA281DB69AD3DF1A08A6 /* SettingsView.swift */,
 				E96512F719E798A32E6A6D39 /* StoneFruitApp.swift */,
@@ -1069,7 +1066,6 @@
 				29AB66EC48DEFF59FFB4771C /* PluginPermissions.swift in Sources */,
 				B94BE8BF6ECD8B5ACE7E59D4 /* QuickJSBridge.c in Sources */,
 				5EDDC5B10BCFAA9A0C04634B /* QuickViewRenderer.swift in Sources */,
-				75973A0C0C5EDAFDDF124A9E /* ScreenRenderer.swift in Sources */,
 				4304EFCC5FB4FFF33284C018 /* SensorBridge.swift in Sources */,
 				2A4851175C8F7150E6ACCDF6 /* SettingsView.swift in Sources */,
 				CACCDC6A454A6753C68737EF /* StoneFruitApp.swift in Sources */,

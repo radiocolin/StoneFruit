@@ -80,16 +80,17 @@ index 3126444e1..d5d5177c4 100644
    foreach(lib ${object_libs})
 diff --git a/cmake/toolchain/watchos.cmake b/cmake/toolchain/watchos.cmake
 new file mode 100644
-index 000000000..7b98d2492
+index 000000000..b8501e324
 --- /dev/null
 +++ b/cmake/toolchain/watchos.cmake
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,52 @@
 +# SPDX-FileCopyrightText: 2026 Core Devices LLC
 +# SPDX-License-Identifier: Apache-2.0
 +#
 +# Apple's clang for watchOS, for the native board embedded in a watch app.
 +#
-+#   PBL_WATCHOS_SDK   watchos (a watch) or watchsimulator, default the latter
++#   PBL_WATCHOS_SDK   watchos (a watch) or watchsimulator, default the latter; macosx to run it
++#                     without a watch, for looking at what it draws
 +#   PBL_WATCHOS_ARCH  arm64 or arm64_32 (only watchos), default arm64
 +#   PBL_WATCHOS_MIN   minimum watchOS version, default 10.0
 +
@@ -97,7 +98,11 @@ index 000000000..7b98d2492
 +set(PBL_WATCHOS_ARCH arm64 CACHE STRING "arm64 or arm64_32")
 +set(PBL_WATCHOS_MIN 10.0 CACHE STRING "Minimum watchOS version")
 +
-+set(CMAKE_SYSTEM_NAME watchOS)
++if(PBL_WATCHOS_SDK STREQUAL "macosx")
++  set(CMAKE_SYSTEM_NAME Darwin)
++else()
++  set(CMAKE_SYSTEM_NAME watchOS)
++endif()
 +set(CMAKE_SYSTEM_PROCESSOR ${PBL_WATCHOS_ARCH})
 +set(CMAKE_OSX_ARCHITECTURES ${PBL_WATCHOS_ARCH})
 +set(CMAKE_OSX_DEPLOYMENT_TARGET ${PBL_WATCHOS_MIN})
@@ -120,6 +125,8 @@ index 000000000..7b98d2492
 +
 +if(PBL_WATCHOS_SDK STREQUAL "watchsimulator")
 +  set(pbl_watchos_target ${PBL_WATCHOS_ARCH}-apple-watchos${PBL_WATCHOS_MIN}-simulator)
++elseif(PBL_WATCHOS_SDK STREQUAL "macosx")
++  set(pbl_watchos_target ${PBL_WATCHOS_ARCH}-apple-macos${PBL_WATCHOS_MIN})
 +else()
 +  set(pbl_watchos_target ${PBL_WATCHOS_ARCH}-apple-watchos${PBL_WATCHOS_MIN})
 +endif()
@@ -591,6 +598,1223 @@ index 0d885c049..11d0b7052 100644
  #error "Use pebble/applib/compass_service.c instead if we don't have a magnetometer"
  #endif
  
+diff --git a/pebble/applib/graphics/8_bit/bitblt_private.c b/pebble/applib/graphics/8_bit/bitblt_private.c
+index 08287fe59..5326de54b 100644
+--- a/pebble/applib/graphics/8_bit/bitblt_private.c
++++ b/pebble/applib/graphics/8_bit/bitblt_private.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: Apache-2.0 */
+ 
+ #include <pbl/kernel/assert.h>
++#include <applib/graphics/sharp_graphics.h>
+ #include <pbl/logging/logging.h>
+ #include <pbl/util/math.h>
+ 
+@@ -404,6 +405,13 @@ void bitblt_bitmap_into_bitmap_tiled(GBitmap *dest_bitmap, const GBitmap *src_bi
+     return;
+   }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_blit(dest_bitmap, src_bitmap, dest_rect, src_origin_offset, compositing_mode,
++                          tint_color)) {
++    return;
++  }
++#endif
++
+   GBitmapFormat src_fmt = gbitmap_get_format(src_bitmap);
+   // Don't use gbitmap_get_format on dest_bitmap since it's always of known origin.
+   // In the case of a Legacy2 app, we have a 1-bit src going into an 8-bit dest and do not
+diff --git a/pebble/applib/graphics/8_bit/framebuffer.c b/pebble/applib/graphics/8_bit/framebuffer.c
+index 1c93f3233..f78498fcb 100644
+--- a/pebble/applib/graphics/8_bit/framebuffer.c
++++ b/pebble/applib/graphics/8_bit/framebuffer.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: Apache-2.0 */
+ 
+ #include <stdint.h>
++#include <applib/graphics/sharp_graphics.h>
+ #include <string.h>
+ 
+ #include <pbl/kernel/assert.h>
+@@ -261,7 +262,14 @@ inline size_t framebuffer_get_size_bytes(FrameBuffer *f) {
+ 
+ void framebuffer_clear(FrameBuffer *f) {
+   PBL_ASSERTN(!gsize_equal(&f->size, &GSizeZero));
++#ifdef CONFIG_POSIX_EMBEDDED
++  const GBitmap bitmap = framebuffer_get_as_bitmap(f, &f->size);
++  sharp_graphics_pull(&bitmap);
++#endif
+   memset(f->buffer, 0xff, framebuffer_get_size_bytes(f));
++#ifdef CONFIG_POSIX_EMBEDDED
++  sharp_graphics_push(&bitmap);
++#endif
+   framebuffer_dirty_all(f);
+ }
+ 
+diff --git a/pebble/applib/graphics/gpath.c b/pebble/applib/graphics/gpath.c
+index b2c7eeca2..df63175df 100644
+--- a/pebble/applib/graphics/gpath.c
++++ b/pebble/applib/graphics/gpath.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: Apache-2.0 */
+ 
+ #include "gpath.h"
++#include "sharp_graphics.h"
+ 
+ #include "graphics.h"
+ #include "graphics_private.h"
+@@ -122,6 +123,11 @@ static void prv_gpath_draw_filled_cb(GContext *ctx, int16_t y, Fixed_S16_3 x_ran
+ 
+ static void prv_fill_points(GContext *ctx, const GPointUnaligned *points, size_t num_points,
+                             int32_t rotation, GPoint offset) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_path(ctx, points, num_points, rotation, offset, false, true)) {
++    return;
++  }
++#endif
+ #if PBL_COLOR
+   // This algorithm makes sense only in 8bit mode...
+   if (ctx->draw_state.antialiased) {
+@@ -159,6 +165,11 @@ static void prv_draw_stroke(GContext *ctx, const GPointUnaligned *points, size_t
+   if (!points || num_points < 2) {
+     return;
+   }
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_path(ctx, points, num_points, rotation, offset, open, false)) {
++    return;
++  }
++#endif
+   // for each line segment (do not draw line returning to the first point if open is true)
+   for (uint32_t i = 0; i < (open ? (num_points - 1) : num_points); ++i) {
+     int i2 = (i + 1) % num_points;
+@@ -602,6 +613,11 @@ void gpath_fill_precise_internal(GContext *ctx, GPointPrecise *points, size_t nu
+   if (!points) {
+     return;
+   }
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_precise_path(ctx, points, num_points, false, true)) {
++    return;
++  }
++#endif
+ 
+   // Convert precise points to normal points and draw filled path with converted points
+   // (no real support for filled paths with GPointPrecise, yet)
+@@ -626,6 +642,11 @@ void gpath_draw_outline_precise_internal(GContext *ctx, GPointPrecise *points, s
+     return;
+   }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_precise_path(ctx, points, num_points, open, false)) {
++    return;
++  }
++#endif
+   // draw precise path (no real support currently for paths with GPointPrecise)
+   for (uint16_t i = 0; i < (open ? (num_points - 1) : num_points); ++i) {
+     size_t i2 = (i + 1) % num_points;
+diff --git a/pebble/applib/graphics/graphics.c b/pebble/applib/graphics/graphics.c
+index fc1f4cff3..a727631d3 100644
+--- a/pebble/applib/graphics/graphics.c
++++ b/pebble/applib/graphics/graphics.c
+@@ -2,6 +2,10 @@
+ /* SPDX-License-Identifier: Apache-2.0 */
+ 
+ #include "graphics.h"
++#include "sharp_graphics.h"
++#ifdef CONFIG_POSIX_EMBEDDED
++#include <pebble/services/compositor/compositor.h>
++#endif
+ 
+ #include "bitblt.h"
+ #include "framebuffer.h"
+@@ -231,6 +235,13 @@ void graphics_fill_round_rect(GContext *ctx, const GRect *rect, uint16_t radius,
+     return;
+   }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_fill_rect(ctx, rect, prv_clamp_corner_radius(rect->size, corner_mask, radius),
++                               corner_mask)) {
++    return;
++  }
++#endif
++
+ #if PBL_COLOR
+   if (ctx->draw_state.antialiased) {
+     // Antialiased (not supported on 1-bit color)
+@@ -299,6 +310,11 @@ void graphics_draw_rect(GContext *ctx, const GRect *rect) {
+     prv_draw_rect(ctx, rect);
+     return;
+   }
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_draw_round_rect(ctx, rect, 0)) {
++    return;
++  }
++#endif
+ #if PBL_COLOR
+   if (ctx->draw_state.antialiased) {
+     // Antialiased and Stroke Width > 2
+@@ -423,6 +439,11 @@ void graphics_draw_round_rect(GContext *ctx, const GRect *rect, uint16_t radius)
+   if (radius == 0) {
+     graphics_draw_rect(ctx, rect);
+   } else {
++#ifdef CONFIG_POSIX_EMBEDDED
++    if (sharp_graphics_draw_round_rect(ctx, rect, radius)) {
++      return;
++    }
++#endif
+ #if PBL_COLOR
+     if (ctx->draw_state.antialiased) {
+       if (ctx->draw_state.stroke_width > 1) {
+@@ -466,6 +487,11 @@ void graphics_context_init(GContext *context, FrameBuffer *framebuffer,
+     .lock = false
+   };
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  sharp_register(framebuffer != compositor_get_framebuffer(), context->dest_bitmap.addr,
++                 context->dest_bitmap.bounds.size.w, context->dest_bitmap.bounds.size.h);
++#endif
++
+   text_resources_reset_cache(&context->font_cache);
+ 
+   graphics_context_set_default_drawing_state(context, init_mode);
+@@ -642,6 +668,9 @@ GBitmap *graphics_capture_frame_buffer_format(GContext *ctx, GBitmapFormat forma
+   ctx->lock = true;
+ 
+   GBitmap *native = graphics_context_get_bitmap(ctx);
++#ifdef CONFIG_POSIX_EMBEDDED
++  sharp_graphics_pull(native);
++#endif
+ 
+   if (format == native->info.format) {
+     return native;
+@@ -684,7 +713,14 @@ PBL_T_MOCKABLE bool graphics_release_frame_buffer(GContext *ctx, GBitmap *buffer
+   GBitmap *native_framebuffer = graphics_context_get_bitmap(ctx);
+   if (gbitmap_get_format(buffer) != GBITMAP_NATIVE_FORMAT) {
+     ctx->lock = false;
++#ifdef CONFIG_POSIX_EMBEDDED
++    sharp_graphics_set_pixels_only(true);
++#endif
+     bitblt_bitmap_into_bitmap(native_framebuffer, buffer, GPointZero, GCompOpAssign, GColorWhite);
++#ifdef CONFIG_POSIX_EMBEDDED
++    sharp_graphics_set_pixels_only(false);
++    sharp_graphics_push(native_framebuffer);
++#endif
+     framebuffer_dirty_all(ctx->parent_framebuffer);
+ 
+     // Don't destroy the bitmap we got from app_state_legacy2_get_2bit_framebuffer()
+@@ -696,6 +732,9 @@ PBL_T_MOCKABLE bool graphics_release_frame_buffer(GContext *ctx, GBitmap *buffer
+ 
+   if (buffer == native_framebuffer) {
+     ctx->lock = false;
++#ifdef CONFIG_POSIX_EMBEDDED
++    sharp_graphics_push(native_framebuffer);
++#endif
+     framebuffer_dirty_all(ctx->parent_framebuffer);
+     return true;
+   }
+diff --git a/pebble/applib/graphics/graphics_bitmap.c b/pebble/applib/graphics/graphics_bitmap.c
+index feb6c7b88..2498fc733 100644
+--- a/pebble/applib/graphics/graphics_bitmap.c
++++ b/pebble/applib/graphics/graphics_bitmap.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: Apache-2.0 */
+ 
+ #include "graphics_bitmap.h"
++#include "sharp_graphics.h"
+ 
+ #include "bitblt.h"
+ #include "gcontext.h"
+@@ -189,6 +190,11 @@ void graphics_draw_rotated_bitmap(GContext *ctx, GBitmap *src, GPoint src_ic, in
+         &(GRect){.origin = {dest_ic.x - src_ic.x, dest_ic.y - src_ic.y}, .size = src->bounds.size});
+     return;
+   }
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_rotated_bitmap(ctx, src, src_ic, rotation, dest_ic)) {
++    return;
++  }
++#endif
+ 
+   GBitmap *dest_bitmap = graphics_capture_frame_buffer(ctx);
+   if (dest_bitmap == nullptr) {
+diff --git a/pebble/applib/graphics/graphics_circle.c b/pebble/applib/graphics/graphics_circle.c
+index 48023311a..4a2d6ec1a 100644
+--- a/pebble/applib/graphics/graphics_circle.c
++++ b/pebble/applib/graphics/graphics_circle.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: Apache-2.0 */
+ 
+ #include "graphics_circle.h"
++#include "sharp_graphics.h"
+ 
+ #include "graphics.h"
+ #include "graphics_circle_private.h"
+@@ -435,6 +436,11 @@ PBL_T_STATIC void graphics_circle_quadrant_draw_stroked_non_aa(GContext *ctx, GP
+ }
+ 
+ void graphics_circle_quadrant_draw(GContext *ctx, GPoint p, uint16_t radius, GCornerMask quadrant) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_circle(ctx, p, radius, quadrant, false)) {
++    return;
++  }
++#endif
+   uint8_t stroke_width = ctx->draw_state.stroke_width;
+ #if PBL_COLOR
+   if (ctx->draw_state.antialiased) {
+@@ -510,6 +516,12 @@ void graphics_draw_circle(GContext *ctx, GPoint p, uint16_t radius) {
+     return;
+   }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_circle(ctx, p, radius, GCornersAll, false)) {
++    return;
++  }
++#endif
++
+ #if PBL_COLOR
+   if (ctx->draw_state.antialiased) {
+     if (ctx->draw_state.stroke_width > 1) {
+@@ -539,6 +551,11 @@ static void prv_fill_horizontal_line(GContext *ctx, GPoint p, int16_t width) {
+ 
+ void graphics_circle_quadrant_fill_non_aa(GContext *ctx, GPoint p, uint16_t radius,
+                                           GCornerMask quadrant) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_circle(ctx, p, radius, quadrant, true)) {
++    return;
++  }
++#endif
+   const int16_t x0 = p.x;
+   const int16_t y0 = p.y;
+   int f = 1 - radius;
+@@ -793,6 +810,12 @@ static void prv_fill_oval_precise(GContext *ctx, GPointPrecise center, Fixed_S16
+                                   Fixed_S16_3 radius_outer_y, Fixed_S16_3 radius_inner_x,
+                                   Fixed_S16_3 radius_inner_y, int32_t angle_start,
+                                   int32_t angle_end) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_fill_oval(ctx, center, radius_outer_x, radius_outer_y, radius_inner_x,
++                               radius_inner_y, angle_start, angle_end)) {
++    return;
++  }
++#endif
+   // Drawing config calculation
+   const EllipsisDrawConfig config = prv_calc_draw_config_ellipsis(angle_start, angle_end);
+ 
+@@ -1165,6 +1188,12 @@ void prv_fill_oval_quadrant(GContext *ctx, GPoint point, uint16_t outer_radius_x
+ PBL_T_MOCKABLE void graphics_draw_arc_precise_internal(GContext *ctx, GPointPrecise center,
+                                                        Fixed_S16_3 radius, int32_t angle_start,
+                                                        int32_t angle_end) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (ctx->draw_state.stroke_width < 1 || angle_start > angle_end ||
++      sharp_graphics_arc(ctx, center, radius, angle_start, angle_end)) {
++    return;
++  }
++#endif
+   uint16_t stroke_width = ctx->draw_state.stroke_width;
+ 
+   // We accept only .0 and .5 precision for now:
+@@ -1320,6 +1349,12 @@ void graphics_fill_circle(GContext *ctx, GPoint p, uint16_t radius) {
+     return;
+   }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_circle(ctx, p, radius, GCornersAll, true)) {
++    return;
++  }
++#endif
++
+ #if PBL_COLOR
+   if (ctx->draw_state.antialiased) {
+     graphics_internal_circle_quadrant_fill_aa(ctx, p, radius, GCornersAll);
+diff --git a/pebble/applib/graphics/graphics_line.c b/pebble/applib/graphics/graphics_line.c
+index 5c5b27f42..fd3344316 100644
+--- a/pebble/applib/graphics/graphics_line.c
++++ b/pebble/applib/graphics/graphics_line.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: Apache-2.0 */
+ 
+ #include "graphics_line.h"
++#include "sharp_graphics.h"
+ 
+ #include "graphics.h"
+ #include "graphics_private.h"
+@@ -731,6 +732,12 @@ PBL_T_MOCKABLE void graphics_line_draw_precise_stroked_non_aa(GContext *ctx, GPo
+ }
+ 
+ void graphics_line_draw_precise_stroked(GContext *ctx, GPointPrecise p0, GPointPrecise p1) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (ctx->draw_state.stroke_width >= MINIMUM_PRECISE_STROKE_WIDTH &&
++      sharp_graphics_line(ctx, p0, p1, true)) {
++    return;
++  }
++#endif
+   if (ctx->draw_state.stroke_width >= MINIMUM_PRECISE_STROKE_WIDTH) {
+     prv_draw_stroked_line_precise(ctx, p0, p1, ctx->draw_state.stroke_width);
+   } else {
+@@ -744,6 +751,14 @@ void graphics_draw_line(GContext *ctx, GPoint p0, GPoint p1) {
+     return;
+   }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  const GPointPrecise from = {.x.integer = p0.x, .y.integer = p0.y};
++  const GPointPrecise to = {.x.integer = p1.x, .y.integer = p1.y};
++  if (sharp_graphics_line(ctx, from, to, false)) {
++    return;
++  }
++#endif
++
+ #if PBL_COLOR
+   if (ctx->draw_state.antialiased) {
+     if (ctx->draw_state.stroke_width > 1) {
+diff --git a/pebble/applib/graphics/graphics_private.c b/pebble/applib/graphics/graphics_private.c
+index 255507741..c72280cd0 100644
+--- a/pebble/applib/graphics/graphics_private.c
++++ b/pebble/applib/graphics/graphics_private.c
+@@ -6,6 +6,7 @@
+ #include "bitblt_private.h"
+ #include "graphics.h"
+ #include "gtypes.h"
++#include "sharp_graphics.h"
+ 
+ #include <string.h>
+ 
+@@ -54,6 +55,13 @@ void graphics_private_set_pixel(GContext *ctx, GPoint point) {
+     return;
+   }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  const Fixed_S16_3 px = {.integer = point.x}, py = {.integer = point.y};
++  if (sharp_graphics_fill_span(ctx, px, px, py, py, ctx->draw_state.stroke_color)) {
++    return;
++  }
++#endif
++
+ #if PBL_BW
+   set_pixel_raw_2bit(ctx, point);
+ #elif PBL_COLOR
+@@ -76,6 +84,15 @@ uint32_t graphics_private_get_1bit_grayscale_pattern(GColor color, uint8_t row_n
+ }
+ 
+ void prv_assign_line_horizontal_non_aa(GContext *ctx, int16_t y, int16_t x1, int16_t x2) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  {
++    const int16_t left = ctx->draw_state.drawing_box.origin.x;
++    const int16_t top = ctx->draw_state.drawing_box.origin.y;
++    if (sharp_graphics_fill_span(ctx, Fixed_S16_3((x1 + left) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((x2 + left) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((y + top) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((y + top) * FIXED_S16_3_ONE.raw_value), ctx->draw_state.stroke_color)) {
++      return;
++    }
++  }
++#endif
+   y += ctx->draw_state.drawing_box.origin.y;
+   x1 += ctx->draw_state.drawing_box.origin.x;
+   x2 += ctx->draw_state.drawing_box.origin.x;
+@@ -108,6 +125,15 @@ void prv_assign_line_horizontal_non_aa(GContext *ctx, int16_t y, int16_t x1, int
+ }
+ 
+ void prv_assign_line_vertical_non_aa(GContext *ctx, int16_t x, int16_t y1, int16_t y2) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  {
++    const int16_t left = ctx->draw_state.drawing_box.origin.x;
++    const int16_t top = ctx->draw_state.drawing_box.origin.y;
++    if (sharp_graphics_fill_span(ctx, Fixed_S16_3((x + left) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((x + left) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((y1 + top) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((y2 + top) * FIXED_S16_3_ONE.raw_value), ctx->draw_state.stroke_color)) {
++      return;
++    }
++  }
++#endif
+   x += ctx->draw_state.drawing_box.origin.x;
+   y1 += ctx->draw_state.drawing_box.origin.y;
+   y2 += ctx->draw_state.drawing_box.origin.y;
+@@ -223,6 +249,15 @@ void graphics_private_draw_vertical_line_prepared(GContext *ctx, GBitmap *frameb
+ 
+ void graphics_private_draw_horizontal_line(GContext *ctx, int16_t y, Fixed_S16_3 x1,
+                                            Fixed_S16_3 x2) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  {
++    const int16_t left = ctx->draw_state.drawing_box.origin.x;
++    const int16_t top = ctx->draw_state.drawing_box.origin.y;
++    if (sharp_graphics_fill_span(ctx, Fixed_S16_3(x1.raw_value + left * FIXED_S16_3_ONE.raw_value), Fixed_S16_3(x2.raw_value + left * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((y + top) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((y + top) * FIXED_S16_3_ONE.raw_value), ctx->draw_state.stroke_color)) {
++      return;
++    }
++  }
++#endif
+ #if PBL_COLOR
+   if (ctx->draw_state.antialiased) {
+     // apply draw box and clipping
+@@ -258,6 +293,15 @@ void graphics_private_draw_horizontal_line(GContext *ctx, int16_t y, Fixed_S16_3
+ }
+ 
+ void graphics_private_draw_vertical_line(GContext *ctx, int16_t x, Fixed_S16_3 y1, Fixed_S16_3 y2) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  {
++    const int16_t left = ctx->draw_state.drawing_box.origin.x;
++    const int16_t top = ctx->draw_state.drawing_box.origin.y;
++    if (sharp_graphics_fill_span(ctx, Fixed_S16_3((x + left) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((x + left) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3(y1.raw_value + top * FIXED_S16_3_ONE.raw_value), Fixed_S16_3(y2.raw_value + top * FIXED_S16_3_ONE.raw_value), ctx->draw_state.stroke_color)) {
++      return;
++    }
++  }
++#endif
+ #if PBL_COLOR
+   if (ctx->draw_state.antialiased) {
+     // apply draw box and clipping
+@@ -493,6 +537,15 @@ void graphics_private_draw_horizontal_line_delta_prepared(GContext *ctx, GBitmap
+ void graphics_private_draw_horizontal_line_delta_aa(GContext *ctx, int16_t y, Fixed_S16_3 x1,
+                                                     Fixed_S16_3 x2, Fixed_S16_3 delta1,
+                                                     Fixed_S16_3 delta2) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  {
++    const int16_t left = ctx->draw_state.drawing_box.origin.x;
++    const int16_t top = ctx->draw_state.drawing_box.origin.y;
++    if (sharp_graphics_fill_span(ctx, Fixed_S16_3(x1.raw_value + left * FIXED_S16_3_ONE.raw_value), Fixed_S16_3(x2.raw_value + left * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((y + top) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((y + top) * FIXED_S16_3_ONE.raw_value), ctx->draw_state.stroke_color)) {
++      return;
++    }
++  }
++#endif
+   // apply draw box and clipping
+   x1.integer += ctx->draw_state.drawing_box.origin.x;
+   x2.integer += ctx->draw_state.drawing_box.origin.x;
+@@ -577,6 +630,11 @@ void graphics_patch_trace_of_moving_rect(GContext *ctx, int16_t *prev_x, GRect c
+ 
+ void graphics_private_move_pixels_horizontally(GBitmap *bitmap, int16_t delta_x,
+                                                bool patch_garbage) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (bitmap && delta_x != 0 && sharp_graphics_move_x(bitmap, delta_x, patch_garbage)) {
++    return;
++  }
++#endif
+   if (!bitmap || delta_x == 0) {
+     return;
+   }
+@@ -694,6 +752,11 @@ void graphics_private_move_pixels_horizontally(GBitmap *bitmap, int16_t delta_x,
+ }
+ 
+ void graphics_private_move_pixels_vertically(GBitmap *bitmap, int16_t delta_y) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (bitmap && delta_y != 0 && sharp_graphics_move_y(bitmap, delta_y)) {
++    return;
++  }
++#endif
+   if (!bitmap || (delta_y == 0)) {
+     return;
+   }
+@@ -749,6 +812,11 @@ void graphics_private_move_pixels_vertically(GBitmap *bitmap, int16_t delta_y) {
+ 
+ GColor graphics_private_sample_line_color(const GBitmap *bitmap, GColorSampleEdge edge,
+                                           GColor fallback) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (bitmap) {
++    sharp_graphics_pull(bitmap);
++  }
++#endif
+   if (!bitmap) {
+     return fallback;
+   }
+diff --git a/pebble/applib/graphics/graphics_private_raw.c b/pebble/applib/graphics/graphics_private_raw.c
+index 21ff1dd7f..b0744d7d1 100644
+--- a/pebble/applib/graphics/graphics_private_raw.c
++++ b/pebble/applib/graphics/graphics_private_raw.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: Apache-2.0 */
+ 
+ #include "graphics_private_raw.h"
++#include "sharp_graphics.h"
+ 
+ #include "graphics.h"
+ #include "graphics_private.h"
+@@ -77,6 +78,11 @@ static void prv_assign_row_with_pattern_1bit(GBitmap *framebuffer, int16_t y, in
+ //   on the drawn line (beside edges)
+ PBL_T_STATIC void prv_assign_horizontal_line_raw(GContext *ctx, int16_t y, Fixed_S16_3 x1,
+                                                  Fixed_S16_3 x2, GColor color) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_fill_span(ctx, x1, x2, Fixed_S16_3((y) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((y) * FIXED_S16_3_ONE.raw_value), color)) {
++    return;
++  }
++#endif
+   PBL_ASSERTN(ctx);
+   GBitmap *framebuffer = &ctx->dest_bitmap;
+   PBL_ASSERTN(framebuffer->bounds.origin.x == 0 && framebuffer->bounds.origin.y == 0);
+@@ -126,6 +132,11 @@ PBL_T_STATIC void prv_assign_horizontal_line_raw(GContext *ctx, int16_t y, Fixed
+ // on the drawn line (beside edges)
+ PBL_T_STATIC void prv_assign_vertical_line_raw(GContext *ctx, int16_t x, Fixed_S16_3 y1,
+                                                Fixed_S16_3 y2, GColor color) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_fill_span(ctx, Fixed_S16_3((x) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((x) * FIXED_S16_3_ONE.raw_value), y1, y2, color)) {
++    return;
++  }
++#endif
+   PBL_ASSERTN(ctx);
+   GBitmap *framebuffer = &ctx->dest_bitmap;
+   PBL_ASSERTN(framebuffer->bounds.origin.x == 0 && framebuffer->bounds.origin.y == 0);
+@@ -171,6 +182,11 @@ PBL_T_STATIC void prv_assign_vertical_line_raw(GContext *ctx, int16_t x, Fixed_S
+ //   clip_box and draw_box respectively.
+ PBL_T_STATIC void prv_blend_horizontal_line_raw(GContext *ctx, int16_t y, int16_t x1, int16_t x2,
+                                                 GColor color) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_fill_span(ctx, Fixed_S16_3((x1) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((x2) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((y) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((y) * FIXED_S16_3_ONE.raw_value), color)) {
++    return;
++  }
++#endif
+   PBL_ASSERTN(ctx);
+   GBitmap *framebuffer = &ctx->dest_bitmap;
+   // Clip the line to the bitmap data row's range
+@@ -193,6 +209,11 @@ PBL_T_STATIC void prv_blend_horizontal_line_raw(GContext *ctx, int16_t y, int16_
+ //   clip_box and draw_box respectively.
+ PBL_T_STATIC void prv_blend_vertical_line_raw(GContext *ctx, int16_t x, int16_t y1, int16_t y2,
+                                               GColor color) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_fill_span(ctx, Fixed_S16_3((x) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((x) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((y1) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((y2 - 1) * FIXED_S16_3_ONE.raw_value), color)) {
++    return;
++  }
++#endif
+   PBL_ASSERTN(ctx);
+   GBitmap *framebuffer = &ctx->dest_bitmap;
+ #if CONFIG_SCREEN_COLOR_DEPTH_BITS == 8
+@@ -222,6 +243,11 @@ PBL_T_STATIC void prv_assign_horizontal_line_delta_raw(GContext *ctx, int16_t y,
+                                                        int16_t right_aa_offset,
+                                                        int16_t clip_box_min_x,
+                                                        int16_t clip_box_max_x, GColor color) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_fill_span(ctx, x1, x2, Fixed_S16_3((y) * FIXED_S16_3_ONE.raw_value), Fixed_S16_3((y) * FIXED_S16_3_ONE.raw_value), color)) {
++    return;
++  }
++#endif
+   PBL_ASSERTN(ctx);
+   GBitmap *framebuffer = &ctx->dest_bitmap;
+   PBL_ASSERTN(framebuffer->bounds.origin.x == 0 && framebuffer->bounds.origin.y == 0);
+diff --git a/pebble/applib/graphics/sharp_graphics.c b/pebble/applib/graphics/sharp_graphics.c
+new file mode 100644
+index 000000000..4f5da9d58
+--- /dev/null
++++ b/pebble/applib/graphics/sharp_graphics.c
+@@ -0,0 +1,522 @@
++/* SPDX-License-Identifier: Apache-2.0 */
++
++#include "sharp_graphics.h"
++
++#ifdef CONFIG_POSIX_EMBEDDED
++
++#include <string.h>
++
++#include <pbl/util/math.h>
++#include <pbl/util/trig.h>
++
++#include <applib/graphics/bitblt_private.h>
++#include <applib/graphics/framebuffer.h>
++#include <applib/graphics/graphics.h>
++#include <applib/graphics/graphics_private_raw.h>
++#include <applib/graphics/raw_image.h>
++#include <pebble/services/compositor/compositor.h>
++#include <pebble/services/compositor/compositor_transitions.h>
++
++// Bitmaps are decoded here; nothing that draws one waits for anything meanwhile.
++static uint8_t s_pixels[(PBL_DISPLAY_WIDTH + 4) * (PBL_DISPLAY_HEIGHT + 4)];
++
++static bool s_pixels_only;
++
++void sharp_graphics_set_pixels_only(bool pixels_only) {
++  s_pixels_only = pixels_only;
++}
++
++static float prv_fixed(Fixed_S16_3 f) {
++  return (float)f.raw_value / (float)FIXED_S16_3_ONE.raw_value;
++}
++
++static bool prv_begin(GContext *ctx, GColor color, struct sharp_draw *d) {
++  // While the framebuffer is captured, its pixels are being drawn in.
++  struct sharp_canvas *canvas = ctx->lock ? nullptr : sharp_find(ctx->dest_bitmap.addr);
++  if (canvas == nullptr) {
++    return false;
++  }
++  const GRect *clip = &ctx->draw_state.clip_box;
++  *d = (struct sharp_draw){
++    .canvas = canvas,
++    .clip_x = clip->origin.x,
++    .clip_y = clip->origin.y,
++    .clip_w = clip->size.w,
++    .clip_h = clip->size.h,
++    .color = color.argb,
++  };
++  if (ctx->draw_state.draw_implementation == &g_compositor_transitions_app_fb_draw_implementation) {
++    const GBitmap app = compositor_get_app_framebuffer_as_bitmap();
++    d->source = sharp_find(app.addr);
++  }
++  if (ctx->parent_framebuffer != nullptr) {
++    framebuffer_dirty_all(ctx->parent_framebuffer);
++  }
++  return true;
++}
++
++static float prv_x(const GContext *ctx, float x) {
++  return x + (float)ctx->draw_state.drawing_box.origin.x;
++}
++
++static float prv_y(const GContext *ctx, float y) {
++  return y + (float)ctx->draw_state.drawing_box.origin.y;
++}
++
++bool sharp_graphics_fill_rect(GContext *ctx, const GRect *rect_ref, uint16_t radius,
++                              GCornerMask corners) {
++  GRect rect = *rect_ref;
++  grect_standardize(&rect);
++  GColor color = ctx->draw_state.fill_color;
++  if (gcolor_is_transparent(color)) {
++    color = GColorWhite;
++  }
++  struct sharp_draw d;
++  if (!prv_begin(ctx, color, &d)) {
++    return false;
++  }
++  const float x = prv_x(ctx, rect.origin.x), y = prv_y(ctx, rect.origin.y);
++  if (radius == 0 || corners == GCornerNone) {
++    sharp_fill_rect(&d, x, y, rect.size.w, rect.size.h);
++  } else {
++    sharp_fill_round_rect(&d, x, y, rect.size.w, rect.size.h, radius, corners);
++  }
++  return true;
++}
++
++// Strokes as wide as the firmware draws them: between whole pixels, an odd number of them.
++static float prv_stroke_width(const GContext *ctx) {
++  const uint8_t width = ctx->draw_state.stroke_width;
++  return width > 1 ? (float)(width | 1) : 1.0f;
++}
++
++bool sharp_graphics_draw_round_rect(GContext *ctx, const GRect *rect, uint16_t radius) {
++  struct sharp_draw d;
++  if (!prv_begin(ctx, ctx->draw_state.stroke_color, &d)) {
++    return false;
++  }
++  // Through the middles of the pixels at its edges
++  sharp_stroke_round_rect(&d, prv_x(ctx, rect->origin.x) + 0.5f, prv_y(ctx, rect->origin.y) + 0.5f,
++                          rect->size.w - 1, rect->size.h - 1, radius, prv_stroke_width(ctx));
++  return true;
++}
++
++bool sharp_graphics_line(GContext *ctx, GPointPrecise p0, GPointPrecise p1, bool precise) {
++  struct sharp_draw d;
++  if (!prv_begin(ctx, ctx->draw_state.stroke_color, &d)) {
++    return false;
++  }
++  sharp_line(&d, prv_x(ctx, prv_fixed(p0.x)) + 0.5f, prv_y(ctx, prv_fixed(p0.y)) + 0.5f,
++             prv_x(ctx, prv_fixed(p1.x)) + 0.5f, prv_y(ctx, prv_fixed(p1.y)) + 0.5f,
++             precise ? (float)ctx->draw_state.stroke_width : prv_stroke_width(ctx));
++  return true;
++}
++
++static void prv_polygon(const struct sharp_draw *d, float *xy, size_t num_points, bool open,
++                        bool filled, float width) {
++  if (filled) {
++    sharp_fill_polygon(d, xy, num_points);
++  } else if (num_points == 2) {
++    sharp_line(d, xy[0], xy[1], xy[2], xy[3], width);
++  } else {
++    sharp_stroke_polygon(d, xy, num_points, width, open);
++  }
++}
++
++static void prv_path_points(const GContext *ctx, const GPointUnaligned *points, size_t num_points,
++                            int32_t rotation, GPoint offset, float *xy) {
++  const float cosine = (float)cos_lookup(rotation) / (float)TRIG_MAX_RATIO;
++  const float sine = (float)sin_lookup(rotation) / (float)TRIG_MAX_RATIO;
++  for (size_t i = 0; i < num_points; i++) {
++    const float x = points[i].x, y = points[i].y;
++    xy[2 * i] = prv_x(ctx, x * cosine - y * sine + (float)offset.x) + 0.5f;
++    xy[2 * i + 1] = prv_y(ctx, y * cosine + x * sine + (float)offset.y) + 0.5f;
++  }
++}
++
++bool sharp_graphics_path(GContext *ctx, const GPointUnaligned *points, size_t num_points,
++                         int32_t rotation, GPoint offset, bool open, bool filled) {
++  struct sharp_draw d;
++  const GColor color = filled ? ctx->draw_state.fill_color : ctx->draw_state.stroke_color;
++  if (points == nullptr || !prv_begin(ctx, color, &d)) {
++    return false;
++  }
++  if (num_points >= 2) {
++    float xy[2 * num_points];
++    prv_path_points(ctx, points, num_points, rotation, offset, xy);
++    prv_polygon(&d, xy, num_points, open, filled, prv_stroke_width(ctx));
++  }
++  return true;
++}
++
++bool sharp_graphics_path_with_app(GContext *ctx, const GPath *path, GPoint app_offset) {
++  struct sharp_draw d;
++  const GBitmap app = compositor_get_app_framebuffer_as_bitmap();
++  struct sharp_canvas *source = sharp_find(app.addr);
++  // An app smaller than the screen is placed or scaled by the compositor.
++  if (source == nullptr || !gsize_equal(&app.bounds.size, &ctx->dest_bitmap.bounds.size) ||
++      !gpoint_equal(&app_offset, &GPointZero) || path->num_points < 2 ||
++      !prv_begin(ctx, GColorBlack, &d)) {
++    return false;
++  }
++  d.source = source;
++  float xy[2 * path->num_points];
++  prv_path_points(ctx, path->points, path->num_points, path->rotation, path->offset, xy);
++  sharp_fill_polygon(&d, xy, path->num_points);
++  return true;
++}
++
++bool sharp_graphics_precise_path(GContext *ctx, const GPointPrecise *points, size_t num_points,
++                                 bool open, bool filled) {
++  struct sharp_draw d;
++  const GColor color = filled ? ctx->draw_state.fill_color : ctx->draw_state.stroke_color;
++  if (!prv_begin(ctx, color, &d)) {
++    return false;
++  }
++  if (num_points >= 2) {
++    float xy[2 * num_points];
++    for (size_t i = 0; i < num_points; i++) {
++      xy[2 * i] = prv_x(ctx, prv_fixed(points[i].x)) + 0.5f;
++      xy[2 * i + 1] = prv_y(ctx, prv_fixed(points[i].y)) + 0.5f;
++    }
++    prv_polygon(&d, xy, num_points, open, filled, ctx->draw_state.stroke_width);
++  }
++  return true;
++}
++
++bool sharp_graphics_circle(GContext *ctx, GPoint center, uint16_t radius, GCornerMask quadrants,
++                           bool filled) {
++  struct sharp_draw d;
++  const GColor color = filled ? ctx->draw_state.fill_color : ctx->draw_state.stroke_color;
++  if (!prv_begin(ctx, color, &d)) {
++    return false;
++  }
++  const float cx = prv_x(ctx, center.x) + 0.5f, cy = prv_y(ctx, center.y) + 0.5f;
++  const float half = filled ? 0.5f : prv_stroke_width(ctx) / 2.0f;
++  const float outer = (float)radius + half;
++  const float inner = filled ? 0.0f : (float)radius - half;
++  if (quadrants == GCornersAll) {
++    sharp_fill_ring(&d, cx, cy, outer, outer, inner, inner, 0.0f, 1.0f);
++    return true;
++  }
++  // From the top, clockwise
++  static const GCornerMask order[] = {GCornerTopRight, GCornerBottomRight, GCornerBottomLeft,
++                                      GCornerTopLeft};
++  for (int i = 0; i < 4; i++) {
++    if (quadrants & order[i]) {
++      sharp_fill_ring(&d, cx, cy, outer, outer, inner, inner, (float)i / 4.0f,
++                      (float)(i + 1) / 4.0f);
++    }
++  }
++  return true;
++}
++
++static float prv_turn(int32_t angle) {
++  return (float)angle / (float)TRIG_MAX_ANGLE;
++}
++
++bool sharp_graphics_fill_oval(GContext *ctx, GPointPrecise center, Fixed_S16_3 outer_x,
++                              Fixed_S16_3 outer_y, Fixed_S16_3 inner_x, Fixed_S16_3 inner_y,
++                              int32_t angle_start, int32_t angle_end) {
++  struct sharp_draw d;
++  if (!prv_begin(ctx, ctx->draw_state.fill_color, &d)) {
++    return false;
++  }
++  // A radius of half a pixel is how the firmware's callers say there is no hole.
++  const bool hole = inner_x.raw_value > FIXED_S16_3_HALF.raw_value;
++  sharp_fill_ring(&d, prv_x(ctx, prv_fixed(center.x)), prv_y(ctx, prv_fixed(center.y)),
++                  prv_fixed(outer_x), prv_fixed(outer_y), hole ? prv_fixed(inner_x) : 0.0f,
++                  hole ? prv_fixed(inner_y) : 0.0f, prv_turn(angle_start), prv_turn(angle_end));
++  return true;
++}
++
++bool sharp_graphics_arc(GContext *ctx, GPointPrecise center, Fixed_S16_3 radius,
++                        int32_t angle_start, int32_t angle_end) {
++  struct sharp_draw d;
++  if (!prv_begin(ctx, ctx->draw_state.stroke_color, &d)) {
++    return false;
++  }
++  sharp_stroke_arc(&d, prv_x(ctx, prv_fixed(center.x)) + 0.5f,
++                   prv_y(ctx, prv_fixed(center.y)) + 0.5f, prv_fixed(radius) + 0.5f,
++                   ctx->draw_state.stroke_width, prv_turn(angle_start), prv_turn(angle_end));
++  return true;
++}
++
++bool sharp_graphics_fill_span(GContext *ctx, Fixed_S16_3 x1, Fixed_S16_3 x2, Fixed_S16_3 y1,
++                              Fixed_S16_3 y2, GColor color) {
++  struct sharp_draw d;
++  if (!prv_begin(ctx, color, &d)) {
++    return false;
++  }
++  if (x2.raw_value >= x1.raw_value && y2.raw_value >= y1.raw_value) {
++    sharp_fill_rect(&d, prv_fixed(x1), prv_fixed(y1), prv_fixed(x2) - prv_fixed(x1) + 1.0f,
++                    prv_fixed(y2) - prv_fixed(y1) + 1.0f);
++  }
++  return true;
++}
++
++bool sharp_graphics_invert(GContext *ctx, const GRect *rect) {
++  struct sharp_draw d;
++  if (!prv_begin(ctx, GColorBlack, &d)) {
++    return false;
++  }
++  sharp_invert(&d, rect->origin.x, rect->origin.y, rect->size.w, rect->size.h);
++  return true;
++}
++
++// Bitmaps
++
++struct color_rule {
++  GBitmapFormat format;
++  GCompOp mode;
++  GColor tint;
++  GColor luminance[GCOLOR8_COMPONENT_NUM_VALUES];
++  bool opaque;
++};
++
++static struct color_rule prv_color_rule(const GBitmap *src, GCompOp mode, GColor tint) {
++  struct color_rule rule = {.format = gbitmap_get_format(src), .mode = mode, .tint = tint};
++  if (rule.format == GBitmapFormat1Bit) {
++    return rule;
++  }
++  if (mode == GCompOpTintLuminance) {
++    gcolor_tint_luminance_lookup_table_init(tint, rule.luminance);
++  }
++  rule.opaque = mode != GCompOpSet && mode != GCompOpTint && mode != GCompOpTintLuminance;
++  return rule;
++}
++
++//! The color a source pixel draws, transparent if none: what bitblt_private.c does with it.
++static GColor prv_color(const struct color_rule *rule, const GBitmap *src, const uint8_t *row,
++                        int16_t x) {
++  switch (rule->format) {
++    case GBitmapFormat1Bit: {
++      const bool set = (row[x / 8] >> (x % 8)) & 1;
++      switch (rule->mode) {
++        case GCompOpClear:
++          return set ? GColorBlack : GColorClear;
++        case GCompOpSet:
++          return set ? GColorClear : GColorWhite;
++        case GCompOpOr:
++          return set ? GColorWhite : GColorClear;
++        case GCompOpAnd:
++          return set ? GColorClear : GColorBlack;
++        case GCompOpAssignInverted:
++          return set ? GColorBlack : GColorWhite;
++        case GCompOpTint:
++        case GCompOpTintLuminance:
++          return set ? GColorClear : rule->tint;
++        default:
++          return set ? GColorWhite : GColorBlack;
++      }
++    }
++    default: {
++      GColor color;
++      if (rule->format == GBitmapFormat8Bit || rule->format == GBitmapFormat8BitCircular) {
++        color.argb = row[x];
++      } else {
++        color = src->palette[raw_image_get_value_for_bitdepth(
++            row, x, 0, 0, gbitmap_get_bits_per_pixel(rule->format))];
++      }
++      if (rule->mode == GCompOpTint) {
++        const uint8_t alpha = color.a;
++        color = rule->tint;
++        color.a = alpha;
++      } else if (rule->mode == GCompOpTintLuminance) {
++        color = gcolor_perform_lookup_using_color_luminance_and_multiply_alpha(color,
++                                                                               rule->luminance);
++      }
++      return color;
++    }
++  }
++}
++
++static int prv_wrap(int v, int size) {
++  v %= size;
++  return v < 0 ? v + size : v;
++}
++
++bool sharp_graphics_blit(const GBitmap *dest, const GBitmap *src, GRect dest_rect,
++                         GPoint src_offset, GCompOp mode, GColor tint) {
++  if (s_pixels_only) {
++    return false;
++  }
++  struct sharp_canvas *to = sharp_find(dest->addr);
++  struct sharp_canvas *from = sharp_find(src->addr);
++  if (to == nullptr) {
++    if (from != nullptr) {
++      sharp_pull(from);
++    }
++    return false;
++  }
++  const GRect screen = GRect(0, 0, PBL_DISPLAY_WIDTH, PBL_DISPLAY_HEIGHT);
++  const GPoint start = dest_rect.origin;
++  grect_clip(&dest_rect, &screen);
++  src_offset.x += dest_rect.origin.x - start.x;
++  src_offset.y += dest_rect.origin.y - start.y;
++  const GRect bounds = src->bounds;
++  if (grect_is_empty(&dest_rect) || bounds.size.w <= 0 || bounds.size.h <= 0) {
++    return true;
++  }
++  if (from != nullptr) {
++    // Repeated, when smaller than where it goes
++    int16_t from_y = src_offset.y;
++    for (int16_t y = 0; y < dest_rect.size.h;) {
++      const int16_t h = PBL_MIN(dest_rect.size.h - y, bounds.size.h - from_y);
++      int16_t from_x = src_offset.x;
++      for (int16_t x = 0; x < dest_rect.size.w;) {
++        const int16_t w = PBL_MIN(dest_rect.size.w - x, bounds.size.w - from_x);
++        if (w <= 0 || h <= 0) {
++          return true;
++        }
++        sharp_copy(to, dest_rect.origin.x + x, dest_rect.origin.y + y, from,
++                   bounds.origin.x + from_x, bounds.origin.y + from_y, w, h);
++        x += w;
++        from_x = 0;
++      }
++      y += h;
++      from_y = 0;
++    }
++    return true;
++  }
++
++  // Two pixels more on each side, where the bitmap has them, for the smoothing to look at
++  const bool tiled = src_offset.x + dest_rect.size.w > bounds.size.w ||
++                     src_offset.y + dest_rect.size.h > bounds.size.h;
++  const int before_x = tiled ? 2 : PBL_MIN(2, src_offset.x);
++  const int before_y = tiled ? 2 : PBL_MIN(2, src_offset.y);
++  const int after_x = tiled ? 2 : PBL_MIN(2, bounds.size.w - src_offset.x - dest_rect.size.w);
++  const int after_y = tiled ? 2 : PBL_MIN(2, bounds.size.h - src_offset.y - dest_rect.size.h);
++  const int w = before_x + dest_rect.size.w + after_x;
++  const int h = before_y + dest_rect.size.h + after_y;
++  const struct color_rule rule = prv_color_rule(src, mode, tint);
++  for (int y = 0; y < h; y++) {
++    const int16_t src_y =
++        bounds.origin.y + prv_wrap(src_offset.y - before_y + y, bounds.size.h);
++    const GBitmapDataRowInfo row = gbitmap_get_data_row_info(src, src_y);
++    for (int x = 0; x < w; x++) {
++      const int16_t src_x =
++          bounds.origin.x + prv_wrap(src_offset.x - before_x + x, bounds.size.w);
++      s_pixels[y * w + x] = PBL_IN_RANGE(src_x, row.min_x, row.max_x)
++                                ? prv_color(&rule, src, row.data, src_x).argb
++                                : 0;
++    }
++  }
++  const struct sharp_draw d = {
++    .canvas = to,
++    .clip_x = dest_rect.origin.x,
++    .clip_y = dest_rect.origin.y,
++    .clip_w = dest_rect.size.w,
++    .clip_h = dest_rect.size.h,
++  };
++  sharp_blit(&d, s_pixels, w, w, h, dest_rect.origin.x - before_x, dest_rect.origin.y - before_y,
++             rule.opaque);
++  return true;
++}
++
++bool sharp_graphics_rotated_bitmap(GContext *ctx, const GBitmap *src, GPoint src_ic, int rotation,
++                                   GPoint dest_ic) {
++  const GRect bounds = src->bounds;
++  struct sharp_draw d;
++  if ((size_t)bounds.size.w * bounds.size.h > sizeof(s_pixels) ||
++      sharp_find(src->addr) != nullptr || !prv_begin(ctx, GColorBlack, &d)) {
++    return false;
++  }
++  GCompOp mode = ctx->draw_state.compositing_mode;
++  if (mode == GCompOpTint && ctx->draw_state.tint_color.a == 0) {
++    mode = GCompOpAssign;
++  }
++  const struct color_rule rule = prv_color_rule(src, mode, ctx->draw_state.tint_color);
++  for (int y = 0; y < bounds.size.h; y++) {
++    const GBitmapDataRowInfo row = gbitmap_get_data_row_info(src, bounds.origin.y + y);
++    for (int x = 0; x < bounds.size.w; x++) {
++      const int16_t src_x = bounds.origin.x + x;
++      s_pixels[y * bounds.size.w + x] = PBL_IN_RANGE(src_x, row.min_x, row.max_x)
++                                            ? prv_color(&rule, src, row.data, src_x).argb
++                                            : 0;
++    }
++  }
++  sharp_blit_rotated(&d, s_pixels, bounds.size.w, bounds.size.w, bounds.size.h,
++                     (float)src_ic.x + 0.5f, (float)src_ic.y + 0.5f,
++                     prv_x(ctx, dest_ic.x) + 0.5f, prv_y(ctx, dest_ic.y) + 0.5f,
++                     prv_turn(rotation), rule.opaque);
++  return true;
++}
++
++bool sharp_graphics_move_x(const GBitmap *bitmap, int16_t delta_x, bool patch) {
++  struct sharp_canvas *c = sharp_find(bitmap->addr);
++  if (c == nullptr) {
++    return false;
++  }
++  const GRect *r = &bitmap->bounds;
++  sharp_move_x(c, r->origin.x, r->origin.y, r->size.w, r->size.h, delta_x, patch);
++  return true;
++}
++
++bool sharp_graphics_move_y(const GBitmap *bitmap, int16_t delta_y) {
++  struct sharp_canvas *c = sharp_find(bitmap->addr);
++  if (c == nullptr) {
++    return false;
++  }
++  const GRect *r = &bitmap->bounds;
++  const int16_t height = r->size.h - PBL_ABS(delta_y);
++  sharp_copy(c, r->origin.x, r->origin.y + PBL_MAX(delta_y, 0), c, r->origin.x,
++             r->origin.y + PBL_MAX(-delta_y, 0), r->size.w, height);
++  return true;
++}
++
++// Text
++
++bool sharp_graphics_glyph(GContext *ctx, uint32_t codepoint, FontInfo *font, GRect cursor) {
++  GColor color = ctx->draw_state.text_color;
++  if (ctx->draw_state.compositing_mode != GCompOpSet) {
++    color.a = 3;
++  }
++  struct sharp_draw d;
++  if (!prv_begin(ctx, color, &d)) {
++    return false;
++  }
++  GlyphLocation location;
++  const GlyphData *glyph =
++      text_resources_get_glyph(&ctx->font_cache, codepoint, font, &location);
++  if (glyph == nullptr) {
++    return true;
++  }
++  const float x = cursor.origin.x + glyph->header.left_offset_px;
++  const float y = cursor.origin.y + glyph->header.top_offset_px + location.baseline_adjust;
++  if (text_resources_glyph_is_color(&location)) {
++    if (sharp_draw_emoji(&d, codepoint, x, y, glyph->header.width_px, glyph->header.height_px)) {
++      return true;
++    }
++    // Drawn in the framebuffer by the caller
++    return false;
++  }
++  const struct sharp_glyph g = {
++    .app = location.font_res->app_num,
++    .resource = location.font_res->resource_id,
++    .offset = location.offset,
++    .bits = (const uint8_t *)glyph->data,
++    .x = (int)x,
++    .y = (int)y,
++    .w = glyph->header.width_px,
++    .h = glyph->header.height_px,
++  };
++  sharp_draw_glyph(&d, &g);
++  return true;
++}
++
++void sharp_graphics_pull(const GBitmap *framebuffer) {
++  struct sharp_canvas *c = sharp_find(framebuffer->addr);
++  if (c != nullptr) {
++    sharp_pull(c);
++  }
++}
++
++void sharp_graphics_push(const GBitmap *framebuffer) {
++  struct sharp_canvas *c = sharp_find(framebuffer->addr);
++  if (c != nullptr) {
++    sharp_push(c);
++  }
++}
++
++#endif
+diff --git a/pebble/applib/graphics/sharp_graphics.h b/pebble/applib/graphics/sharp_graphics.h
+new file mode 100644
+index 000000000..6817f0c1c
+--- /dev/null
++++ b/pebble/applib/graphics/sharp_graphics.h
+@@ -0,0 +1,58 @@
++/* SPDX-License-Identifier: Apache-2.0 */
++
++#pragma once
++
++// The graphics functions on the sharp canvas (soc/native/posix/embed/sharp.h). Each returns false
++// where there is none, and the caller then draws in the framebuffer as on a watch.
++
++#include "gcontext.h"
++#include "gpath.h"
++#include "gtypes.h"
++#include "text_resources.h"
++
++#ifdef CONFIG_POSIX_EMBEDDED
++
++#include <sharp.h>
++
++//! Points are in the context's drawing box unless noted. Precise strokes keep an even width.
++bool sharp_graphics_fill_rect(GContext *ctx, const GRect *rect, uint16_t radius,
++                              GCornerMask corners);
++bool sharp_graphics_draw_round_rect(GContext *ctx, const GRect *rect, uint16_t radius);
++bool sharp_graphics_line(GContext *ctx, GPointPrecise p0, GPointPrecise p1, bool precise);
++bool sharp_graphics_path(GContext *ctx, const GPointUnaligned *points, size_t num_points,
++                         int32_t rotation, GPoint offset, bool open, bool filled);
++//! Fills a path with the app's screen.
++bool sharp_graphics_path_with_app(GContext *ctx, const GPath *path, GPoint app_offset);
++bool sharp_graphics_precise_path(GContext *ctx, const GPointPrecise *points, size_t num_points,
++                                 bool open, bool filled);
++bool sharp_graphics_circle(GContext *ctx, GPoint center, uint16_t radius, GCornerMask quadrants,
++                           bool filled);
++//! Center and radii with pixel (0, 0) from 0.0 to 1.0
++bool sharp_graphics_fill_oval(GContext *ctx, GPointPrecise center, Fixed_S16_3 outer_x,
++                              Fixed_S16_3 outer_y, Fixed_S16_3 inner_x, Fixed_S16_3 inner_y,
++                              int32_t angle_start, int32_t angle_end);
++bool sharp_graphics_arc(GContext *ctx, GPointPrecise center, Fixed_S16_3 radius,
++                        int32_t angle_start, int32_t angle_end);
++//! In screen coordinates, clipped by the caller
++bool sharp_graphics_fill_span(GContext *ctx, Fixed_S16_3 x1, Fixed_S16_3 x2, Fixed_S16_3 y1,
++                              Fixed_S16_3 y2, GColor color);
++bool sharp_graphics_invert(GContext *ctx, const GRect *rect);
++
++bool sharp_graphics_blit(const GBitmap *dest, const GBitmap *src, GRect dest_rect,
++                         GPoint src_offset, GCompOp mode, GColor tint);
++bool sharp_graphics_rotated_bitmap(GContext *ctx, const GBitmap *src, GPoint src_ic, int rotation,
++                                   GPoint dest_ic);
++bool sharp_graphics_move_x(const GBitmap *bitmap, int16_t delta_x, bool patch);
++bool sharp_graphics_move_y(const GBitmap *bitmap, int16_t delta_y);
++
++//! @p target is the glyph's box in screen coordinates.
++bool sharp_graphics_glyph(GContext *ctx, uint32_t codepoint, FontInfo *font, GRect cursor);
++
++//! While set, bitmaps are drawn in the framebuffer's own pixels.
++void sharp_graphics_set_pixels_only(bool pixels_only);
++
++//! Around code that reads and writes a framebuffer's own pixels
++void sharp_graphics_pull(const GBitmap *framebuffer);
++void sharp_graphics_push(const GBitmap *framebuffer);
++
++#endif
+diff --git a/pebble/applib/graphics/text_render.c b/pebble/applib/graphics/text_render.c
+index 45ba18f25..0aa1fc240 100644
+--- a/pebble/applib/graphics/text_render.c
++++ b/pebble/applib/graphics/text_render.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: Apache-2.0 */
+ 
+ #include "text_render.h"
++#include "sharp_graphics.h"
+ 
+ #include "gcontext.h"
+ #include "text_resources.h"
+@@ -206,8 +207,13 @@ static PBL_NOINLINE void prv_render_color_glyph(GContext *ctx, const GlyphData *
+ #endif
+ 
+ // PRO TIP: if you have to modify this function, expect to waste the rest of your day on it
++#ifdef CONFIG_POSIX_EMBEDDED
++static void prv_render_glyph(GContext *const ctx, const uint32_t codepoint, FontInfo *const font,
++                             const GRect cursor) {
++#else
+ void render_glyph(GContext *const ctx, const uint32_t codepoint, FontInfo *const font,
+                   const GRect cursor) {
++#endif
+   if (codepoint_is_special(codepoint)) {
+     TextRenderState *state = app_state_get_text_render_state();
+     if (state->special_codepoint_handler_cb) {
+@@ -463,6 +469,19 @@ void render_glyph(GContext *const ctx, const uint32_t codepoint, FontInfo *const
+   graphics_context_mark_dirty_rect(ctx, clipped_glyph_target);
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++void render_glyph(GContext *const ctx, const uint32_t codepoint, FontInfo *const font,
++                  const GRect cursor) {
++  if (codepoint_is_special(codepoint)) {
++    prv_render_glyph(ctx, codepoint, font, cursor);
++  } else if (!sharp_graphics_glyph(ctx, codepoint, font, cursor)) {
++    sharp_graphics_pull(&ctx->dest_bitmap);
++    prv_render_glyph(ctx, codepoint, font, cursor);
++    sharp_graphics_push(&ctx->dest_bitmap);
++  }
++}
++#endif
++
+ void text_render_set_special_codepoint_cb(SpecialCodepointHandlerCb handler, void *context) {
+   TextRenderState *state = app_state_get_text_render_state();
+   state->special_codepoint_handler_cb = handler;
 diff --git a/pebble/applib/tick_timer_service.c b/pebble/applib/tick_timer_service.c
 index 590a2b272..7c59535d1 100644
 --- a/pebble/applib/tick_timer_service.c
@@ -679,6 +1903,30 @@ index 052cdbdb1..bebcffe17 100644
 +  }
 +#endif
  }
+diff --git a/pebble/applib/ui/inverter_layer.c b/pebble/applib/ui/inverter_layer.c
+index 45a484ccb..be83dd6b7 100644
+--- a/pebble/applib/ui/inverter_layer.c
++++ b/pebble/applib/ui/inverter_layer.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: Apache-2.0 */
+ 
+ #include "inverter_layer.h"
++#include <applib/graphics/sharp_graphics.h>
+ 
+ #include <pbl/util/math.h>
+ 
+@@ -15,6 +16,11 @@ inline static void prv_inverter_layer_update_proc_color(GContext *ctx) {
+   GRect rect = ctx->draw_state.drawing_box;
+   // invert bytes in rect
+   grect_clip(&rect, &ctx->dest_bitmap.bounds); // clip to display bounds
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (sharp_graphics_invert(ctx, &rect)) {
++    return;
++  }
++#endif
+   for (int16_t y = rect.origin.y; y < rect.origin.y + rect.size.h; y++) {
+     const GBitmapDataRowInfo row = gbitmap_get_data_row_info(&ctx->dest_bitmap, y);
+     const int16_t x_begin = PBL_MAX(rect.origin.x, row.min_x);
 diff --git a/pebble/applib/voice/dictation_session.c b/pebble/applib/voice/dictation_session.c
 index 1cd2fb14a..3dd0f3959 100644
 --- a/pebble/applib/voice/dictation_session.c
@@ -2247,6 +3495,219 @@ index 28a25f706..76466a5d8 100644
    // Music preferences
    "musicShowVolumeControls",
    "musicShowProgressBar",
+diff --git a/pebble/services/compositor/compositor.c b/pebble/services/compositor/compositor.c
+index 481bc353f..75db26471 100644
+--- a/pebble/services/compositor/compositor.c
++++ b/pebble/services/compositor/compositor.c
+@@ -9,6 +9,12 @@
+ 
+ #include <applib/graphics/bitblt.h>
+ #include <applib/graphics/framebuffer.h>
++#include <applib/graphics/sharp_graphics.h>
++#ifdef CONFIG_POSIX_EMBEDDED
++#include <pbl/kernel/sched.h>
++#include <pbl_arch_posix.h>
++#include <pebbleos_embed.h>
++#endif
+ #include <applib/graphics/gcontext.h>
+ #include <applib/graphics/gtypes.h>
+ #include <applib/ui/animation.h>
+@@ -258,6 +264,12 @@ static bool prv_narrow_to_changed_rows(GRect *rect) {
+ //! over the last frame, while the system framebuffer still holds that frame. False when a full
+ //! composite is needed.
+ static bool prv_render_app_dirty_rect(const AppFrameFit *fit) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  // The framebuffers' own pixels don't say what changed on the sharp canvas.
++  if (sharp_find(compositor_get_framebuffer_as_bitmap().addr) != nullptr) {
++    return false;
++  }
++#endif
+   if ((s_state != CompositorState_App && s_state != CompositorState_AppAndModal) ||
+       !s_app_framebuffer_mirrored || !prv_app_frame_fit_is_verbatim(fit)) {
+     return false;
+@@ -316,6 +328,10 @@ void compositor_render_app(void) {
+ 
+   // Fill entire framebuffer with black first to avoid artifacts
+   GBitmap dest_bitmap = compositor_get_framebuffer_as_bitmap();
++#ifdef CONFIG_POSIX_EMBEDDED
++  sharp_update_setting();
++  if (sharp_find(dest_bitmap.addr) == nullptr)
++#endif
+   memset(dest_bitmap.addr, PBL_IF_COLOR_ELSE(GColorBlack.argb, 0),
+          framebuffer_get_size_bytes(&s_framebuffer));
+ 
+@@ -470,6 +486,33 @@ static void prv_send_app_render_request(void) {
+   process_manager_send_event_to_process(PebbleTask_App, &event);
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++static void prv_sharp_changed([[maybe_unused]] void *data) {
++  sharp_update_setting();
++  framebuffer_dirty_all(&s_framebuffer);
++  if (prv_should_render()) {
++    prv_compositor_flush();
++  }
++  // Text and shapes come out as they should when next drawn.
++  prv_send_app_render_request();
++}
++
++static void prv_sharp_changed_isr([[maybe_unused]] void *data) {
++  PebbleEvent event = {
++    .type = PEBBLE_CALLBACK_EVENT,
++    .callback = {.callback = prv_sharp_changed},
++  };
++  event_put_isr(&event);
++}
++
++void pbl_embed_set_sharp(bool sharp) {
++  sharp_set_wanted(sharp);
++  if (pbl_kernel_is_running()) {
++    pbl_posix_irq_run(prv_sharp_changed_isr, nullptr);
++  }
++}
++#endif
++
+ void compositor_modal_render_ready(void) {
+   if ((s_state == CompositorState_Transitioning) || !prv_should_render()) {
+     // Don't let the modal redraw itself when the redraw loop is being currently driven by an
+@@ -808,6 +851,55 @@ static void prv_fill_row_black(GBitmap *bitmap, int16_t y, int16_t start_x, int1
+ #endif
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++//! prv_scaled_app_fb_copy() on the sharp canvas, for an app that isn't shown as it is.
++static bool prv_sharp_scaled_app_copy(GRect update_rect, bool copy_relative_to_origin,
++                                      int16_t offset_y, const AppFrameFit *fit) {
++  const GBitmap app = compositor_get_app_framebuffer_as_bitmap();
++  struct sharp_canvas *from = sharp_find(app.addr);
++  struct sharp_canvas *to = sharp_find(compositor_get_framebuffer_as_bitmap().addr);
++  if (from == nullptr || to == nullptr) {
++    return false;
++  }
++  const int16_t peek_y = timeline_peek_get_origin_y();
++  const bool shift = fit->shift_for_peek && !fit->squish_for_peek;
++  update_rect.origin.y += offset_y;
++  GRect frame;
++  if (fit->squish_for_peek) {
++    frame = GRect(0, 0, PBL_DISPLAY_WIDTH, peek_y);
++    grect_clip(&update_rect, &frame);
++  } else {
++    if (fit->matches_display ||
++        shell_prefs_get_legacy_app_render_mode() >= LegacyAppRenderMode_ScalingNearest) {
++      frame = compositor_get_scaled_app_frame(app.bounds.size);
++    } else {
++      frame = GRect((PBL_DISPLAY_WIDTH - app.bounds.size.w) / 2,
++                    (PBL_DISPLAY_HEIGHT - app.bounds.size.h) / 2, app.bounds.size.w,
++                    app.bounds.size.h);
++    }
++    if (shift) {
++      frame.origin.y += peek_y - PBL_DISPLAY_HEIGHT;
++    } else if (!copy_relative_to_origin) {
++      gpoint_add_eq(&frame.origin, update_rect.origin);
++    }
++  }
++  const struct sharp_draw d = {
++    .canvas = to,
++    .clip_x = update_rect.origin.x,
++    .clip_y = update_rect.origin.y,
++    .clip_w = update_rect.size.w,
++    .clip_h = update_rect.size.h,
++    .color = GColorBlackARGB8,
++  };
++  if (!fit->squish_for_peek) {
++    sharp_fill_rect(&d, update_rect.origin.x, update_rect.origin.y, update_rect.size.w,
++                    update_rect.size.h);
++  }
++  sharp_draw_canvas(&d, from, frame.origin.x, frame.origin.y, frame.size.w, frame.size.h);
++  return true;
++}
++#endif
++
+ static void prv_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_to_origin,
+                                    int16_t offset_y, const AppFrameFit *fit) {
+   GBitmap src_bitmap = compositor_get_app_framebuffer_as_bitmap();
+@@ -821,6 +913,12 @@ static void prv_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_t
+     return;
+   }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (prv_sharp_scaled_app_copy(update_rect, copy_relative_to_origin, offset_y, fit)) {
++    return;
++  }
++#endif
++
+   const int16_t app_width = src_bitmap.bounds.size.w;
+   const int16_t app_height = src_bitmap.bounds.size.h;
+ 
+diff --git a/pebble/services/compositor/compositor_display.c b/pebble/services/compositor/compositor_display.c
+index 06897dd3d..69cd222b3 100644
+--- a/pebble/services/compositor/compositor_display.c
++++ b/pebble/services/compositor/compositor_display.c
+@@ -15,6 +15,7 @@
+ #include <applib/graphics/framebuffer.h>
+ #include <applib/graphics/gcolor_definitions.h>
+ #include <applib/graphics/gtypes.h>
++#include <applib/graphics/sharp_graphics.h>
+ #include <kernel/events.h>
+ #include <pebble/services/compositor/compositor.h>
+ #include <pebble/services/compositor/compositor_private.h>
+@@ -169,6 +170,10 @@ void compositor_display_update(void (*handle_update_complete_cb)(bool success))
+   if (!framebuffer_is_dirty(fb)) {
+     return;
+   }
++#ifdef CONFIG_POSIX_EMBEDDED
++  sharp_update_setting();
++  sharp_present(sharp_find(framebuffer_get_line(fb, 0)));
++#endif
+   // Every flush drops the mirror; the compositor restores it after an app frame's flush
+   compositor_app_framebuffer_mirror_invalidate();
+ 
+diff --git a/pebble/services/compositor/compositor_transitions.c b/pebble/services/compositor/compositor_transitions.c
+index f459b771b..09844a09b 100644
+--- a/pebble/services/compositor/compositor_transitions.c
++++ b/pebble/services/compositor/compositor_transitions.c
+@@ -5,6 +5,7 @@
+ #include <pbl/util/math.h>
+ 
+ #include <applib/graphics/framebuffer.h>
++#include <applib/graphics/sharp_graphics.h>
+ #include <applib/graphics/gdraw_command_transforms.h>
+ #include <applib/graphics/gpath.h>
+ #include <applib/graphics/graphics_private_raw.h>
+@@ -43,6 +44,9 @@ static void prv_compositor_replace_colors_processor(GDrawCommandProcessor *proce
+     GPoint points[num_points];
+     if (sizeof(points) == gdraw_command_copy_points(processed_command, points, sizeof(points))) {
+       GPath path = {.num_points = num_points, .points = points};
++#ifdef CONFIG_POSIX_EMBEDDED
++      if (!sharp_graphics_path_with_app(p->ctx, &path, p->framebuffer_offset))
++#endif
+       gpath_draw_filled_with_cb(p->ctx, &path, compositor_app_framebuffer_fill_callback,
+                                 &p->framebuffer_offset);
+     }
+diff --git a/pebble/services/compositor/screenshot_pp.c b/pebble/services/compositor/screenshot_pp.c
+index df8aaf0bc..ca50021a6 100644
+--- a/pebble/services/compositor/screenshot_pp.c
++++ b/pebble/services/compositor/screenshot_pp.c
+@@ -11,6 +11,7 @@
+ #include <pbl/util/byteorder.h>
+ 
+ #include <applib/graphics/framebuffer.h>
++#include <applib/graphics/sharp_graphics.h>
+ #include <kernel/event_loop.h>
+ #include <pebble/services/compositor/compositor.h>
+ #include <pebble/services/compositor/screenshot_pp.h>
+@@ -93,6 +94,11 @@ static uint32_t prv_framebuffer_next_chunk(FrameBufferState *restrict state,
+   uint32_t remaining_chunk_bytes = max_chunk_bytes;
+   uint8_t *output_buffer_with_offset = output_buffer;
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  const GBitmap framebuffer = compositor_get_framebuffer_as_bitmap();
++  sharp_graphics_pull(&framebuffer);
++#endif
++
+   while (remaining_chunk_bytes > 0 && state->row < state->height) {
+     const uint8_t *restrict framebuffer_row_data =
+         (uint8_t *)framebuffer_get_line(state->fb, state->row);
 diff --git a/pebble/services/ecompass/CMakeLists.txt b/pebble/services/ecompass/CMakeLists.txt
 index 432e605ed..70339952c 100644
 --- a/pebble/services/ecompass/CMakeLists.txt
@@ -2418,10 +3879,10 @@ index ab82b603a..2904fd278 100644
    s_pattern_deadline_ms = 0;
    prv_vibes_set_vibe_strength(s_vibe_queue_head->strength);
 diff --git a/soc/native/posix/CMakeLists.txt b/soc/native/posix/CMakeLists.txt
-index 7f2acedec..f746a4af4 100644
+index 7f2acedec..227e514e2 100644
 --- a/soc/native/posix/CMakeLists.txt
 +++ b/soc/native/posix/CMakeLists.txt
-@@ -11,4 +11,13 @@ pbl_library_sources(
+@@ -11,4 +11,18 @@ pbl_library_sources(
  pbl_host_include_directories(include)
  pbl_host_sources(host/main.c)
  
@@ -2432,7 +3893,12 @@ index 7f2acedec..f746a4af4 100644
 +  pbl_host_include_directories(embed)
 +  # Firmware services implement the hooks it declares.
 +  pbl_include_directories(embed)
-+  pbl_host_sources(embed/embed_bottom.c)
++  pbl_host_sources(
++    embed/embed_bottom.c
++    embed/sharp.c
++  )
++  pbl_link_options("SHELL:-framework CoreFoundation" "SHELL:-framework CoreGraphics"
++                   "SHELL:-framework CoreText")
 +else()
 +  pbl_add_subdirectory_ifdef(CONFIG_SDL sdl)
 +endif()
@@ -2457,10 +3923,10 @@ index ee8bc8380..84df119d1 100644
 +      own; nothing uses SDL or the terminal.
 diff --git a/soc/native/posix/embed/embed_bottom.c b/soc/native/posix/embed/embed_bottom.c
 new file mode 100644
-index 000000000..e1d2bdfe8
+index 000000000..74bee0bd7
 --- /dev/null
 +++ b/soc/native/posix/embed/embed_bottom.c
-@@ -0,0 +1,265 @@
+@@ -0,0 +1,289 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -2528,6 +3994,30 @@ index 000000000..e1d2bdfe8
 +//! that hands the host pictures of its own.
 +uint32_t pbl_embed_color(uint8_t c) {
 +  return prv_color(c);
++}
++
++//! A color as the panel shows it in sunlight: between those of the panel's colors around it.
++uint32_t pbl_embed_sunlight(uint32_t rgb) {
++  const int c[3] = {(rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff};
++  int low[3], part[3];
++  for (int i = 0; i < 3; i++) {
++    low[i] = c[i] == 255 ? 2 : c[i] / 85;
++    part[i] = c[i] - low[i] * 85;
++  }
++  uint32_t out[3] = {};
++  for (int k = 0; k < 8; k++) {
++    int index = 0, weight = 1;
++    for (int i = 0; i < 3; i++) {
++      const int high = (k >> i) & 1;
++      index = (index << 2) | (low[i] + high);
++      weight *= high ? part[i] : 85 - part[i];
++    }
++    for (int i = 0; i < 3; i++) {
++      out[i] += ((s_sunlight_lut[index] >> (16 - 8 * i)) & 0xff) * weight;
++    }
++  }
++  const int whole = 85 * 85 * 85;
++  return 0xff000000u | (out[0] / whole << 16) | (out[1] / whole << 8) | (out[2] / whole);
 +}
 +
 +static bool prv_masked(int x, int y) {
@@ -2728,10 +4218,10 @@ index 000000000..e1d2bdfe8
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 000000000..35e340a9d
+index 000000000..711c7f04f
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,220 @@
+@@ -0,0 +1,229 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -2797,6 +4287,15 @@ index 000000000..35e340a9d
 +//! kCGBitmapByteOrder32Little), into @p dst, @p stride bytes apart. Returns the frame's sequence
 +//! number, 0 if there is none yet.
 +uint64_t pbl_embed_display_copy(uint32_t *dst, size_t stride);
++
++//! The sharp screen: the same frame drawn at pbl_embed_sharp_scale() times the display's size and
++//! in full color, rather than in the display's own pixels. On to begin with.
++void pbl_embed_set_sharp(bool sharp);
++int pbl_embed_sharp_scale(void);
++
++//! Copies the latest sharp frame, as pbl_embed_display_copy() does the display's. False if there
++//! is none: it is off, or the firmware has yet to draw.
++bool pbl_embed_sharp_copy(uint32_t *dst, size_t stride, bool sunlight);
 +
 +//! Sequence number of the latest frame.
 +uint64_t pbl_embed_display_seq(void);
@@ -2952,6 +4451,1098 @@ index 000000000..35e340a9d
 +#ifdef __cplusplus
 +}
 +#endif
+diff --git a/soc/native/posix/embed/sharp.c b/soc/native/posix/embed/sharp.c
+new file mode 100644
+index 000000000..c5ede7c41
+--- /dev/null
++++ b/soc/native/posix/embed/sharp.c
+@@ -0,0 +1,981 @@
++/* SPDX-License-Identifier: Apache-2.0 */
++
++// The sharp canvas (sharp.h), drawn with CoreGraphics and CoreText.
++
++#include "sharp.h"
++
++#include <math.h>
++#include <pthread.h>
++#include <stdatomic.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include <CoreGraphics/CoreGraphics.h>
++#include <CoreText/CoreText.h>
++#include <pebbleos_embed.h>
++
++#define MIN(a, b) ((a) < (b) ? (a) : (b))
++#define MAX(a, b) ((a) > (b) ? (a) : (b))
++
++struct sharp_canvas {
++  uint8_t *fb;       //!< the framebuffer
++  int w, h;          //!< its size
++  int s;             //!< the canvas's pixels to one of its own
++  uint32_t *px;      //!< BGRA, w * s by h * s
++  uint8_t *snapshot; //!< the framebuffer as last pulled or pushed
++  bool fb_fresh;     //!< the framebuffer shows what the canvas does
++  CGContextRef cg;
++};
++
++// The system's framebuffer and the current app's.
++static struct sharp_canvas s_canvas[2];
++static int s_canvases;
++
++static bool s_on = true;
++static atomic_bool s_wanted = true;
++
++static uint32_t s_color[256]; // GColor8 as opaque BGRA words
++
++static inline uint32_t prv_rgb(uint8_t c) {
++  return s_color[c];
++}
++
++static void prv_init_colors(void) {
++  if (s_color[0] != 0) {
++    return;
++  }
++  for (int c = 0; c < 256; c++) {
++    s_color[c] = 0xff000000u | (((c >> 4) & 3) * 0x55u << 16) | (((c >> 2) & 3) * 0x55u << 8) |
++                 ((c & 3) * 0x55u);
++  }
++}
++
++static inline uint8_t prv_gcolor(uint32_t r, uint32_t g, uint32_t b) {
++  // To the nearest of 0, 85, 170 and 255.
++  return 0xc0 | (((r + 42) / 85) << 4) | (((g + 42) / 85) << 2) | ((b + 42) / 85);
++}
++
++struct sharp_canvas *sharp_find(const void *pixels) {
++  if (!s_on || pixels == nullptr) {
++    return nullptr;
++  }
++  for (int i = 0; i < s_canvases; i++) {
++    if (s_canvas[i].fb == pixels) {
++      return &s_canvas[i];
++    }
++  }
++  return nullptr;
++}
++
++// --- Between the canvas and the framebuffer ----------------------------------
++
++void sharp_pull(struct sharp_canvas *c) {
++  const int S = c->s;
++  if (c->fb_fresh) {
++    return;
++  }
++  const int stride = c->w * S;
++  for (int y = 0; y < c->h; y++) {
++    const uint32_t *row = &c->px[y * S * stride];
++    uint8_t *out = &c->fb[y * c->w];
++    for (int x = 0; x < c->w; x++) {
++      uint32_t rb = 0, g = 0;
++      for (int j = 0; j < S; j++) {
++        for (int i = 0; i < S; i++) {
++          const uint32_t p = row[j * stride + x * S + i];
++          rb += p & 0xff00ff;
++          g += (p >> 8) & 0xff;
++        }
++      }
++      out[x] = prv_gcolor((rb >> 16) / (S * S), g / (S * S), (rb & 0xffff) / (S * S));
++    }
++  }
++  memcpy(c->snapshot, c->fb, (size_t)c->w * c->h);
++  c->fb_fresh = true;
++}
++
++// --- Enlarging pixel art -----------------------------------------------------
++
++// The corner rule of xBR, as the watch app's shader has it: a pixel's corner is cut at 45° where
++// an edge crosses it. At twice the size, the cut halves the quarter of the pixel it is in.
++
++static inline int prv_diff(uint32_t a, uint32_t b) {
++  if (a == b) {
++    return 0;
++  }
++  const int dr = abs((int)((a >> 16) & 0xff) - (int)((b >> 16) & 0xff));
++  const int dg = abs((int)((a >> 8) & 0xff) - (int)((b >> 8) & 0xff));
++  const int db = abs((int)(a & 0xff) - (int)(b & 0xff));
++  const int da = abs((int)(a >> 24) - (int)(b >> 24));
++  return 77 * dr + 150 * dg + 29 * db + 256 * da;
++}
++
++static inline uint32_t prv_half(uint32_t a, uint32_t b) {
++  return (a & b) + (((a ^ b) >> 1) & 0x7f7f7f7f);
++}
++
++struct pixels {
++  const uint32_t *px;
++  int w, h;
++};
++
++static inline uint32_t prv_at(const struct pixels *p, int x, int y) {
++  x = MAX(0, MIN(p->w - 1, x));
++  y = MAX(0, MIN(p->h - 1, y));
++  return p->px[y * p->w + x];
++}
++
++//! The color of the quarter of pixel (x, y) towards (sx, sy), each -1 or 1.
++static uint32_t prv_corner(const struct pixels *p, int x, int y, int sx, int sy) {
++  const uint32_t e = prv_at(p, x, y);
++  const uint32_t f = prv_at(p, x + sx, y);
++  const uint32_t h = prv_at(p, x, y + sy);
++  if (e == f || e == h) {
++    return e;
++  }
++  const uint32_t b = prv_at(p, x, y - sy);
++  const uint32_t d = prv_at(p, x - sx, y);
++  const uint32_t c = prv_at(p, x + sx, y - sy);
++  const uint32_t g = prv_at(p, x - sx, y + sy);
++  const uint32_t i = prv_at(p, x + sx, y + sy);
++  const uint32_t f4 = prv_at(p, x + 2 * sx, y);
++  const uint32_t i4 = prv_at(p, x + 2 * sx, y + sy);
++  const uint32_t h5 = prv_at(p, x, y + 2 * sy);
++  const uint32_t i5 = prv_at(p, x + sx, y + 2 * sy);
++  if (!((f != b && h != d) || (e == i && f != i4 && h != i5) || e == g || e == c)) {
++    return e;
++  }
++  const int wd1 = prv_diff(e, c) + prv_diff(e, g) + prv_diff(i, f4) + prv_diff(i, h5) +
++                  4 * prv_diff(h, f);
++  const int wd2 = prv_diff(h, d) + prv_diff(h, i5) + prv_diff(f, i4) + prv_diff(f, b) +
++                  4 * prv_diff(e, i);
++  if (wd1 >= wd2) {
++    return e;
++  }
++  return prv_half(e, prv_diff(e, f) <= prv_diff(e, h) ? f : h);
++}
++
++//! The color of part (i, j) of pixel (x, y), cut in s by s.
++static inline uint32_t prv_part(const struct pixels *p, int x, int y, int i, int j, int s) {
++  if (2 * i + 1 == s || 2 * j + 1 == s) {
++    return prv_at(p, x, y);
++  }
++  return prv_corner(p, x, y, 2 * i < s ? -1 : 1, 2 * j < s ? -1 : 1);
++}
++
++static inline uint32_t prv_over(uint32_t src, uint32_t dst) {
++  const uint32_t a = src >> 24;
++  if (a == 255) {
++    return src;
++  }
++  if (a == 0) {
++    return dst;
++  }
++  const uint32_t k = 255 - a;
++  const uint32_t rb = (((dst & 0xff00ff) * k + 0x800080) >> 8) & 0xff00ff;
++  const uint32_t g = (((dst & 0xff00) * k + 0x8000) >> 8) & 0xff00;
++  return 0xff000000u | (((src & 0xffffff) + rb + g) & 0xffffff);
++}
++
++//! Enlarges pixel (x, y) of @p p onto the s by s pixels at @p out.
++static inline void prv_enlarge(const struct pixels *p, int x, int y, uint32_t *out, int stride,
++                               int s) {
++  for (int j = 0; j < s; j++) {
++    for (int i = 0; i < s; i++) {
++      const uint32_t c = prv_part(p, x, y, i, j, s);
++      out[j * stride + i] = prv_over(c, out[j * stride + i]);
++    }
++  }
++}
++
++static uint32_t *s_scratch;
++static size_t s_scratch_len;
++
++static uint32_t *prv_scratch(size_t len) {
++  if (len > s_scratch_len) {
++    free(s_scratch);
++    s_scratch = malloc(len * sizeof(uint32_t));
++    s_scratch_len = s_scratch != nullptr ? len : 0;
++  }
++  return s_scratch;
++}
++
++void sharp_push(struct sharp_canvas *c) {
++  const int S = c->s;
++  const size_t len = (size_t)c->w * c->h;
++  if (memcmp(c->fb, c->snapshot, len) == 0) {
++    return;
++  }
++  uint32_t *px = prv_scratch(len);
++  if (px == nullptr) {
++    return;
++  }
++  for (size_t i = 0; i < len; i++) {
++    px[i] = prv_rgb(c->fb[i]);
++  }
++  const struct pixels p = {px, c->w, c->h};
++  CGContextFlush(c->cg);
++  for (int y = 0; y < c->h; y++) {
++    const uint8_t *now = &c->fb[y * c->w];
++    const uint8_t *before = &c->snapshot[y * c->w];
++    if (memcmp(now, before, c->w) == 0) {
++      continue;
++    }
++    for (int x = 0; x < c->w; x++) {
++      if (now[x] != before[x]) {
++        prv_enlarge(&p, x, y, &c->px[y * S * c->w * S + x * S], c->w * S, S);
++      }
++    }
++  }
++  memcpy(c->snapshot, c->fb, len);
++}
++
++// --- Canvases ----------------------------------------------------------------
++
++static void prv_load(struct sharp_canvas *c) {
++  const int S = c->s;
++  for (int y = 0; y < c->h * S; y++) {
++    for (int x = 0; x < c->w * S; x++) {
++      c->px[y * c->w * S + x] = prv_rgb(c->fb[(y / S) * c->w + x / S]);
++    }
++  }
++  memcpy(c->snapshot, c->fb, (size_t)c->w * c->h);
++  c->fb_fresh = true;
++}
++
++static void prv_glyphs_forget(void);
++
++void sharp_register(bool app, uint8_t *pixels, int width, int height) {
++  prv_init_colors();
++  const int slot = app ? 1 : 0;
++  // An app made for a smaller screen is shown larger.
++  const int S = width < s_canvas[0].w ? 3 : SHARP_SCALE;
++  struct sharp_canvas *c = &s_canvas[slot];
++  if (c->cg == nullptr || c->w != width || c->h != height) {
++    if (c->cg != nullptr) {
++      CGContextRelease(c->cg);
++    }
++    free(c->px);
++    free(c->snapshot);
++    c->w = width;
++    c->h = height;
++    c->s = S;
++    c->px = calloc((size_t)width * height * S * S, sizeof(uint32_t));
++    c->snapshot = calloc(width, height);
++    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
++    c->cg = CGBitmapContextCreate(c->px, width * S, height * S, 8, (size_t)width * S * 4, space,
++                                  (CGBitmapInfo)kCGImageAlphaPremultipliedFirst |
++                                      kCGBitmapByteOrder32Little);
++    CGColorSpaceRelease(space);
++    CGContextTranslateCTM(c->cg, 0, height * S);
++    CGContextScaleCTM(c->cg, S, -S);
++    CGContextSetInterpolationQuality(c->cg, kCGInterpolationHigh);
++  }
++  c->fb = pixels;
++  prv_load(c);
++  s_canvases = MAX(s_canvases, slot + 1);
++  if (slot == 1) {
++    // Another app's fonts may have the same numbers.
++    prv_glyphs_forget();
++  }
++}
++
++void sharp_update_setting(void) {
++  const bool wanted = atomic_load(&s_wanted);
++  if (wanted == s_on) {
++    return;
++  }
++  for (int i = 0; i < s_canvases; i++) {
++    if (wanted) {
++      prv_load(&s_canvas[i]);
++    } else {
++      sharp_pull(&s_canvas[i]);
++    }
++  }
++  s_on = wanted;
++}
++
++// --- The host's side ---------------------------------------------------------
++
++static pthread_mutex_t s_shown_lock = PTHREAD_MUTEX_INITIALIZER;
++static uint32_t *s_shown;
++static int s_shown_w, s_shown_h;
++static bool s_shown_valid;
++
++void sharp_present(struct sharp_canvas *c) {
++  const int S = c != nullptr ? c->s : 1;
++  pthread_mutex_lock(&s_shown_lock);
++  s_shown_valid = c != nullptr;
++  if (c != nullptr) {
++    const size_t size = (size_t)c->w * c->h * S * S * sizeof(uint32_t);
++    if (s_shown_w != c->w * S || s_shown_h != c->h * S) {
++      free(s_shown);
++      s_shown = malloc(size);
++      s_shown_w = c->w * S;
++      s_shown_h = c->h * S;
++    }
++    CGContextFlush(c->cg);
++    memcpy(s_shown, c->px, size);
++  }
++  pthread_mutex_unlock(&s_shown_lock);
++}
++
++void sharp_set_wanted(bool wanted) {
++  atomic_store(&s_wanted, wanted);
++}
++
++int pbl_embed_sharp_scale(void) {
++  return SHARP_SCALE;
++}
++
++uint32_t pbl_embed_sunlight(uint32_t rgb);
++
++bool pbl_embed_sharp_copy(uint32_t *dst, size_t stride, bool sunlight) {
++  pthread_mutex_lock(&s_shown_lock);
++  const bool valid = s_shown_valid;
++  if (valid) {
++    uint32_t last = 0, last_out = 0;
++    bool any = false;
++    for (int y = 0; y < s_shown_h; y++) {
++      uint32_t *row = (uint32_t *)((uint8_t *)dst + (size_t)y * stride);
++      const uint32_t *src = &s_shown[(size_t)y * s_shown_w];
++      if (!sunlight) {
++        memcpy(row, src, (size_t)s_shown_w * sizeof(uint32_t));
++        continue;
++      }
++      for (int x = 0; x < s_shown_w; x++) {
++        if (!any || src[x] != last) {
++          any = true;
++          last = src[x];
++          last_out = pbl_embed_sunlight(last);
++        }
++        row[x] = last_out;
++      }
++    }
++  }
++  pthread_mutex_unlock(&s_shown_lock);
++  return valid;
++}
++
++// --- Drawing -----------------------------------------------------------------
++
++static bool prv_begin(const struct sharp_draw *d) {
++  if (d->clip_w <= 0 || d->clip_h <= 0) {
++    return false;
++  }
++  d->canvas->fb_fresh = false;
++  CGContextRef cg = d->canvas->cg;
++  CGContextSaveGState(cg);
++  CGContextClipToRect(cg, CGRectMake(d->clip_x, d->clip_y, d->clip_w, d->clip_h));
++  const uint32_t c = prv_rgb(d->color);
++  const CGFloat r = ((c >> 16) & 0xff) / 255.0, g = ((c >> 8) & 0xff) / 255.0,
++                b = (c & 0xff) / 255.0;
++  const CGFloat a = (d->color >> 6) / 3.0;
++  CGContextSetRGBFillColor(cg, r, g, b, a);
++  CGContextSetRGBStrokeColor(cg, r, g, b, a);
++  return true;
++}
++
++static void prv_end(const struct sharp_draw *d) {
++  CGContextRestoreGState(d->canvas->cg);
++}
++
++static void prv_draw_image(CGContextRef cg, CGImageRef image, CGRect r) {
++  // Images are drawn from the bottom up.
++  CGContextSaveGState(cg);
++  CGContextTranslateCTM(cg, r.origin.x, r.origin.y + r.size.height);
++  CGContextScaleCTM(cg, 1, -1);
++  CGContextDrawImage(cg, CGRectMake(0, 0, r.size.width, r.size.height), image);
++  CGContextRestoreGState(cg);
++}
++
++//! Fills the current path.
++static void prv_fill(const struct sharp_draw *d, bool even_odd) {
++  CGContextRef cg = d->canvas->cg;
++  if (d->source == nullptr) {
++    if (even_odd) {
++      CGContextEOFillPath(cg);
++    } else {
++      CGContextFillPath(cg);
++    }
++    return;
++  }
++  if (CGContextIsPathEmpty(cg)) {
++    return;
++  }
++  if (even_odd) {
++    CGContextEOClip(cg);
++  } else {
++    CGContextClip(cg);
++  }
++  CGImageRef image = CGBitmapContextCreateImage(d->source->cg);
++  prv_draw_image(cg, image, CGRectMake(0, 0, d->source->w, d->source->h));
++  CGImageRelease(image);
++}
++
++//! Strokes the current path.
++static void prv_stroke(const struct sharp_draw *d) {
++  if (d->source == nullptr) {
++    CGContextStrokePath(d->canvas->cg);
++  } else {
++    CGContextReplacePathWithStrokedPath(d->canvas->cg);
++    prv_fill(d, false);
++  }
++}
++
++void sharp_fill_rect(const struct sharp_draw *d, float x, float y, float w, float h) {
++  const int S = d->canvas->s;
++  const float x0 = MAX(x, (float)d->clip_x), y0 = MAX(y, (float)d->clip_y);
++  const float x1 = MIN(x + w, (float)(d->clip_x + d->clip_w));
++  const float y1 = MIN(y + h, (float)(d->clip_y + d->clip_h));
++  if (x1 <= x0 || y1 <= y0) {
++    return;
++  }
++  const bool whole = floorf(x0 * S) == x0 * S && floorf(y0 * S) == y0 * S &&
++                     floorf(x1 * S) == x1 * S && floorf(y1 * S) == y1 * S;
++  if (whole && d->source == nullptr && (d->color >> 6) == 3) {
++    struct sharp_canvas *c = d->canvas;
++    c->fb_fresh = false;
++    CGContextFlush(c->cg);
++    const int left = MAX(0, (int)(x0 * S)), right = MIN(c->w * S, (int)(x1 * S));
++    const int top = MAX(0, (int)(y0 * S)), bottom = MIN(c->h * S, (int)(y1 * S));
++    const uint32_t color = prv_rgb(d->color);
++    for (int j = top; j < bottom; j++) {
++      uint32_t *row = &c->px[j * c->w * S];
++      for (int i = left; i < right; i++) {
++        row[i] = color;
++      }
++    }
++    return;
++  }
++  if (prv_begin(d)) {
++    CGContextAddRect(d->canvas->cg, CGRectMake(x0, y0, x1 - x0, y1 - y0));
++    prv_fill(d, false);
++    prv_end(d);
++  }
++}
++
++static void prv_round_rect(CGContextRef cg, CGRect r, CGFloat radius, int corners) {
++  const CGFloat x0 = CGRectGetMinX(r), x1 = CGRectGetMaxX(r);
++  const CGFloat y0 = CGRectGetMinY(r), y1 = CGRectGetMaxY(r);
++  CGContextMoveToPoint(cg, x0 + ((corners & 1) ? radius : 0), y0);
++  CGContextAddArcToPoint(cg, x1, y0, x1, y1, (corners & 2) ? radius : 0);
++  CGContextAddArcToPoint(cg, x1, y1, x0, y1, (corners & 8) ? radius : 0);
++  CGContextAddArcToPoint(cg, x0, y1, x0, y0, (corners & 4) ? radius : 0);
++  CGContextAddArcToPoint(cg, x0, y0, x1, y0, (corners & 1) ? radius : 0);
++  CGContextClosePath(cg);
++}
++
++void sharp_fill_round_rect(const struct sharp_draw *d, float x, float y, float w, float h,
++                           float radius, int corners) {
++  if (w > 0 && h > 0 && prv_begin(d)) {
++    prv_round_rect(d->canvas->cg, CGRectMake(x, y, w, h), radius, corners);
++    prv_fill(d, false);
++    prv_end(d);
++  }
++}
++
++void sharp_stroke_round_rect(const struct sharp_draw *d, float x, float y, float w, float h,
++                             float radius, float width) {
++  if (w > 0 && h > 0 && prv_begin(d)) {
++    prv_round_rect(d->canvas->cg, CGRectMake(x, y, w, h), MIN(radius, MIN(w, h) / 2), 15);
++    CGContextSetLineWidth(d->canvas->cg, width);
++    CGContextSetLineJoin(d->canvas->cg, kCGLineJoinRound);
++    prv_stroke(d);
++    prv_end(d);
++  }
++}
++
++void sharp_line(const struct sharp_draw *d, float x0, float y0, float x1, float y1, float width) {
++  // Thin upright and level lines are whole pixels, ends included.
++  if (width <= 1 && (x0 == x1 || y0 == y1)) {
++    sharp_fill_rect(d, MIN(x0, x1) - 0.5f, MIN(y0, y1) - 0.5f, fabsf(x1 - x0) + 1,
++                    fabsf(y1 - y0) + 1);
++    return;
++  }
++  if (prv_begin(d)) {
++    CGContextRef cg = d->canvas->cg;
++    CGContextMoveToPoint(cg, x0, y0);
++    CGContextAddLineToPoint(cg, x1, y1);
++    CGContextSetLineWidth(cg, width);
++    CGContextSetLineCap(cg, kCGLineCapRound);
++    prv_stroke(d);
++    prv_end(d);
++  }
++}
++
++static void prv_polygon(CGContextRef cg, const float *xy, size_t n, bool open) {
++  CGContextMoveToPoint(cg, xy[0], xy[1]);
++  for (size_t i = 1; i < n; i++) {
++    CGContextAddLineToPoint(cg, xy[2 * i], xy[2 * i + 1]);
++  }
++  if (!open) {
++    CGContextClosePath(cg);
++  }
++}
++
++void sharp_fill_polygon(const struct sharp_draw *d, const float *xy, size_t n) {
++  if (n > 2 && prv_begin(d)) {
++    prv_polygon(d->canvas->cg, xy, n, false);
++    prv_fill(d, false);
++    prv_end(d);
++  }
++}
++
++void sharp_stroke_polygon(const struct sharp_draw *d, const float *xy, size_t n, float width,
++                          bool open) {
++  if (n > 1 && prv_begin(d)) {
++    CGContextRef cg = d->canvas->cg;
++    prv_polygon(cg, xy, n, open);
++    CGContextSetLineWidth(cg, width);
++    CGContextSetLineCap(cg, kCGLineCapRound);
++    CGContextSetLineJoin(cg, kCGLineJoinRound);
++    prv_stroke(d);
++    prv_end(d);
++  }
++}
++
++static void prv_arc(CGMutablePathRef path, float cx, float cy, float rx, float ry, float from,
++                    float to, bool back) {
++  // A turn from the top, clockwise on screen, is from -90° with the angle growing in these
++  // downward coordinates.
++  const CGAffineTransform t = CGAffineTransformMake(rx, 0, 0, ry, cx, cy);
++  const CGFloat a0 = (from - 0.25) * 2 * M_PI, a1 = (to - 0.25) * 2 * M_PI;
++  if (back) {
++    CGPathAddRelativeArc(path, &t, 0, 0, 1, a1, a0 - a1);
++  } else {
++    CGPathAddRelativeArc(path, &t, 0, 0, 1, a0, a1 - a0);
++  }
++}
++
++void sharp_fill_ring(const struct sharp_draw *d, float cx, float cy, float outer_x, float outer_y,
++                     float inner_x, float inner_y, float from, float to) {
++  if (outer_x <= 0 || outer_y <= 0 || to <= from || !prv_begin(d)) {
++    return;
++  }
++  CGMutablePathRef path = CGPathCreateMutable();
++  const bool hole = inner_x > 0 && inner_y > 0;
++  if (to - from >= 1) {
++    CGPathAddEllipseInRect(path, nullptr,
++                           CGRectMake(cx - outer_x, cy - outer_y, 2 * outer_x, 2 * outer_y));
++    if (hole) {
++      CGPathAddEllipseInRect(path, nullptr,
++                             CGRectMake(cx - inner_x, cy - inner_y, 2 * inner_x, 2 * inner_y));
++    }
++  } else {
++    prv_arc(path, cx, cy, outer_x, outer_y, from, to, false);
++    if (hole) {
++      prv_arc(path, cx, cy, inner_x, inner_y, from, to, true);
++    } else {
++      CGPathAddLineToPoint(path, nullptr, cx, cy);
++    }
++    CGPathCloseSubpath(path);
++  }
++  CGContextAddPath(d->canvas->cg, path);
++  CGPathRelease(path);
++  prv_fill(d, true);
++  prv_end(d);
++}
++
++void sharp_stroke_arc(const struct sharp_draw *d, float cx, float cy, float radius, float width,
++                      float from, float to) {
++  if (to < from || !prv_begin(d)) {
++    return;
++  }
++  CGMutablePathRef path = CGPathCreateMutable();
++  if (to - from >= 1) {
++    CGPathAddEllipseInRect(path, nullptr,
++                           CGRectMake(cx - radius, cy - radius, 2 * radius, 2 * radius));
++  } else {
++    prv_arc(path, cx, cy, radius, radius, from, to, false);
++  }
++  CGContextRef cg = d->canvas->cg;
++  CGContextAddPath(cg, path);
++  CGPathRelease(path);
++  CGContextSetLineWidth(cg, width);
++  CGContextSetLineCap(cg, width >= 2 ? kCGLineCapRound : kCGLineCapButt);
++  prv_stroke(d);
++  prv_end(d);
++}
++
++void sharp_invert(const struct sharp_draw *d, int x, int y, int w, int h) {
++  const int S = d->canvas->s;
++  struct sharp_canvas *c = d->canvas;
++  const int left = MAX(MAX(0, d->clip_x), x) * S;
++  const int right = MIN(MIN(c->w, d->clip_x + d->clip_w), x + w) * S;
++  const int top = MAX(MAX(0, d->clip_y), y) * S;
++  const int bottom = MIN(MIN(c->h, d->clip_y + d->clip_h), y + h) * S;
++  CGContextFlush(c->cg);
++  c->fb_fresh = false;
++  for (int j = top; j < bottom; j++) {
++    for (int i = left; i < right; i++) {
++      c->px[j * c->w * S + i] ^= 0xffffff;
++    }
++  }
++}
++
++// --- Bitmaps -----------------------------------------------------------------
++
++//! GColor8 pixels as premultiplied BGRA, in the scratch buffer.
++static uint32_t *prv_decode(const uint8_t *pixels, int stride, int w, int h, bool opaque) {
++  uint32_t *px = prv_scratch((size_t)w * h);
++  if (px == nullptr) {
++    return nullptr;
++  }
++  for (int y = 0; y < h; y++) {
++    for (int x = 0; x < w; x++) {
++      const uint8_t c = pixels[y * stride + x];
++      const uint32_t a = opaque ? 3 : c >> 6;
++      uint32_t p = prv_rgb(c);
++      if (a == 0) {
++        p = 0;
++      } else if (a < 3) {
++        p = (a * 0x55u << 24) | (((p >> 16) & 0xff) * a / 3 << 16) |
++            (((p >> 8) & 0xff) * a / 3 << 8) | ((p & 0xff) * a / 3);
++      }
++      px[y * w + x] = p;
++    }
++  }
++  return px;
++}
++
++void sharp_blit(const struct sharp_draw *d, const uint8_t *pixels, int stride, int w, int h, int x,
++                int y, bool opaque) {
++  const int S = d->canvas->s;
++  const uint32_t *px = prv_decode(pixels, stride, w, h, opaque);
++  if (px == nullptr) {
++    return;
++  }
++  struct sharp_canvas *c = d->canvas;
++  const struct pixels p = {px, w, h};
++  const int left = MAX(MAX(0, d->clip_x), x), right = MIN(MIN(c->w, d->clip_x + d->clip_w), x + w);
++  const int top = MAX(MAX(0, d->clip_y), y), bottom = MIN(MIN(c->h, d->clip_y + d->clip_h), y + h);
++  CGContextFlush(c->cg);
++  c->fb_fresh = false;
++  for (int j = top; j < bottom; j++) {
++    for (int i = left; i < right; i++) {
++      prv_enlarge(&p, i - x, j - y, &c->px[j * S * c->w * S + i * S], c->w * S, S);
++    }
++  }
++}
++
++void sharp_blit_rotated(const struct sharp_draw *d, const uint8_t *pixels, int stride, int w, int h,
++                        float px, float py, float x, float y, float angle, bool opaque) {
++  const int S = d->canvas->s;
++  // Enlarged as an upright bitmap is, then turned.
++  if (w <= 0 || h <= 0 || prv_decode(pixels, stride, w, h, opaque) == nullptr) {
++    return;
++  }
++  uint32_t *big = calloc((size_t)w * h * S * S, sizeof(uint32_t));
++  if (big == nullptr) {
++    return;
++  }
++  const struct pixels p = {s_scratch, w, h};
++  for (int j = 0; j < h; j++) {
++    for (int i = 0; i < w; i++) {
++      for (int k = 0; k < S * S; k++) {
++        big[(j * S + k / S) * w * S + i * S + k % S] =
++            prv_part(&p, i, j, k % S, k / S, S);
++      }
++    }
++  }
++  CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
++  CGContextRef from = CGBitmapContextCreate(big, w * S, h * S, 8, (size_t)w * S * 4, space,
++                                            (CGBitmapInfo)kCGImageAlphaPremultipliedFirst |
++                                                kCGBitmapByteOrder32Little);
++  CGColorSpaceRelease(space);
++  CGImageRef image = CGBitmapContextCreateImage(from);
++  CGContextRelease(from);
++  free(big);
++  if (prv_begin(d)) {
++    CGContextRef cg = d->canvas->cg;
++    CGContextTranslateCTM(cg, x, y);
++    CGContextRotateCTM(cg, angle * 2 * M_PI);
++    prv_draw_image(cg, image, CGRectMake(-px, -py, w, h));
++    prv_end(d);
++  }
++  CGImageRelease(image);
++}
++
++// --- Between canvases --------------------------------------------------------
++
++void sharp_copy(struct sharp_canvas *to, int x, int y, struct sharp_canvas *from, int from_x,
++                int from_y, int w, int h) {
++  const int S = to->s;
++  const int skip_x = MAX(0, MAX(-x, -from_x)), skip_y = MAX(0, MAX(-y, -from_y));
++  x += skip_x;
++  from_x += skip_x;
++  y += skip_y;
++  from_y += skip_y;
++  w = MIN(w - skip_x, MIN(to->w - x, from->w - from_x));
++  h = MIN(h - skip_y, MIN(to->h - y, from->h - from_y));
++  if (w <= 0 || h <= 0 || from->s != to->s) {
++    return;
++  }
++  CGContextFlush(from->cg);
++  CGContextFlush(to->cg);
++  to->fb_fresh = false;
++  const bool up = to == from && y > from_y;
++  for (int k = 0; k < h * S; k++) {
++    const int j = up ? h * S - 1 - k : k;
++    memmove(&to->px[(y * S + j) * to->w * S + x * S],
++            &from->px[(from_y * S + j) * from->w * S + from_x * S],
++            (size_t)w * S * sizeof(uint32_t));
++  }
++}
++
++void sharp_draw_canvas(const struct sharp_draw *d, struct sharp_canvas *from, float x, float y,
++                       float w, float h) {
++  if (w > 0 && h > 0 && prv_begin(d)) {
++    CGImageRef image = CGBitmapContextCreateImage(from->cg);
++    prv_draw_image(d->canvas->cg, image, CGRectMake(x, y, w, h));
++    CGImageRelease(image);
++    prv_end(d);
++  }
++}
++
++void sharp_move_x(struct sharp_canvas *c, int x, int y, int w, int h, int dx, bool patch) {
++  const int S = c->s;
++  const int x0 = MAX(0, x), x1 = MIN(c->w, x + w), y0 = MAX(0, y), y1 = MIN(c->h, y + h);
++  const int width = (x1 - x0) * S, shift = MIN(abs(dx) * S, width);
++  if (width <= 0) {
++    return;
++  }
++  CGContextFlush(c->cg);
++  c->fb_fresh = false;
++  for (int j = y0 * S; j < y1 * S; j++) {
++    uint32_t *row = &c->px[j * c->w * S + x0 * S];
++    const uint32_t edge = dx < 0 ? row[width - 1] : row[0];
++    uint32_t *gap = dx < 0 ? &row[width - shift] : row;
++    memmove(dx < 0 ? row : &row[shift], dx < 0 ? &row[shift] : row,
++            (size_t)(width - shift) * sizeof(uint32_t));
++    if (patch) {
++      for (int i = 0; i < shift; i++) {
++        gap[i] = edge;
++      }
++    }
++  }
++}
++
++// --- Text --------------------------------------------------------------------
++
++struct traced {
++  uint32_t app, resource, offset;
++  uint32_t used;
++  CGPathRef path; //!< from the top left of the glyph's box
++};
++
++#define GLYPHS 512
++static struct traced s_glyphs[GLYPHS];
++static uint32_t s_glyph_clock;
++
++static void prv_glyphs_forget(void) {
++  for (int i = 0; i < GLYPHS; i++) {
++    if (s_glyphs[i].path != nullptr && s_glyphs[i].app != 0) {
++      CGPathRelease(s_glyphs[i].path);
++      s_glyphs[i] = (struct traced){};
++    }
++  }
++}
++
++struct run {
++  int dx, dy; //!< direction
++  int len;
++  int x, y;   //!< start
++};
++
++// A glyph's outline goes around its pixels in steps. A step of a pixel or two that the outline
++// turns one way into and the other way out of is what a slanted or curved edge looks like in
++// pixels, so there the outline goes straight through the middles of the steps. Every other corner
++// is a real one, and stays.
++static const struct run *prv_run(const struct run *runs, int n, int i) {
++  return &runs[((i % n) + n) % n];
++}
++
++//! Whether the outline goes out at run i and straight back in at i + 2, as around the bar of a t:
++//! a part that sticks out of a longer side, whose corners are real ones.
++static bool prv_is_bump(const struct run *runs, int n, int i) {
++  const struct run *out = prv_run(runs, n, i), *in = prv_run(runs, n, i + 2);
++  const int across = prv_run(runs, n, i + 1)->len;
++  return n > 4 && out->dx == -in->dx && out->dy == -in->dy && across <= 4 &&
++         prv_run(runs, n, i - 1)->len >= across && prv_run(runs, n, i + 3)->len >= across;
++}
++
++static bool prv_is_step(const struct run *runs, int n, int i) {
++  const struct run *before = prv_run(runs, n, i - 1), *after = prv_run(runs, n, i + 1);
++  return runs[i].len <= 2 && before->dx == after->dx && before->dy == after->dy &&
++         !prv_is_bump(runs, n, i) && !prv_is_bump(runs, n, i - 2);
++}
++
++static float prv_cut(const struct run *runs, int n, int i, int neighbor) {
++  const struct run *r = &runs[i];
++  if (prv_is_step(runs, n, i)) {
++    return r->len / 2.0f;
++  }
++  if (prv_is_step(runs, n, neighbor)) {
++    return MIN(r->len / 2.0f, 3.0f * runs[neighbor].len);
++  }
++  return 0;
++}
++
++static void prv_add_outline(CGMutablePathRef path, const struct run *runs, int n) {
++  bool first = true;
++  for (int i = 0; i < n; i++) {
++    const int next = (i + 1) % n;
++    const struct run *a = &runs[i], *b = &runs[next];
++    const float before = prv_cut(runs, n, i, next), after = prv_cut(runs, n, next, i);
++    const CGFloat x0 = b->x - a->dx * before, y0 = b->y - a->dy * before;
++    const CGFloat x1 = b->x + b->dx * after, y1 = b->y + b->dy * after;
++    if (first) {
++      CGPathMoveToPoint(path, nullptr, x0, y0);
++      first = false;
++    } else {
++      CGPathAddLineToPoint(path, nullptr, x0, y0);
++    }
++    if (before > 0 || after > 0) {
++      if (prv_is_step(runs, n, i) && prv_is_step(runs, n, next) && a->len == b->len) {
++        CGPathAddLineToPoint(path, nullptr, x1, y1);
++      } else {
++        // Towards the corner, but only part of the way: a curve's edge is between the two.
++        const CGFloat mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
++        CGPathAddQuadCurveToPoint(path, nullptr, mx + (b->x - mx) * 0.5, my + (b->y - my) * 0.5, x1,
++                                  y1);
++      }
++    }
++  }
++  CGPathCloseSubpath(path);
++}
++
++static CGPathRef prv_trace(const uint8_t *bits, int w, int h) {
++  CGMutablePathRef path = CGPathCreateMutable();
++  uint8_t *seen = calloc((size_t)(w + 1) * (h + 1), 1);
++  const int max_runs = 2 * (w + 1) * (h + 1) + 4;
++  struct run *runs = malloc(max_runs * sizeof(*runs));
++#define SET(x_, y_)                                          \
++  ((x_) >= 0 && (y_) >= 0 && (x_) < w && (y_) < h &&         \
++   ((bits[((y_) * w + (x_)) / 8] >> (((y_) * w + (x_)) % 8)) & 1))
++  if (seen != nullptr && runs != nullptr) {
++    for (int sy = 0; sy < h; sy++) {
++      for (int sx = 0; sx < w; sx++) {
++        if (!SET(sx, sy) || SET(sx, sy - 1) || seen[sy * w + sx]) {
++          continue;
++        }
++        // Along the top of this pixel, with the glyph on the right, back to where it began.
++        int x = sx, y = sy, dx = 1, dy = 0, n = 0;
++        do {
++          if (dx == 1) {
++            seen[y * w + x] = 1;
++          }
++          if (n > 0 && runs[n - 1].dx == dx && runs[n - 1].dy == dy) {
++            runs[n - 1].len++;
++          } else if (n < max_runs) {
++            runs[n++] = (struct run){dx, dy, 1, x, y};
++          }
++          x += dx;
++          y += dy;
++          // The two pixels ahead, left and right of the way.
++          const int lx = x + (dx + dy - 1) / 2, ly = y + (dy - dx - 1) / 2;
++          const int rx = x + (dx - dy - 1) / 2, ry = y + (dy + dx - 1) / 2;
++          int ndx = dx, ndy = dy;
++          if (SET(lx, ly)) {
++            ndx = dy;
++            ndy = -dx;
++          } else if (!SET(rx, ry)) {
++            ndx = -dy;
++            ndy = dx;
++          }
++          dx = ndx;
++          dy = ndy;
++        } while (x != sx || y != sy || dx != 1 || dy != 0);
++        // It may have begun in the middle of a side.
++        if (n > 1 && runs[n - 1].dx == runs[0].dx && runs[n - 1].dy == runs[0].dy) {
++          runs[0].x = runs[n - 1].x;
++          runs[0].y = runs[n - 1].y;
++          runs[0].len += runs[n - 1].len;
++          n--;
++        }
++        prv_add_outline(path, runs, n);
++      }
++    }
++  }
++#undef SET
++  free(seen);
++  free(runs);
++  return path;
++}
++
++static CGPathRef prv_traced(const struct sharp_glyph *g) {
++  struct traced *oldest = &s_glyphs[0];
++  for (int i = 0; i < GLYPHS; i++) {
++    struct traced *t = &s_glyphs[i];
++    if (t->path != nullptr && t->offset == g->offset && t->resource == g->resource &&
++        t->app == g->app) {
++      t->used = ++s_glyph_clock;
++      return t->path;
++    }
++    if (t->path == nullptr || (oldest->path != nullptr && t->used < oldest->used)) {
++      if (oldest->path != nullptr) {
++        oldest = t;
++      }
++    }
++  }
++  if (oldest->path != nullptr) {
++    CGPathRelease(oldest->path);
++  }
++  *oldest = (struct traced){g->app, g->resource, g->offset, ++s_glyph_clock,
++                            prv_trace(g->bits, g->w, g->h)};
++  return oldest->path;
++}
++
++static int prv_utf16(uint32_t codepoint, UniChar out[2]) {
++  if (codepoint < 0x10000) {
++    out[0] = (UniChar)codepoint;
++    return 1;
++  }
++  out[0] = (UniChar)(0xd800 + ((codepoint - 0x10000) >> 10));
++  out[1] = (UniChar)(0xdc00 + ((codepoint - 0x10000) & 0x3ff));
++  return 2;
++}
++
++void sharp_draw_glyph(const struct sharp_draw *d, const struct sharp_glyph *g) {
++  if (g->w <= 0 || g->h <= 0) {
++    return;
++  }
++  if (prv_begin(d)) {
++    CGContextRef cg = d->canvas->cg;
++    CGContextTranslateCTM(cg, g->x, g->y);
++    CGContextAddPath(cg, prv_traced(g));
++    CGContextTranslateCTM(cg, -g->x, -g->y);
++    prv_fill(d, false);
++    prv_end(d);
++  }
++}
++
++bool sharp_draw_emoji(const struct sharp_draw *d, uint32_t codepoint, float x, float y, float w,
++                      float h) {
++  static CTFontRef s_emoji;
++  if (s_emoji == nullptr) {
++    s_emoji = CTFontCreateWithName(CFSTR("AppleColorEmoji"), 40, nullptr);
++  }
++  UniChar text[2];
++  CGGlyph glyphs[2];
++  if (!CTFontGetGlyphsForCharacters(s_emoji, text, glyphs, prv_utf16(codepoint, text))) {
++    return false;
++  }
++  const CGRect box = CTFontGetBoundingRectsForGlyphs(s_emoji, kCTFontOrientationHorizontal, glyphs,
++                                                     nullptr, 1);
++  if (CGRectIsEmpty(box)) {
++    return false;
++  }
++  if (prv_begin(d)) {
++    CGContextRef cg = d->canvas->cg;
++    const CGFloat k = MIN(w / box.size.width, h / box.size.height);
++    CGContextTranslateCTM(cg, x + w / 2, y + h / 2);
++    CGContextScaleCTM(cg, k, -k);
++    CGContextSetTextMatrix(cg, CGAffineTransformIdentity);
++    const CGPoint at = {-CGRectGetMidX(box), -CGRectGetMidY(box)};
++    CTFontDrawGlyphs(s_emoji, glyphs, &at, 1, cg);
++    prv_end(d);
++  }
++  return true;
++}
+diff --git a/soc/native/posix/embed/sharp.h b/soc/native/posix/embed/sharp.h
+new file mode 100644
+index 000000000..0ef8ce701
+--- /dev/null
++++ b/soc/native/posix/embed/sharp.h
+@@ -0,0 +1,99 @@
++/* SPDX-License-Identifier: Apache-2.0 */
++
++#pragma once
++
++// The sharp canvas: each framebuffer of the firmware has one, SHARP_SCALE times its size (more
++// for an app made for a smaller screen) and in full color. The graphics functions draw on it, once, with CoreGraphics. The framebuffer's own
++// 8-bit pixels are only made when something asks for them (sharp_pull), and what it changed in
++// them is copied back enlarged (sharp_push).
++//
++// Coordinates are framebuffer pixels, from the top left corner of the top left pixel: the middle
++// of pixel (x, y) is (x + 0.5, y + 0.5). Colors are GColor8 bytes. Called by the firmware's
++// tasks, one at a time.
++
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++#define SHARP_SCALE 2
++
++struct sharp_canvas;
++
++//! What a drawing function draws on and with.
++struct sharp_draw {
++  struct sharp_canvas *canvas;
++  int clip_x, clip_y, clip_w, clip_h;
++  uint8_t color;
++  //! Not null: draws this canvas's picture instead of the color.
++  struct sharp_canvas *source;
++};
++
++//! The canvas of a framebuffer, given its first pixel; null for any other bitmap, or when the
++//! sharp canvas is off.
++struct sharp_canvas *sharp_find(const void *pixels);
++
++//! A framebuffer came into use: the system's, or that of an app, in place of the last one's.
++void sharp_register(bool app, uint8_t *pixels, int width, int height);
++
++//! The setting. From any thread.
++void sharp_set_wanted(bool wanted);
++
++//! Applies a change of the setting. On the main task, while no app draws.
++void sharp_update_setting(void);
++
++//! Shows the canvas on the host's screen.
++void sharp_present(struct sharp_canvas *c);
++
++//! Brings the framebuffer's pixels up to date with the canvas.
++void sharp_pull(struct sharp_canvas *c);
++//! Brings the canvas up to date with pixels written since the last sharp_pull.
++void sharp_push(struct sharp_canvas *c);
++
++void sharp_fill_rect(const struct sharp_draw *d, float x, float y, float w, float h);
++//! Corners: 1 top left, 2 top right, 4 bottom left, 8 bottom right, as GCornerMask.
++void sharp_fill_round_rect(const struct sharp_draw *d, float x, float y, float w, float h,
++                           float radius, int corners);
++void sharp_stroke_round_rect(const struct sharp_draw *d, float x, float y, float w, float h,
++                             float radius, float width);
++void sharp_line(const struct sharp_draw *d, float x0, float y0, float x1, float y1, float width);
++//! @p xy are @p n pairs.
++void sharp_fill_polygon(const struct sharp_draw *d, const float *xy, size_t n);
++void sharp_stroke_polygon(const struct sharp_draw *d, const float *xy, size_t n, float width,
++                          bool open);
++//! A ring, or a part of it: angles are of a turn, clockwise from the top.
++void sharp_fill_ring(const struct sharp_draw *d, float cx, float cy, float outer_x, float outer_y,
++                     float inner_x, float inner_y, float from, float to);
++//! The part of a ring in the middle of its width, with round ends.
++void sharp_stroke_arc(const struct sharp_draw *d, float cx, float cy, float radius, float width,
++                      float from, float to);
++void sharp_invert(const struct sharp_draw *d, int x, int y, int w, int h);
++
++//! Draws GColor8 pixels at (@p x, @p y), smoothed; @p opaque ignores their alpha.
++void sharp_blit(const struct sharp_draw *d, const uint8_t *pixels, int stride, int w, int h, int x,
++                int y, bool opaque);
++//! Draws GColor8 pixels turned by @p angle of a turn, their (@p px, @p py) at (@p x, @p y).
++void sharp_blit_rotated(const struct sharp_draw *d, const uint8_t *pixels, int stride, int w, int h,
++                        float px, float py, float x, float y, float angle, bool opaque);
++
++//! Copies a rectangle between canvases, or within one.
++void sharp_copy(struct sharp_canvas *to, int x, int y, struct sharp_canvas *from, int from_x,
++                int from_y, int w, int h);
++//! Draws the whole of @p from in a rectangle, scaled.
++void sharp_draw_canvas(const struct sharp_draw *d, struct sharp_canvas *from, float x, float y,
++                       float w, float h);
++//! Moves a rectangle's content sideways, filling what it leaves with its edge's column.
++void sharp_move_x(struct sharp_canvas *c, int x, int y, int w, int h, int dx, bool patch);
++
++//! A glyph as the firmware has it: its pixels, one bit each, rows not padded, and its box.
++struct sharp_glyph {
++  uint32_t app;       //!< the font's app and
++  uint32_t resource;  //!< resource,
++  uint32_t offset;    //!< and where the glyph is in it: together, which glyph it is
++  const uint8_t *bits;
++  int x, y, w, h;
++};
++//! Draws the glyph's outline, traced from its pixels.
++void sharp_draw_glyph(const struct sharp_draw *d, const struct sharp_glyph *g);
++//! Draws an emoji of the watch's own in the box. False if it has none.
++bool sharp_draw_emoji(const struct sharp_draw *d, uint32_t codepoint, float x, float y, float w,
++                      float h);
 diff --git a/soc/native/posix/host/main.c b/soc/native/posix/host/main.c
 index 6f02ea9db..b0f2c3c58 100644
 --- a/soc/native/posix/host/main.c

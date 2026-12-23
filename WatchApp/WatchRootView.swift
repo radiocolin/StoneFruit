@@ -173,18 +173,12 @@ struct PebbleWatchView: View {
     }
 }
 
-/// The framebuffer, and the touchscreen on top of it.
-/// How the Pebble's pixels are drawn on the watch's screen: evenly with the shader, or raw.
-/// (An earlier "lcd" look reads as sharp.)
-enum ScreenLook: String {
-    case sharp, pixels
-}
-
+/// The Pebble's screen, which PebbleOS draws at about the watch's own resolution, and the
+/// touchscreen on top of it.
 struct PebbleScreen: View {
     let engine: PebbleEngine
     let scale: CGFloat
     @State private var touching = false
-    @AppStorage("screenLook") private var look = ScreenLook.sharp
     @Environment(\.isLuminanceReduced) private var luminanceReduced
 
     var body: some View {
@@ -192,17 +186,10 @@ struct PebbleScreen: View {
             if let frame = engine.frame {
                 let src = engine.displaySize
                 let dst = CGSize(width: src.width * scale, height: src.height * scale)
-                Group {
-                    if look == .pixels && !luminanceReduced {
-                        Image(decorative: frame, scale: 1)
-                            .resizable()
-                            .interpolation(.none)
-                    } else {
-                        ShadedScreen(frame: frame, size: dst,
-                                     dim: luminanceReduced ? 0.45 : 0)
-                            .allowsHitTesting(false)
-                    }
-                }
+                Image(decorative: frame, scale: 1)
+                    .resizable()
+                    .interpolation(.high)
+                    .overlay(Color.black.opacity(luminanceReduced ? 0.5 : 0))
                 .frame(width: dst.width, height: dst.height)
                 .clipShape(engine.isRound ? AnyShape(Circle()) : AnyShape(Rectangle()))
             } else {

@@ -47,8 +47,6 @@ enum QuickViews {
         var color: String
         /// The text and icon alone, white on clear, for watch faces that tint widgets.
         var shape: String
-        /// Pebble pixels as they are, to be scaled up sharp: the Raw pixels setting.
-        var raw: Bool? = nil
     }
 
     static var directory: URL? {

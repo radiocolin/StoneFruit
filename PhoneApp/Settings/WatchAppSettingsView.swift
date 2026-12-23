@@ -34,8 +34,6 @@ struct WatchAppSettingsView: View {
                 }
             }
             Section {
-                Toggle("Raw pixels", isOn: Binding(get: { settings.app[WatchAppKeys.screenLook] as? String == "pixels" },
-                                                   set: { settings.setApp(WatchAppKeys.screenLook, $0 ? "pixels" : "sharp") }))
                 Toggle("Sunlight colors", isOn: bool(WatchAppKeys.sunlight))
             }
             Section {

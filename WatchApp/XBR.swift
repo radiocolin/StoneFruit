@@ -1,8 +1,8 @@
 import Foundation
 
-/// The screen shader's smoothing (ScreenRenderer.swift, xBR level 1 at strength 1 with four
-/// samples a pixel) on the CPU, for pictures drawn ahead of time where there's no GPU to hand,
-/// such as the timeline widget's. Keep it in step with scripts/gen-xbr-shader.py's output.
+/// Enlarges Pebble pixels with their edges smoothed, for the timeline widget's pictures: the xBR
+/// edge rules (level 1) find the edges a Pebble pixel's corners sit on, and cut those corners at
+/// 45°, with four samples a pixel.
 enum XBR {
     private struct C {
         var r: Float, g: Float, b: Float

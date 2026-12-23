@@ -7,8 +7,8 @@ import WidgetKit
 
 /// Has PebbleOS draw Timeline Quick View for the coming hours, for the timeline widget: the next
 /// event's bar at every moment it changes. In the hour before an event that's each minute ("In 5
-/// minutes"); otherwise each five minutes, and as events start and end. Drawn as the screen is:
-/// smoothed unless Raw pixels is on, and in the sunlight colors if they're on.
+/// minutes"); otherwise each five minutes, and as events start and end. Smoothed, and in the
+/// sunlight colors if they're on.
 final class QuickViewRenderer {
     static let shared = QuickViewRenderer()
 
@@ -18,23 +18,21 @@ final class QuickViewRenderer {
     private static let horizon: TimeInterval = 12 * 3600
     /// Quick View's top border, which the widget leaves out: its card has an edge of its own.
     private static let borderRows = 2
-    /// The display settings the frames follow, as of the last drawing.
-    private var drawnSettings: [Bool]?
+    /// Whether the last drawing was in the sunlight colors.
+    private var drawnSunlight: Bool?
 
     private init() {
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
                                                queue: nil) { [weak self] _ in
             guard let self else { return }
             queue.async {
-                if let drawn = self.drawnSettings, drawn != Self.settings() { self.refresh(after: 1) }
+                if let drawn = self.drawnSunlight, drawn != Self.sunlight() { self.refresh(after: 1) }
             }
         }
     }
 
-    /// Raw pixels and Sunlight colors, the display settings the frames follow.
-    private static func settings() -> [Bool] {
-        [UserDefaults.standard.string(forKey: "screenLook") == ScreenLook.pixels.rawValue,
-         UserDefaults.standard.bool(forKey: WatchAppKeys.sunlight)]
+    private static func sunlight() -> Bool {
+        UserDefaults.standard.bool(forKey: WatchAppKeys.sunlight)
     }
 
     /// Draws them again a moment from now, once a batch of changes is in.
@@ -55,14 +53,12 @@ final class QuickViewRenderer {
         pbl_embed_quick_view_size(&w, &h)
         let width = Int(w), height = Int(h)
         guard width > 0, height > Self.borderRows else { return }
-        let settings = Self.settings()
-        drawnSettings = settings
-        let raw = settings[0]
-        let scale = raw ? 1 : 2
+        drawnSunlight = Self.sunlight()
+        let scale = 2
         let outWidth = width * scale, outHeight = (height - Self.borderRows) * scale
         func finish(_ pixels: [UInt32]) -> [UInt32] {
             let cropped = Array(pixels[(Self.borderRows * width)...])
-            return raw ? cropped : XBR.upscale(cropped, width: width, height: height - Self.borderRows, scale: scale)
+            return XBR.upscale(cropped, width: width, height: height - Self.borderRows, scale: scale)
         }
 
         let now = Date()
@@ -105,7 +101,7 @@ final class QuickViewRenderer {
                 #endif
                 continue
             }
-            frames.append(.init(date: date, color: "\(name).png", shape: "\(name)-shape.png", raw: raw))
+            frames.append(.init(date: date, color: "\(name).png", shape: "\(name)-shape.png"))
             last = (id, color)
         }
         if let data = try? JSONEncoder().encode(frames) {

@@ -71,11 +71,11 @@ struct TimelineWidgetView: View {
     var body: some View {
         if let frame = entry.frame, let image = quickView(frame) {
             if renderingMode == .fullColor {
-                QuickViewCard(image: image, raw: frame.raw ?? false)
+                QuickViewCard(image: image)
             } else {
                 Image(uiImage: image)
                     .resizable()
-                    .interpolation(frame.raw ?? false ? .none : .high)
+                    .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(margins)
@@ -96,7 +96,6 @@ struct TimelineWidgetView: View {
 /// carried on to the card's edges.
 struct QuickViewCard: View {
     let image: UIImage
-    let raw: Bool
 
     var body: some View {
         GeometryReader { geo in
@@ -104,7 +103,7 @@ struct QuickViewCard: View {
             let gap = (geo.size.height - barHeight) / 2
             VStack(spacing: 0) {
                 row(0).frame(height: gap)
-                Image(uiImage: image).resizable().interpolation(raw ? .none : .high).frame(height: barHeight)
+                Image(uiImage: image).resizable().interpolation(.high).frame(height: barHeight)
                 row(Int(image.size.height * image.scale) - 1).frame(height: gap)
             }
         }

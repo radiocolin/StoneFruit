@@ -191,8 +191,6 @@ enum DebugCommands {
             WeatherService.shared.refresh(force: true)
         case "layout":
             if parts.count > 1 { UserDefaults.standard.set(parts[1], forKey: "controlLayout") }
-        case "look":
-            if parts.count > 1 { UserDefaults.standard.set(parts[1], forKey: "screenLook") }
         case "launch":
             // As a phone does: AppRunState start with the app's UUID.
             if parts.count > 1, let uuid = UUID(uuidString: parts[1]) {

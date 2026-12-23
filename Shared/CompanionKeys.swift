@@ -114,7 +114,6 @@ enum CompanionKeys {
 
 /// StoneFruit's own settings on the watch, under their UserDefaults keys there.
 enum WatchAppKeys {
-    static let screenLook = "screenLook"        // "sharp", "pixels"
     static let sunlight = "sunlight"
     static let controlLayout = "controlLayout"  // "bezel", "over", "fullscreen"
     static let screenSize = "screenSize"        // "fit", "fill": unless the buttons are beside it
@@ -125,7 +124,7 @@ enum WatchAppKeys {
 
     /// Each one's value when never set.
     static let defaults: [String: Any] = [
-        screenLook: "sharp", sunlight: false, controlLayout: "bezel", screenSize: "fit",
+        sunlight: false, controlLayout: "bezel", screenSize: "fit",
         health: false, focusQuietTime: false, weather: true, weatherPins: true,
     ]
 }

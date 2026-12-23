@@ -139,6 +139,7 @@ final class PebbleEngine {
         }
         state = .booting
         pbl_embed_display_set_sunlight(sunlight)
+        pbl_embed_set_sharp(true)
 
         let ctx = Unmanaged.passUnretained(self).toOpaque()
         pbl_embed_set_frame_callback({ ctx in
@@ -274,7 +275,9 @@ final class PebbleEngine {
         guard frame == nil, let source = CGImageSourceCreateWithURL(Self.snapshotURL as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
         frame = image
-        displaySize = CGSize(width: image.width, height: image.height)
+        // A sharp frame has several pixels to each of the Pebble's.
+        let scale = image.width > 300 ? Int(pbl_embed_sharp_scale()) : 1
+        displaySize = CGSize(width: image.width / scale, height: image.height / scale)
     }
 
     private func saveSnapshot() {
@@ -367,10 +370,12 @@ final class PebbleEngine {
         let width = Int(pbl_embed_display_width())
         let height = Int(pbl_embed_display_height())
         guard width > 0, height > 0 else { return }
-        if framebufferCount != width * height {
+        let sharpScale = Int(pbl_embed_sharp_scale())
+        let capacity = width * height * sharpScale * sharpScale
+        if framebufferCount != capacity {
             framebuffer?.deallocate()
-            framebuffer = .allocate(capacity: width * height)
-            framebufferCount = width * height
+            framebuffer = .allocate(capacity: capacity)
+            framebufferCount = capacity
             displaySize = CGSize(width: width, height: height)
             isRound = pbl_embed_display_is_round()
         }
@@ -388,6 +393,13 @@ final class PebbleEngine {
             }
         }
 
+        // The same frame at about the watch's own resolution.
+        let sharp = pbl_embed_sharp_copy(fb, width * sharpScale * 4, sunlight)
+        let scale = sharp ? sharpScale : 1
+        show(fb, width: width * scale, height: height * scale)
+    }
+
+    private func show(_ fb: UnsafeMutablePointer<UInt32>, width: Int, height: Int) {
         let data = Data(bytes: fb, count: width * height * 4) as CFData
         guard let provider = CGDataProvider(data: data) else { return }
         frame = CGImage(

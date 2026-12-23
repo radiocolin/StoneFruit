@@ -9,7 +9,6 @@ struct SettingsView: View {
     @AppStorage("healthEnabled") private var healthEnabled = false
     @AppStorage(WatchAppKeys.weather) private var weatherEnabled = true
     @AppStorage(WatchAppKeys.weatherPins) private var weatherPins = true
-    @AppStorage("screenLook") private var screenLook = ScreenLook.sharp
     @AppStorage("screenSize") private var screenSize = ScreenSize.fit
     @State private var focusQuietTime = FocusBridge.shared.isEnabled
     @State private var attribution: WeatherAttribution?
@@ -35,8 +34,6 @@ struct SettingsView: View {
                         }
                     }
                     Section {
-                        Toggle("Raw pixels", isOn: Binding(get: { screenLook == .pixels },
-                                                           set: { screenLook = $0 ? .pixels : .sharp }))
                         Toggle("Sunlight colors", isOn: Binding(get: { engine.sunlight }, set: { engine.sunlight = $0 }))
                     }
                     Section {
