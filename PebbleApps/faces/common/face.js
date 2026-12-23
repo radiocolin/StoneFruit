@@ -45,14 +45,33 @@ var sending = false;
 
 function send(msg) {
   queue.push(msg);
-  if (!sending) next();
+  // What's sent in the same moment gathers first.
+  if (!sending) { sending = true; setTimeout(next, 50); }
 }
 
+// Bytes a message takes on the watch, whose inbox holds 512.
+function size(msg) {
+  return Object.keys(msg).reduce(function (n, k) {
+    var v = msg[k];
+    return n + 7 + (Array.isArray(v) ? v.length : typeof v === 'string' ? unescape(encodeURIComponent(v)).length + 1 : 4);
+  }, 1);
+}
+
+// Each message is a round trip to the watch, so what's waiting goes together, as far as it fits
+// and in order: one that has a key of an earlier one's waits for the next.
 function next() {
   if (!queue.length) { sending = false; return; }
   sending = true;
-  var msg = queue.shift();
-  Pebble.sendAppMessage(msg, next, function () { setTimeout(next, 1000); });
+  var msg = {}, tries = 0;
+  while (queue.length) {
+    var more = queue[0];
+    if (Object.keys(msg).length && (Object.keys(more).some(function (k) { return k in msg; }) || size(msg) + size(more) > 500)) break;
+    for (var k in more) msg[k] = more[k];
+    queue.shift();
+  }
+  (function attempt() {
+    Pebble.sendAppMessage(msg, next, function () { setTimeout(++tries < 3 ? attempt : next, 1000); });
+  })();
 }
 
 function sendSettings() {
@@ -60,6 +79,11 @@ function sendSettings() {
   var msg = {};
   WATCH_KEYS.forEach(function (k) { msg[k] = parseInt(s[k], 10) || 0; });
   if (STORE_OPTIONS.length) msg.ShowBattery = parseInt(s.ShowBattery, 10) || 0;
+  // What only this face's watch side is sent.
+  if (FACE.message) {
+    var own = FACE.message(s);
+    for (var k in own) msg[k] = own[k];
+  }
   send(msg);
 }
 
@@ -75,6 +99,7 @@ function condition(code, words) {
 var weather = null;
 
 function fetchWeather() {
+  if (FACE.fetch) FACE.fetch();
   navigator.geolocation.getCurrentPosition(function (pos) {
     var lat = pos.coords.latitude, lon = pos.coords.longitude;
     send({Lat: Math.round(lat * 10000), Lon: Math.round(lon * 10000)});
@@ -193,7 +218,7 @@ function configURL() {
   var s = faceSettings();
   var rows = '';
   var open = false;
-  COMMON_OPTIONS.concat(FACE.health ? HEALTH_OPTIONS : [], STORE_OPTIONS, FACE.options).forEach(function (o) {
+  (FACE.common === false ? [] : COMMON_OPTIONS).concat(FACE.health ? HEALTH_OPTIONS : [], STORE_OPTIONS, FACE.options).forEach(function (o) {
     if (o.section) {
       if (open) rows += '</div>';
       rows += '<h2>' + esc(o.section) + '</h2><div class="group">';
@@ -206,8 +231,9 @@ function configURL() {
         (parseInt(v, 10) ? ' checked' : '') + '></label>';
     } else {
       rows += '<label class="row"><span>' + esc(o.label) + '</span><select data-key="' + o.key + '">' +
-        o.options.map(function (p) {
-          return '<option value="' + p[0] + '"' + (p[0] == v ? ' selected' : '') + '>' + esc(p[1]) + '</option>';
+        o.options.map(function choice(p) {
+          if (p.group) return '<optgroup label="' + esc(p.group) + '">' + p.options.map(choice).join('') + '</optgroup>';
+          return '<option value="' + esc(p[0]) + '"' + (p[0] == v ? ' selected' : '') + '>' + esc(p[1]) + '</option>';
         }).join('') + '</select></label>';
     }
     if (o.note) rows += '<p class="note">' + esc(o.note) + '</p>';
@@ -237,7 +263,7 @@ function configURL() {
     (FACE.tides ? '<p class="credit"><a href="https://open-meteo.com/">Tides by Open-Meteo.com</a></p>' : '') +
     '<button id="save">Save</button><script>' +
     'document.getElementById("save").onclick=function(){var o={};' +
-    'document.querySelectorAll("[data-key]").forEach(function(e){o[e.dataset.key]=e.type==="checkbox"?(e.checked?1:0):parseInt(e.value,10)});' +
+    'document.querySelectorAll("[data-key]").forEach(function(e){o[e.dataset.key]=e.type==="checkbox"?(e.checked?1:0):isNaN(e.value)?e.value:parseInt(e.value,10)});' +
     'location.href="pebblejs://close#"+encodeURIComponent(JSON.stringify(o))};' +
     '</script></body></html>';
   return 'data:text/html;charset=utf-8,' + encodeURIComponent(html);
@@ -253,7 +279,10 @@ Pebble.addEventListener('appmessage', function (e) {
 });
 
 Pebble.addEventListener('showConfiguration', function () {
-  Pebble.openURL(configURL());
+  function open() { Pebble.openURL(configURL()); }
+  // What there is to choose may take asking.
+  if (FACE.prepare) FACE.prepare(open);
+  else open();
 });
 
 Pebble.addEventListener('webviewclosed', function (e) {

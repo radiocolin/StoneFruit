@@ -1,7 +1,8 @@
 StoneFruit
 
+- New watchface: Meridian. Its dial is your next 12 hours, clockwise from the hour hand: temperature is the ticks' colour, rain is blue, grey arcs are when you're busy, short ticks are night, and the teal band is the tide. The hub is tonight's moon, the hour marks trail tails in the wind, and steps run up the minute hand. Turn any of it off in its settings.
 - The timeline shows each day's sunrise and sunset with the weather, for today and the next two days. Turn it off with "Weather on timeline" in the Apple Watch settings.
-- Choose what watchfaces made for shared complications show, under Watchface Complications in the Watch tab. It appears once you install such a watchface, and lists the ones that use it.
+- Watchface Complications, in the Watch tab, is one list of what you like to see. Watchfaces made for it show the first few. It appears once you have such a watchface.
 - Watchfaces can show pictures of the weather.
 - All weather now comes from Apple Weather.
 - New app icon on iPhone and Apple Watch: a peach.
@@ -14,6 +15,8 @@ StoneFruit
 - Fixed: weather could take minutes to appear when the watch was away from the iPhone.
 
 Please try:
+- Use Meridian for a day. The grey arcs should match your calendar, without all-day events or ones marked Free.
+- Meridian shows the first two of your Watchface Complications in the middle of its dial. Pick something else for Top or Bottom in its Settings, and it should show that instead.
 - Press Down on the watchface to open the timeline. Sunset or sunrise should be there, and opening it should show the forecast.
 - Turn "Weather on timeline" off and on again. The sunrises and sunsets should go and come back.
 - Install "Complication Face (Plugin Demo)" from the store, then pick something else for the first two under Watchface Complications. The watchface should show what you picked.

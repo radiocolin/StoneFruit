@@ -32,6 +32,7 @@ FACES = [
     ("eclipse", "Eclipse", "fa000000000a"),
     ("lido", "Lido", "fa000000000b"),
     ("poe", "Poe", "fa000000000c"),
+    ("meridian", "Meridian", "fa000000000d"),
 ]
 
 MESSAGE_KEYS = [
@@ -42,7 +43,17 @@ MESSAGE_KEYS = [
 ]
 
 # Faces that show steps and heart rate, from common/health.h.
-HEALTH = {"solar", "forecast", "gale", "almanac", "poe"}
+HEALTH = {"solar", "forecast", "gale", "almanac", "poe", "meridian"}
+
+# What only one face is sent.
+OWN_KEYS = {"meridian": ["Layers", "StepGoal", "BusyStart", "Busy", "CompSlot", "CompText", "CompIcon"]}
+
+# What else a face reads from the iPhone, and why.
+OWN_PERMISSIONS = {"meridian": [
+    ("Calendar", "To show when you're busy"),
+    ("ReadMusic", "To show what's playing as a complication"),
+    ("HomeControl", "To show your home as a complication"),
+]}
 
 CMAKE = """cmake_minimum_required(VERSION 3.20)
 find_package(PebbleSDK REQUIRED HINTS $ENV{PEBBLE_SDK})
@@ -60,6 +71,8 @@ def permissions(directory):
                            "reason": "To get the tides", "required": False})
     if directory in HEALTH:
         result.append({"name": "Health", "reason": "To show your steps and heart rate", "required": False})
+    for name, reason in OWN_PERMISSIONS.get(directory, []):
+        result.append({"name": name, "reason": reason, "required": False})
     return result
 
 
@@ -80,7 +93,7 @@ def package(directory, name, uuid):
             "capabilities": ["configurable", "location"],
             "usesPermissions": permissions(directory),
             "watchapp": {"watchface": True},
-            "messageKeys": MESSAGE_KEYS,
+            "messageKeys": MESSAGE_KEYS + OWN_KEYS.get(directory, []),
             "resources": {"media": []},
         },
     }

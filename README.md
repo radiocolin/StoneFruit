@@ -40,10 +40,11 @@ asks for dictation, watchOS opens its own dictation, Scribble and keyboard inste
 Mode, watchfaces update once a minute rather than every second. When the iPhone is out of reach, the watch runs
 Pebble apps' JavaScript itself, over its own Wi-Fi or cellular connection.
 
-StoneFruit comes with eleven watchfaces of its own, built on the time, the weather and the sky
+StoneFruit comes with twelve watchfaces of its own, built on the time, the weather and the sky
 where you are: Solar, Luna, Orrery, Planisphere, Forecast, Gale, Almanac, Révolution,
-Chronometrics, Eclipse and Lido. Each has settings for the clock, the date and the weather, and
-its own options. Their source is in `PebbleApps/faces`, and `PebbleApps/faces/build.py` builds
+Chronometrics, Eclipse, Lido and Meridian. Each has its own options, and all but Meridian have
+settings for the clock, the date and the weather. Meridian's dial is the next twelve hours: the
+temperature, rain, daylight, tide and when you're busy, in colour and shape. Their source is in `PebbleApps/faces`, and `PebbleApps/faces/build.py` builds
 them into the iPhone app. Poe is an additional face featuring the character from STRAY SHEEP The Screen Mate.
 
 The watch backs its Pebble up to the iPhone, which keeps a copy in iCloud: apps, their data,

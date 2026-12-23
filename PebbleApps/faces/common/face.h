@@ -46,6 +46,9 @@ void face_deinit(void);
 // Call each minute: asks for the weather when it is old.
 void face_minute(void);
 
+// A number in a message; false without one.
+bool face_message_int(DictionaryIterator *it, uint32_t key, int32_t *out);
+
 bool face_has_weather(void);
 bool face_has_location(void);
 // Where the watch is: from the phone, else guessed from the time zone.
@@ -139,6 +142,8 @@ typedef struct {
   void (*changed)(void);
   // Optional: every tick.
   void (*tick)(struct tm *t);
+  // Optional: a message from the phone, for what only this face is sent.
+  void (*inbox)(DictionaryIterator *it);
 } FaceSpec;
 
 // Runs a watchface that draws on one layer and redraws every minute.

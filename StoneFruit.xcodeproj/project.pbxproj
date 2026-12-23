@@ -121,6 +121,7 @@
 		CAA1B64359CF53DFD7615741 /* AppleWeather.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C137A4125C84C1B5C45A3CD /* AppleWeather.swift */; };
 		CACCDC6A454A6753C68737EF /* StoneFruitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E96512F719E798A32E6A6D39 /* StoneFruitApp.swift */; };
 		CB34255F3BD3E889AAA46FD2 /* Orrery.pbw in Resources */ = {isa = PBXBuildFile; fileRef = AACC4D9D70410587271CBDD7 /* Orrery.pbw */; };
+		14341557127EDAE7E95A278D /* Meridian.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 017B9A885897CD342E5CCEAC /* Meridian.pbw */; };
 		CBC25996303BB38A643B541A /* StoneFruitWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D1E6AEC8D79119218DA829 /* StoneFruitWidget.swift */; };
 		CC030D2F81E3CFCC490356E5 /* TimelinePins.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FD0E508B4CF456CB2215957 /* TimelinePins.swift */; };
 		D08AC5CAE71A8ADF9C77D0E3 /* 5f0e5d3c-7a1b-4e8e-9b0a-fa0000000009.png in Resources */ = {isa = PBXBuildFile; fileRef = 77F4FC8CA0E0C281821F17FA /* 5f0e5d3c-7a1b-4e8e-9b0a-fa0000000009.png */; };
@@ -145,6 +146,7 @@
 		ED60A643190EA9E4EC2D0CBC /* PKJSBootstrap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92951CA0F96FC540F26B6D57 /* PKJSBootstrap.swift */; };
 		ED8EA618E119422A52358F22 /* DebugCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8471E5CF6FB3F38C6F99BEE /* DebugCommands.swift */; };
 		F0381A31B4D713EA6C1D4173 /* Orrery.pbw in Resources */ = {isa = PBXBuildFile; fileRef = AACC4D9D70410587271CBDD7 /* Orrery.pbw */; };
+		08D138C90706BC7DB7092B89 /* Meridian.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 017B9A885897CD342E5CCEAC /* Meridian.pbw */; };
 		F0E26DA95531FAC69450E49B /* WatchState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74F966F2E4A4B17D0749403E /* WatchState.swift */; };
 		F5E6E4534C206068B6A294A2 /* ArrangeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BABD61F426F383AD33F34F39 /* ArrangeView.swift */; };
 		F6E75793C7C32F3EF0236CA5 /* Eclipse.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 36C46335DAFA11DC0894E640 /* Eclipse.pbw */; };
@@ -327,6 +329,7 @@
 		A92ABB514A50DC1F02959E0E /* StoneFruit.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = StoneFruit.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A98D73D66A4EDB9C4516370A /* CrashReports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReports.swift; sourceTree = "<group>"; };
 		AACC4D9D70410587271CBDD7 /* Orrery.pbw */ = {isa = PBXFileReference; path = Orrery.pbw; sourceTree = "<group>"; };
+		017B9A885897CD342E5CCEAC /* Meridian.pbw */ = {isa = PBXFileReference; path = Meridian.pbw; sourceTree = "<group>"; };
 		ABDFC7B8EE150E959F327856 /* LiveScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveScreen.swift; sourceTree = "<group>"; };
 		AD5857085E04FADEEF544855 /* Gale.pbw */ = {isa = PBXFileReference; path = Gale.pbw; sourceTree = "<group>"; };
 		AE94DB029DE3374E633996B7 /* Notifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications.swift; sourceTree = "<group>"; };
@@ -456,6 +459,7 @@
 				6442DB98DC120E3CF6E63607 /* Lido.pbw */,
 				26805C20E60D3EE5ED6D98F4 /* Luna.pbw */,
 				AACC4D9D70410587271CBDD7 /* Orrery.pbw */,
+				017B9A885897CD342E5CCEAC /* Meridian.pbw */,
 				80C6B65808EB4C82D3A53ABD /* Planisphere.pbw */,
 				3F3F3F8672A6F6D64B4B07FD /* Poe.pbw */,
 				DF364B536E35792544007111 /* Revolution.pbw */,
@@ -932,6 +936,7 @@
 				ACB34EA39A18AFA38DBE7FBE /* Lido.pbw in Resources */,
 				86E3E8328DCC2AE11EE117E6 /* Luna.pbw in Resources */,
 				F0381A31B4D713EA6C1D4173 /* Orrery.pbw in Resources */,
+				08D138C90706BC7DB7092B89 /* Meridian.pbw in Resources */,
 				3451B199A7AA07FACF357655 /* Planisphere.pbw in Resources */,
 				BE920C1FD9BD9D898DE0D778 /* Poe.pbw in Resources */,
 				6E63FF273D2FEB4768A07319 /* Revolution.pbw in Resources */,
@@ -954,6 +959,7 @@
 				A9D8D59DD011E58EE028034D /* Lido.pbw in Resources */,
 				123F4B338B58B6760464DF7E /* Luna.pbw in Resources */,
 				CB34255F3BD3E889AAA46FD2 /* Orrery.pbw in Resources */,
+				14341557127EDAE7E95A278D /* Meridian.pbw in Resources */,
 				7B4B7952F04AB68D822C1D9E /* Planisphere.pbw in Resources */,
 				C8D103E3EC4C24629A3794C1 /* Poe.pbw in Resources */,
 				368A56F7AC78F5CEA1650441 /* Revolution.pbw in Resources */,

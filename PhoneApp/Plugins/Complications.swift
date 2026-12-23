@@ -26,12 +26,11 @@ final class Complications {
         }
     }
 
-    /// Something to pick, with what it says now.
+    /// Something to pick.
     struct Choice: Identifiable {
         var reading: Reading
         var title: String
         var detail: String?
-        var value: String?
         var id: String { "\(reading.source)/\(reading.property)/\(reading.instance ?? "")" }
     }
 
@@ -81,13 +80,6 @@ final class Complications {
             users = Array(AppLibrary.shared.apps.prefix(1))
         }
         #endif
-    }
-
-    /// What a reading says now, as a watchface would have it; nil if there's nothing to say.
-    static func value(of r: Reading) async -> String? {
-        let instances = await instances(of: r.source)
-        let i = index(of: r, in: instances)
-        return instances.indices.contains(i) ? shown(instances[i], r.property) : nil
     }
 
     private typealias Instance = [String: Any]
@@ -170,8 +162,8 @@ final class Complications {
     /// What's worth a place on a watchface from the iPhone's own plugins, under the names people use.
     private static let common: [(title: String, source: String, properties: [(String, String)])] = [
         ("Weather", "weather/location", [
-            ("temperature", "Temperature"), ("feels_like", "Feels like"), ("condition", "Conditions"), ("high", "High"),
-            ("low", "Low"), ("precipitation", "Chance of rain"), ("humidity", "Humidity"), ("wind_speed", "Wind"),
+            ("temperature", "Temperature"), ("feels_like", "Feels like"), ("condition", "Conditions"), ("high", "High temperature"),
+            ("low", "Low temperature"), ("precipitation", "Chance of rain"), ("humidity", "Humidity"), ("wind_speed", "Wind"),
             ("uv_index", "UV index"), ("sunrise", "Sunrise"), ("sunset", "Sunset"),
         ]),
         ("Calendar", "calendar/event", [
@@ -181,31 +173,24 @@ final class Complications {
         ("Music", "music/track", [("title", "Song"), ("artist", "Artist"), ("album", "Album")]),
     ]
 
-    /// The iPhone's own, before any values are known.
-    static var commonGroups: [Group] { common.map { group($0, nil) } }
-
-    private static func group(_ c: (title: String, source: String, properties: [(String, String)]), _ instances: [Instance]?) -> Group {
-        let parts = c.source.split(separator: "/").map(String.init)
-        return Group(title: c.title, choices: c.properties.map { name, title in
-            let reading = Reading(category: parts[0], item: parts[1], property: name)
-            var value: String?
-            if let instances {
-                let i = index(of: reading, in: instances)
-                value = (instances.indices.contains(i) ? shown(instances[i], name) : nil) ?? "–"
-            }
-            return Choice(reading: reading, title: title, value: value)
-        })
+    /// The iPhone's own.
+    static var commonGroups: [Group] {
+        common.map { c in
+            let parts = c.source.split(separator: "/").map(String.init)
+            return Group(title: c.title, choices: c.properties.map { name, title in
+                Choice(reading: Reading(category: parts[0], item: parts[1], property: name), title: title)
+            })
+        }
     }
 
-    /// Everything to pick, as it comes: the iPhone's own, the home's devices, and installed plugins.
+    /// The rest, as it comes: the home's devices, and installed plugins.
     static func load(_ found: (Group) -> Void) async {
-        for c in common { found(group(c, await instances(of: c.source))) }
         let devices = await instances(of: "home/device").compactMap { device -> Choice? in
             // What matters most about it.
             guard let id = device["instanceId"] as? String, let name = shown(device, "name"),
                   let state = ["locked", "temperature", "on"].first(where: { property(device, $0) != nil }) else { return nil }
             return Choice(reading: Reading(category: "home", item: "device", property: state, instance: id, label: name),
-                          title: name, detail: shown(device, "room"), value: shown(device, state))
+                          title: name, detail: shown(device, "room"))
         }
         if !devices.isEmpty { found(Group(title: "Home", choices: devices)) }
         for plugin in PluginHost.shared.plugins where plugin.app != nil {
@@ -226,13 +211,13 @@ final class Complications {
                 for instance in await instances(of: "\(category)/\(item)").prefix(multiple ? 20 : 1) {
                     let name = multiple ? shown(instance, "name") : nil
                     for property in (instance["properties"] as? [String: Any] ?? [:]).keys.sorted() where !(multiple && property == "name") {
-                        guard let value = shown(instance, property) else { continue }
+                        guard shown(instance, property) != nil else { continue }
                         let label = title(property)
                         choices.append(Choice(
                             reading: Reading(category: category, item: item, property: property,
                                              instance: multiple ? instance["instanceId"] as? String : nil,
                                              label: name.map { "\($0) \(label.lowercased())" } ?? label),
-                            title: name ?? label, detail: name == nil ? nil : label, value: value))
+                            title: name ?? label, detail: name == nil ? nil : label))
                     }
                 }
             }

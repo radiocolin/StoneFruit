@@ -18,8 +18,9 @@ typedef struct {
 static Location s_location;
 static void (*s_changed)(void);
 static time_t s_requested;
+static const FaceSpec *s_spec;
 
-static bool prv_int(DictionaryIterator *it, uint32_t key, int32_t *out) {
+bool face_message_int(DictionaryIterator *it, uint32_t key, int32_t *out) {
   Tuple *t = dict_find(it, key);
   if (!t) return false;
   switch (t->type) {
@@ -56,27 +57,27 @@ static void prv_inbox(DictionaryIterator *it, void *context) {
                      MESSAGE_KEY_Opt2, MESSAGE_KEY_Opt3, MESSAGE_KEY_ShowSteps,
                      MESSAGE_KEY_ShowHeartRate};
   for (size_t i = 0; i < ARRAY_LENGTH(keys); i++) {
-    if (prv_int(it, keys[i], &v)) { *fields[i] = (uint8_t)v; settings = true; }
+    if (face_message_int(it, keys[i], &v)) { *fields[i] = (uint8_t)v; settings = true; }
   }
   int32_t lat, lon;
-  if (prv_int(it, MESSAGE_KEY_Lat, &lat) && prv_int(it, MESSAGE_KEY_Lon, &lon)) {
+  if (face_message_int(it, MESSAGE_KEY_Lat, &lat) && face_message_int(it, MESSAGE_KEY_Lon, &lon)) {
     s_location = (Location){.lat = lat, .lon = lon, .valid = true};
     persist_write_data(KEY_LOCATION, &s_location, sizeof(s_location));
     weather = true;
   }
-  if (prv_int(it, MESSAGE_KEY_Temp, &v)) {
+  if (face_message_int(it, MESSAGE_KEY_Temp, &v)) {
     FaceWeather *w = &face_weather;
     w->temp = v;
-    if (prv_int(it, MESSAGE_KEY_TempLow, &v)) w->low = v;
-    if (prv_int(it, MESSAGE_KEY_TempHigh, &v)) w->high = v;
-    if (prv_int(it, MESSAGE_KEY_TempC, &v)) w->temp_c = v;
-    if (prv_int(it, MESSAGE_KEY_Cond, &v)) w->cond = v;
-    if (prv_int(it, MESSAGE_KEY_Wind, &v)) w->wind = v;
-    if (prv_int(it, MESSAGE_KEY_WindKph, &v)) w->wind_kph = v;
-    if (prv_int(it, MESSAGE_KEY_WindDir, &v)) w->wind_dir = v;
-    if (prv_int(it, MESSAGE_KEY_Humidity, &v)) w->humidity = v;
-    if (prv_int(it, MESSAGE_KEY_Precip, &v)) w->precip = v;
-    if (prv_int(it, MESSAGE_KEY_HourlyStart, &v)) w->hourly_start = v;
+    if (face_message_int(it, MESSAGE_KEY_TempLow, &v)) w->low = v;
+    if (face_message_int(it, MESSAGE_KEY_TempHigh, &v)) w->high = v;
+    if (face_message_int(it, MESSAGE_KEY_TempC, &v)) w->temp_c = v;
+    if (face_message_int(it, MESSAGE_KEY_Cond, &v)) w->cond = v;
+    if (face_message_int(it, MESSAGE_KEY_Wind, &v)) w->wind = v;
+    if (face_message_int(it, MESSAGE_KEY_WindKph, &v)) w->wind_kph = v;
+    if (face_message_int(it, MESSAGE_KEY_WindDir, &v)) w->wind_dir = v;
+    if (face_message_int(it, MESSAGE_KEY_Humidity, &v)) w->humidity = v;
+    if (face_message_int(it, MESSAGE_KEY_Precip, &v)) w->precip = v;
+    if (face_message_int(it, MESSAGE_KEY_HourlyStart, &v)) w->hourly_start = v;
     // Temperatures come offset by 128, to fit in bytes.
     uint8_t temps[FACE_HOURS] = {0};
     prv_bytes(it, MESSAGE_KEY_HourlyTemp, temps, FACE_HOURS);
@@ -88,7 +89,7 @@ static void prv_inbox(DictionaryIterator *it, void *context) {
     persist_write_data(KEY_WEATHER, w, sizeof(*w));
     weather = true;
   }
-  if (prv_int(it, MESSAGE_KEY_TideStart, &v)) {
+  if (face_message_int(it, MESSAGE_KEY_TideStart, &v)) {
     face_tide.start = v;
     // Levels come as bytes: centimetres / 4, offset by 128.
     uint8_t levels[FACE_TIDE_HOURS] = {0};
@@ -99,10 +100,12 @@ static void prv_inbox(DictionaryIterator *it, void *context) {
     weather = true;
   }
 #ifdef FACE_STORE
-  if (prv_int(it, MESSAGE_KEY_ShowBattery, &v)) { face_settings.show_battery = (uint8_t)v; settings = true; }
+  if (face_message_int(it, MESSAGE_KEY_ShowBattery, &v)) { face_settings.show_battery = (uint8_t)v; settings = true; }
 #endif
+  bool own = s_spec && s_spec->inbox;
+  if (own) s_spec->inbox(it);
   if (settings) persist_write_data(KEY_SETTINGS, &face_settings, sizeof(face_settings));
-  if ((settings || weather) && s_changed) s_changed();
+  if ((settings || weather || own) && s_changed) s_changed();
 }
 
 static void prv_request(void) {
@@ -397,7 +400,6 @@ bool face_fahrenheit(void) {
   return face_weather.temp != face_weather.temp_c;
 }
 
-static const FaceSpec *s_spec;
 static Window *s_window;
 static Layer *s_layer;
 static bool s_seconds;

@@ -39,7 +39,7 @@ enum BuiltInPlugins {
         PluginInfo(uuid: calendar, name: "Calendar", description: "Your next calendar events.",
                    sources: [source("calendar", "event", ["name": text, "location": text, "description": ["longText"],
                                                           "starts_at": ["shortText", "longText", "timestamp"],
-                                                          "ends_at": ["shortText", "timestamp"], "all_day": ["boolean"],
+                                                          "ends_at": ["shortText", "timestamp"], "all_day": ["boolean"], "free": ["boolean"],
                                                           "calendar": ["shortText"]], refresh: 300, multiple: true, needs: "Calendar")],
                    actions: [], app: nil, script: nil),
         PluginInfo(uuid: watchState, name: "Watch State", description: "The apps on your watch.",
@@ -200,6 +200,12 @@ enum BuiltInPlugins {
 
     private static let eventStore = EKEventStore()
 
+    /// Whether an event leaves you free: it's marked so, called off, or you declined it.
+    private static func isFree(_ e: EKEvent) -> Bool {
+        e.availability == .free || e.status == .canceled
+            || e.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } == true
+    }
+
     private static func calendarEvents(limit: Int) -> [String: Any] {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
             return ["error": ["code": "PERMISSION_DENIED", "message": "Turn on Calendar in StoneFruit's Watch tab"]]
@@ -209,12 +215,13 @@ enum BuiltInPlugins {
         let events = eventStore.events(matching: eventStore.predicateForEvents(withStart: now, end: end, calendars: nil))
             .filter { $0.endDate > now }
             .sorted { $0.startDate < $1.startDate }
-            .prefix(max(1, min(limit, 10)))
+            .prefix(max(1, min(limit, 25)))
         let instances: [[String: Any]] = events.map { e in
             var p: [String: Any] = ["name": texts(e.title ?? "Event"),
                                     "starts_at": time(e.startDate, allDay: e.isAllDay),
                                     "ends_at": time(e.endDate, allDay: e.isAllDay),
-                                    "all_day": ["boolean": ["value": e.isAllDay]]]
+                                    "all_day": ["boolean": ["value": e.isAllDay]],
+                                    "free": ["boolean": ["value": isFree(e)]]]
             if let l = e.location, !l.isEmpty { p["location"] = texts(l) }
             if let n = e.notes, !n.isEmpty { p["description"] = ["longText": ["text": n]] }
             if let c = e.calendar?.title { p["calendar"] = short(c) }

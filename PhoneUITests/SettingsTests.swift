@@ -76,7 +76,6 @@ final class SettingsTests: XCTestCase {
         door.tap()
         XCTAssertTrue(app.navigationBars["Watchface Complications"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Front Door"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Locked"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["None"].exists)
         keep("complications-3-changed")
         reset.tap()
