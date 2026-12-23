@@ -19,6 +19,7 @@ final class PhoneLink: @unchecked Sendable {
         case phoneControl = 33
         case appMessage = 48
         case appRunState = 52
+        case imaging = 53
         case logs = 2000
         case ping = 2001
         case appFetch = 6001
@@ -361,8 +362,8 @@ final class PhoneLink: @unchecked Sendable {
         r.append(2)                               // response version
         r.append(contentsOf: [4, 4, 0])           // app version 4.4.0
         // Run state, infinite log dumping, extended music, extended notifications, 8K app
-        // messages, weather app, reminders app, settings sync (WatchSettings).
-        let caps: UInt32 = 1 << 0 | 1 << 1 | 1 << 2 | 1 << 3 | 1 << 5 | 1 << 11 | 1 << 12 | 1 << 23
+        // messages, weather app, reminders app, imaging (album art), settings sync (WatchSettings).
+        let caps: UInt32 = 1 << 0 | 1 << 1 | 1 << 2 | 1 << 3 | 1 << 5 | 1 << 11 | 1 << 12 | 1 << 17 | 1 << 23
         r.appendLE(caps)
         send(.phoneVersion, r)
     }

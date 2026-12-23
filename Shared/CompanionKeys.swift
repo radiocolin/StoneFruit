@@ -59,8 +59,9 @@ enum CompanionKeys {
     static let launch = "launch"
     static let pbw = "pbw"
     static let status = "status"
-    /// A raw Pebble Protocol message, either way: endpoint and data.
+    /// A raw Pebble Protocol message, either way: endpoint and data, or to the watch a list of data.
     static let pp = "pp"
+    static let list = "list"
     static let weatherRefresh = "weatherRefresh"
     /// PebbleOS's settings: `settings` in the application context (name to raw value), and
     /// `settingsSet` with `key` and `value` to change one.

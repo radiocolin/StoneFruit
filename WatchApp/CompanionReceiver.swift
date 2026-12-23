@@ -22,12 +22,34 @@ final class CompanionReceiver: NSObject {
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
-        PebbleEngine.shared.phone.relay([.appMessage, .appRunState, .musicControl, .timelineAction]) { endpoint, data in
+        PebbleEngine.shared.phone.relay([.appMessage, .appRunState, .musicControl, .imaging, .timelineAction]) { endpoint, data in
             Task { @MainActor in
+                if endpoint == PhoneLink.Endpoint.appRunState.rawValue { CompanionReceiver.shared.followMusic(data) }
                 // Apps' JavaScript runs here while the iPhone isn't reachable.
                 if WatchPKJS.shared.handle(endpoint: endpoint, data: data) { return }
                 CompanionReceiver.sendToPhone(endpoint: endpoint, data: data)
             }
+        }
+    }
+
+    /// PebbleOS's Music app (music.c).
+    private static let musicApp = UUID(uuidString: "1F03293D-47AF-4F28-B960-F2B02A6DD757")!
+    private var musicTimer: Timer?
+
+    /// While PebbleOS's Music app is open, asks the iPhone what plays every few seconds: iOS
+    /// suspends its app, which then doesn't hear of songs changing, and being asked wakes it.
+    private func followMusic(_ runState: Data) {
+        let b = [UInt8](runState)
+        guard b.count >= 17, b[0] == 0x01 || b[0] == 0x02 else { return }
+        let id = b[1 ..< 17].withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+        guard id == Self.musicApp else { return }
+        musicTimer?.invalidate()
+        musicTimer = nil
+        guard b[0] == 0x01 else { return }
+        let ask = { Self.sendToPhone(endpoint: PhoneLink.Endpoint.musicControl.rawValue, data: Data([0x08])) }
+        ask()
+        musicTimer = .scheduledTimer(withTimeInterval: 4, repeats: true) { _ in
+            MainActor.assumeIsolated { if PebbleEngine.shared.visibility == .active { ask() } }
         }
     }
 
@@ -234,8 +256,9 @@ final class CompanionReceiver: NSObject {
             return ["ok": true]
         case CompanionKeys.pp:
             guard let endpoint = message[CompanionKeys.endpoint] as? Int,
-                  let data = message[CompanionKeys.data] as? Data else { return ["ok": false] }
-            PebbleEngine.shared.phone.send(rawEndpoint: UInt16(endpoint), data)
+                  let list = message[CompanionKeys.list] as? [Data]
+                      ?? (message[CompanionKeys.data] as? Data).map({ [$0] }) else { return ["ok": false] }
+            for data in list { PebbleEngine.shared.phone.send(rawEndpoint: UInt16(endpoint), data) }
             return ["ok": true]
         case CompanionKeys.settingsSet:
             guard let key = message[CompanionKeys.key] as? String,

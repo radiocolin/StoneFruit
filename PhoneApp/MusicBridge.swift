@@ -20,6 +20,22 @@ final class MusicBridge {
 
     var isAuthorized: Bool { MPMediaLibrary.authorizationStatus() == .authorized }
 
+    var isOn: Bool {
+        #if DEBUG
+        if demo != nil { return true }
+        #endif
+        return isEnabled && isAuthorized
+    }
+
+    var nowPlayingItem: MPMediaItem? { isAuthorized ? player.nowPlayingItem : nil }
+
+    #if DEBUG
+    /// A made-up song for the simulator, which has no Music: launch with `-musicDemo "Title|Artist|Album"`.
+    private var demo: [String]? {
+        UserDefaults.standard.string(forKey: "musicDemo").map { $0.components(separatedBy: "|") }
+    }
+    #endif
+
     /// Turns music controls on, asking for access to Music. Returns whether they are on.
     func enable() async -> Bool {
         let status = await withCheckedContinuation { c in MPMediaLibrary.requestAuthorization { c.resume(returning: $0) } }
@@ -37,7 +53,7 @@ final class MusicBridge {
 
     func handle(_ data: Data) {
         guard let command = data.first else { return }
-        guard isEnabled, isAuthorized else { return }
+        guard isOn else { return sendHint() }
         startObserving()
         switch command {
         case 0x01: player.playbackState == .playing ? player.pause() : player.play()
@@ -67,18 +83,37 @@ final class MusicBridge {
         }
     }
 
-    func sendAll() {
-        let item = player.nowPlayingItem
+    private func sendSong(title: String?, artist: String?, album: String?, duration: TimeInterval) {
         var now = Data([0x10])
-        for field in [item?.artist, item?.albumTitle, item?.title] {
+        for field in [artist, album, title] {
             let bytes = Array((field ?? "").utf8.prefix(255))
             now.append(UInt8(bytes.count))
             now.append(contentsOf: bytes)
         }
-        now.appendLE(UInt32(max(0, (item?.playbackDuration ?? 0) * 1000)))
-        now.appendLE(UInt16(player.indexOfNowPlayingItem == NSNotFound ? 0 : 1))
+        now.appendLE(UInt32(max(0, duration * 1000)))
+        now.appendLE(UInt16(title == nil ? 0 : 1))
         now.appendLE(UInt16(0))
         WatchLink.shared.sendPP(endpoint: Self.endpoint, now)
+    }
+
+    /// Where a song would be, how to see one.
+    private func sendHint() {
+        sendSong(title: "Turn on Music controls", artist: "StoneFruit on iPhone", album: nil, duration: 0)
+    }
+
+    func sendAll() {
+        #if DEBUG
+        if let demo, demo.count == 3 {
+            sendSong(title: demo[0], artist: demo[1], album: demo[2], duration: 252)
+            var play = Data([0x11, 1])
+            play.appendLE(Int32(61_000))
+            play.appendLE(Int32(100))
+            play.append(contentsOf: [1, 1])
+            return WatchLink.shared.sendPP(endpoint: Self.endpoint, play)
+        }
+        #endif
+        let item = player.nowPlayingItem
+        sendSong(title: item?.title, artist: item?.artist, album: item?.albumTitle, duration: item?.playbackDuration ?? 0)
 
         let state: UInt8
         switch player.playbackState {

@@ -5255,6 +5255,22 @@ index ab82b603a..246e86c6d 100644
    s_pattern_start_ticks = pbl_uptime_ticks();
    s_pattern_deadline_ms = 0;
    prv_vibes_set_vibe_strength(s_vibe_queue_head->strength);
+diff --git a/pebble/shell/normal/prefs.c b/pebble/shell/normal/prefs.c
+index 4b4352a40..3542ce235 100644
+--- a/pebble/shell/normal/prefs.c
++++ b/pebble/shell/normal/prefs.c
+@@ -378,7 +378,11 @@ static bool s_menu_scroll_wrap_around = false;
+ static MenuScrollVibeBehavior s_menu_scroll_vibe_behavior = MenuScrollNoVibe;
+ static bool s_music_show_volume_controls = true;
+ static bool s_music_show_progress_bar = true;
++#ifdef CONFIG_POSIX_EMBEDDED
++static bool s_music_show_album_art = true;
++#else
+ static bool s_music_show_album_art = false;
++#endif
+ 
+ // ============================================================================================
+ // Handlers for each pref that validate the new setting and store the new value in our globals.
 diff --git a/soc/native/posix/CMakeLists.txt b/soc/native/posix/CMakeLists.txt
 index 7f2acedec..3bf5888a8 100644
 --- a/soc/native/posix/CMakeLists.txt
@@ -5849,10 +5865,10 @@ index 000000000..49b5152b0
 +#endif
 diff --git a/soc/native/posix/embed/sharp.c b/soc/native/posix/embed/sharp.c
 new file mode 100644
-index 000000000..aa6d441b8
+index 000000000..d373b8a0f
 --- /dev/null
 +++ b/soc/native/posix/embed/sharp.c
-@@ -0,0 +1,1932 @@
+@@ -0,0 +1,1945 @@
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
 +// The sharp canvas (sharp.h), drawn with CoreGraphics and CoreText.
@@ -6152,6 +6168,21 @@ index 000000000..aa6d441b8
 +        directions += like > before;
 +      }
 +      if (like < 2 || directions < 2) {
++        continue;
++      }
++      // A small mark with soft edges has a few such dots too, but close together.
++      int left = x, right = x, top = y, bottom = y;
++      for (int j = MAX(0, y - 4); j <= MIN(h - 1, y + 4); j++) {
++        for (int i = MAX(0, x - 4); i <= MIN(w - 1, x + 4); i++) {
++          if (alone[j * w + i] && c[j * stride + i] == e) {
++            left = MIN(left, i);
++            right = MAX(right, i);
++            top = MIN(top, j);
++            bottom = MAX(bottom, j);
++          }
++        }
++      }
++      if (right - left < 5 && bottom - top < 5) {
 +        continue;
 +      }
 +      any = true;
@@ -7072,9 +7103,7 @@ index 000000000..aa6d441b8
 +      px[y * w + x] = p;
 +    }
 +  }
-+  if (!opaque) {
-+    prv_undither(pixels, stride, w, h, px);
-+  }
++  prv_undither(pixels, stride, w, h, px);
 +  return px;
 +}
 +

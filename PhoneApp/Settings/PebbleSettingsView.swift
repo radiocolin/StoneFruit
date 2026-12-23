@@ -190,7 +190,7 @@ struct PebbleSettingsView: View {
             Section("Music") {
                 Toggle("Volume controls", isOn: bool("musicShowVolumeControls", true))
                 Toggle("Progress bar", isOn: bool("musicShowProgressBar", true))
-                Toggle("Album art", isOn: bool("musicShowAlbumArt", false))
+                Toggle("Album art", isOn: bool("musicShowAlbumArt", true))
             }
 
             Section {

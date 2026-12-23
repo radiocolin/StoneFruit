@@ -295,8 +295,8 @@ final class PebbleEngine {
 
     /// How often frames reach the screen: every one while the watch shows StoneFruit, a few a
     /// minute while the screen is dimmed (Always On), none in the background.
-    private enum Visibility { case active, dimmed, hidden }
-    private var visibility = Visibility.active
+    enum Visibility { case active, dimmed, hidden }
+    private(set) var visibility = Visibility.active
     private var lastRender = Date.distantPast
     private static let dimmedInterval: TimeInterval = 5
     /// In battery saver, the most often frames are drawn while StoneFruit is in front.

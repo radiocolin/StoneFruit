@@ -337,6 +337,12 @@ final class WatchLink: NSObject, WCSessionDelegate {
         session.sendMessage(message, replyHandler: nil) { _ in onFailure?() }
     }
 
+    /// Several messages for one endpoint, in order.
+    func sendPP(endpoint: UInt16, _ list: [Data]) {
+        deliverLive([CompanionKeys.kind: CompanionKeys.pp, CompanionKeys.endpoint: Int(endpoint),
+                     CompanionKeys.list: list])
+    }
+
     /// Only if the watch app is open now; dropped otherwise.
     func deliverLive(_ message: [String: Any]) {
         let session = WCSession.default

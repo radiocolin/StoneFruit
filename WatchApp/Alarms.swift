@@ -11,7 +11,11 @@ final class Alarms: NSObject, UNUserNotificationCenterDelegate, @unchecked Senda
     private static let prefix = "pebble.alarm."
     private static let category = "pebble.alarm"
     private static let snooze = "snooze"
+    private static let vibration = "pebble.vibration."
     private let center = UNUserNotificationCenter.current()
+    /// On the main thread.
+    private var asked = false
+    private var lastVibration = Date.distantPast
 
     struct Alarm {
         let id: Int
@@ -52,6 +56,28 @@ final class Alarms: NSObject, UNUserNotificationCenterDelegate, @unchecked Senda
                 guard granted else { return }
                 for alarm in alarms { add(alarm) }
             }
+        }
+    }
+
+    /// Asks to send notifications, which vibrations need while the wrist is down.
+    func askOnce() {
+        guard !asked else { return }
+        asked = true
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    /// Alerts through watchOS, with a notification that has a sound and nothing to show: the
+    /// app's own haptics do nothing while the wrist is down. A pattern that repeats, such as
+    /// an alarm's, alerts every other second.
+    func vibrate() {
+        guard Date().timeIntervalSince(lastVibration) >= 2 else { return }
+        lastVibration = Date()
+        let content = UNMutableNotificationContent()
+        content.sound = .default
+        center.add(UNNotificationRequest(identifier: Self.vibration + UUID().uuidString, content: content, trigger: nil)) { error in
+            #if DEBUG
+            print("vibration: notification \(error.map { "failed: \($0)" } ?? "sent")")
+            #endif
         }
     }
 
@@ -96,7 +122,11 @@ final class Alarms: NSObject, UNUserNotificationCenterDelegate, @unchecked Senda
     /// In front, PebbleOS rings the alarm itself.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-        done(notification.request.identifier.hasPrefix(Self.prefix) ? [] : [.banner, .sound])
+        let id = notification.request.identifier
+        #if DEBUG
+        print("notification in front: \(id)")
+        #endif
+        done(id.hasPrefix(Self.prefix) ? [] : id.hasPrefix(Self.vibration) ? [.sound] : [.banner, .sound])
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,

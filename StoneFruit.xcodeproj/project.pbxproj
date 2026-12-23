@@ -87,6 +87,7 @@
 		79AE235ACF45F38563AD9ED9 /* WeatherPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE51F45325088D67F64D6B47 /* WeatherPictures.swift */; };
 		7B4B7952F04AB68D822C1D9E /* Planisphere.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 80C6B65808EB4C82D3A53ABD /* Planisphere.pbw */; };
 		7BD904469384C3105559679A /* Meridian.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 00203E97368B47F0EF691F01 /* Meridian.pbw */; };
+		7D7EF4A9BC97E2A579CD835F /* AlbumArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E33935AF59D227BBF4C0AA4 /* AlbumArt.swift */; };
 		80C553F8501EF0E3470C5BC0 /* PebbleSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 336A1669E86CE4CA679EDAE7 /* PebbleSettingsView.swift */; };
 		83B34EABB02DF3C263279F88 /* BatterySaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 984F57D5FBEBCA44CAD7F479 /* BatterySaver.swift */; };
 		86E3E8328DCC2AE11EE117E6 /* Luna.pbw in Resources */ = {isa = PBXBuildFile; fileRef = 26805C20E60D3EE5ED6D98F4 /* Luna.pbw */; };
@@ -323,6 +324,7 @@
 		879747069CD666AAFFC9E2BB /* CompanionApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionApp.swift; sourceTree = "<group>"; };
 		88C6E12D502AE015A91401FA /* Solar.pbw */ = {isa = PBXFileReference; path = Solar.pbw; sourceTree = "<group>"; };
 		8C333FF0441F3BBCDD0D0F26 /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000b.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "5f0e5d3c-7a1b-4e8e-9b0a-fa000000000b.png"; sourceTree = "<group>"; };
+		8E33935AF59D227BBF4C0AA4 /* AlbumArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumArt.swift; sourceTree = "<group>"; };
 		8E72513D8A4817B22093956B /* 5f0e5d3c-7a1b-4e8e-9b0a-fa0000000003.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "5f0e5d3c-7a1b-4e8e-9b0a-fa0000000003.png"; sourceTree = "<group>"; };
 		922AF7BD7A02220E12692A33 /* ComplicationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComplicationsView.swift; sourceTree = "<group>"; };
 		92951CA0F96FC540F26B6D57 /* PKJSBootstrap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PKJSBootstrap.swift; sourceTree = "<group>"; };
@@ -537,6 +539,7 @@
 		6A2ADA6BFC0EF02AF51428EE /* PhoneApp */ = {
 			isa = PBXGroup;
 			children = (
+				8E33935AF59D227BBF4C0AA4 /* AlbumArt.swift */,
 				879747069CD666AAFFC9E2BB /* CompanionApp.swift */,
 				A4BAD87B1E092447C8D96DB7 /* CompanionView.swift */,
 				3D96B6F57A6D2DFAF520B3DF /* Info.plist */,
@@ -1020,6 +1023,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7D7EF4A9BC97E2A579CD835F /* AlbumArt.swift in Sources */,
 				57844229072AA4E282C697C8 /* AppLibrary.swift in Sources */,
 				E914CF0FF168A06B50FB40D2 /* AppMessage.swift in Sources */,
 				0B8784D72A67C4C8CCFBA5E6 /* AppNetwork.swift in Sources */,

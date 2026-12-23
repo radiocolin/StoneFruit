@@ -505,6 +505,13 @@ enum Haptics {
         #if DEBUG
         print("haptic: \(steps.map { "\($0.ms)@\($0.strength)" }.joined(separator: " "))")
         #endif
+        guard steps.contains(where: { $0.strength > 0 }) else { return }
+        // watchOS ignores haptics from an app that isn't active, as with the wrist down.
+        switch PebbleEngine.shared.visibility {
+        case .active: Alarms.shared.askOnce()
+        case .dimmed: return Alarms.shared.vibrate()
+        case .hidden: return
+        }
         var offset = 0
         for step in steps {
             defer { offset += step.ms }
