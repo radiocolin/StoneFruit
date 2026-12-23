@@ -1248,10 +1248,10 @@ index 45b50ac4e..afabbc554 100644
  //! @internal
 diff --git a/pebble/applib/graphics/sharp_graphics.c b/pebble/applib/graphics/sharp_graphics.c
 new file mode 100644
-index 000000000..3d9a4f484
+index 000000000..f1f0decf6
 --- /dev/null
 +++ b/pebble/applib/graphics/sharp_graphics.c
-@@ -0,0 +1,647 @@
+@@ -0,0 +1,648 @@
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
 +#include "sharp_graphics.h"
@@ -1874,7 +1874,8 @@ index 000000000..3d9a4f484
 +    .resource = location.font_res->resource_id,
 +    .offset = location.offset,
 +    .bits = (const uint8_t *)glyph->data,
-+    .x = x,
++    .x = x - ctx->draw_state.sub.x,
++    .sub_x = ctx->draw_state.sub.x,
 +    .line_y = line_y,
 +    .y = y,
 +    .w = glyph->header.width_px,
@@ -5255,10 +5256,10 @@ index ab82b603a..246e86c6d 100644
    s_pattern_deadline_ms = 0;
    prv_vibes_set_vibe_strength(s_vibe_queue_head->strength);
 diff --git a/soc/native/posix/CMakeLists.txt b/soc/native/posix/CMakeLists.txt
-index 7f2acedec..227e514e2 100644
+index 7f2acedec..3bf5888a8 100644
 --- a/soc/native/posix/CMakeLists.txt
 +++ b/soc/native/posix/CMakeLists.txt
-@@ -11,4 +11,18 @@ pbl_library_sources(
+@@ -11,4 +11,22 @@ pbl_library_sources(
  pbl_host_include_directories(include)
  pbl_host_sources(host/main.c)
  
@@ -5278,6 +5279,10 @@ index 7f2acedec..227e514e2 100644
 +else()
 +  pbl_add_subdirectory_ifdef(CONFIG_SDL sdl)
 +endif()
++
++# Goes over every pixel of a frame.
++set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/embed/sharp.c DIRECTORY ${CMAKE_SOURCE_DIR}
++                            PROPERTIES COMPILE_OPTIONS -O3)
 diff --git a/soc/native/posix/Kconfig b/soc/native/posix/Kconfig
 index ee8bc8380..84df119d1 100644
 --- a/soc/native/posix/Kconfig
@@ -5844,10 +5849,10 @@ index 000000000..49b5152b0
 +#endif
 diff --git a/soc/native/posix/embed/sharp.c b/soc/native/posix/embed/sharp.c
 new file mode 100644
-index 000000000..08b795240
+index 000000000..dd3620505
 --- /dev/null
 +++ b/soc/native/posix/embed/sharp.c
-@@ -0,0 +1,1327 @@
+@@ -0,0 +1,1869 @@
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
 +// The sharp canvas (sharp.h), drawn with CoreGraphics and CoreText.
@@ -5874,6 +5879,8 @@ index 000000000..08b795240
 +  float sx, sy;      //!< the canvas's pixels to one of the framebuffer's
 +  uint32_t *px;      //!< BGRA, W by H
 +  uint8_t *snapshot; //!< the framebuffer as last pulled or pushed
++  uint32_t *shades;  //!< for a pixel that was part of a pattern, what the canvas shows instead
++  uint8_t *dots;     //!< and the pixel itself, for whoever reads the framebuffer
 +  bool fb_fresh;     //!< the framebuffer shows what the canvas does
 +  int shown_w, shown_h; //!< the size it is shown at, in the system framebuffer's pixels
 +  CGContextRef cg;
@@ -5961,6 +5968,21 @@ index 000000000..08b795240
 +  *to = MAX(*from + 1, MIN(size, *to));
 +}
 +
++//! The average of the canvas's pixels that show a framebuffer pixel.
++static uint32_t prv_shown(const struct sharp_canvas *c, int left, int right, int top, int bottom) {
++  uint32_t r = 0, g = 0, b = 0;
++  for (int j = top; j < bottom; j++) {
++    for (int i = left; i < right; i++) {
++      const uint32_t p = c->px[j * c->W + i];
++      r += (p >> 16) & 0xff;
++      g += (p >> 8) & 0xff;
++      b += p & 0xff;
++    }
++  }
++  const int n = (bottom - top) * (right - left);
++  return 0xff000000u | (r / n) << 16 | (g / n) << 8 | (b / n);
++}
++
 +void sharp_pull(struct sharp_canvas *c) {
 +  if (c->fb_fresh) {
 +    return;
@@ -5973,23 +5995,182 @@ index 000000000..08b795240
 +  for (int y = 0; y < c->h; y++) {
 +    int top, bottom;
 +    prv_own(y, c->sy, c->H, &top, &bottom);
-+    uint8_t *out = &c->fb[y * c->w];
 +    for (int x = 0; x < c->w; x++) {
-+      uint32_t r = 0, g = 0, b = 0;
-+      for (int j = top; j < bottom; j++) {
-+        for (int i = from[x]; i < to[x]; i++) {
-+          const uint32_t p = c->px[j * c->W + i];
-+          r += (p >> 16) & 0xff;
-+          g += (p >> 8) & 0xff;
-+          b += p & 0xff;
-+        }
++      const size_t at = (size_t)y * c->w + x;
++      const uint32_t p = prv_shown(c, from[x], to[x], top, bottom);
++      if (c->shades[at] == p) {
++        c->fb[at] = c->dots[at];
++      } else {
++        c->fb[at] = prv_gcolor((p >> 16) & 0xff, (p >> 8) & 0xff, p & 0xff);
++        c->shades[at] = 0;
 +      }
-+      const int n = (bottom - top) * (to[x] - from[x]);
-+      out[x] = prv_gcolor(r / n, g / n, b / n);
 +    }
 +  }
 +  memcpy(c->snapshot, c->fb, (size_t)c->w * c->h);
 +  c->fb_fresh = true;
++}
++
++struct scratch {
++  void *data;
++  size_t size;
++};
++static struct scratch s_picture, s_corners, s_before, s_touched, s_alone, s_mask, s_shades;
++
++static void *prv_scratch(struct scratch *s, size_t size) {
++  if (size > s->size) {
++    free(s->data);
++    s->data = malloc(size);
++    s->size = s->data != nullptr ? size : 0;
++  }
++  return s->data;
++}
++
++// --- Dithering ---------------------------------------------------------------
++
++// With 64 colors, a picture shows the shades between two of them as a pattern of both. The canvas
++// has those shades. A pattern is one of dots that are alone among pixels of a color a step away,
++// with others like them where a pattern of 2 or 4 pixels has them, which stars and text don't.
++
++static bool s_step[64][64]; //!< whether two colors are a step apart, at most, in each channel
++static uint32_t s_packed[64]; //!< a color's channels, 10 bits for each
++
++static void prv_init_steps(void) {
++  for (int a = 0; a < 64; a++) {
++    s_packed[a] = (a >> 4) << 20 | ((a >> 2) & 3) << 10 | (a & 3);
++    for (int b = 0; b < 64; b++) {
++      s_step[a][b] = a != b && abs((a >> 4) - (b >> 4)) <= 1 &&
++                     abs(((a >> 2) & 3) - ((b >> 2) & 3)) <= 1 && abs((a & 3) - (b & 3)) <= 1;
++    }
++  }
++}
++
++//! Gives the dithered parts of a picture, whose colors are @p c, the shades they stand for.
++static void prv_undither(const uint8_t *c, int stride, int w, int h, uint32_t *px) {
++  if (w < 6 || h < 6) {
++    return;
++  }
++  if (!s_step[0][1]) {
++    prv_init_steps();
++  }
++  const size_t len = (size_t)w * h;
++  uint8_t *alone = prv_scratch(&s_alone, len), *mask = prv_scratch(&s_mask, len);
++  uint32_t *out = prv_scratch(&s_shades, len * sizeof(uint32_t));
++  if (alone == nullptr || mask == nullptr || out == nullptr) {
++    return;
++  }
++  memset(alone, 0, len);
++  bool any = false;
++  for (int y = 1; y < h - 1; y++) {
++    const uint8_t *row = &c[y * stride];
++    for (int x = 1; x < w - 1; x++) {
++      const uint8_t e = row[x];
++      if (row[x - 1] == e || row[x + 1] == e || row[x - stride] == e || row[x + stride] == e ||
++          (e & row[x - 1] & row[x + 1] & row[x - stride] & row[x + stride]) < 0xc0) {
++        continue;
++      }
++      // At the edge of something else, some of what is around it is that.
++      const bool *step = s_step[e & 63];
++      if (step[row[x - 1] & 63] + step[row[x + 1] & 63] + step[row[x - stride] & 63] +
++              step[row[x + stride] & 63] >= 2) {
++        alone[y * w + x] = 1;
++        any = true;
++      }
++    }
++  }
++  if (!any) {
++    return;
++  }
++  static const int8_t s_near[][2] = {{1, 1}, {-1, 1}, {1, -1}, {-1, -1}, {2, 0}, {-2, 0}, {0, 2},
++                                     {0, -2}, {2, 2}, {-2, 2}, {2, -2}, {-2, -2}, {4, 0}, {-4, 0},
++                                     {0, 4}, {0, -4}};
++  memset(mask, 0, len);
++  any = false;
++  for (int y = 1; y < h - 1; y++) {
++    for (int x = 1; x < w - 1; x++) {
++      if (!alone[y * w + x]) {
++        continue;
++      }
++      const uint8_t e = c[y * stride + x];
++      int like = 0;
++      for (size_t k = 0; k < sizeof(s_near) / sizeof(s_near[0]) && like < 2; k++) {
++        const int i = x + s_near[k][0], j = y + s_near[k][1];
++        like += i >= 0 && j >= 0 && i < w && j < h && alone[j * w + i] && c[j * stride + i] == e;
++      }
++      if (like < 2) {
++        continue;
++      }
++      any = true;
++      const uint8_t *at = &c[y * stride + x];
++      const uint8_t n0 = at[-1], n1 = at[1], n2 = at[-stride], n3 = at[stride];
++      for (int j = MAX(0, y - 3); j <= MIN(h - 1, y + 3); j++) {
++        for (int i = MAX(0, x - 3); i <= MIN(w - 1, x + 3); i++) {
++          const uint8_t o = c[j * stride + i];
++          if (o == e || (s_step[e & 63][o & 63] && (o == n0 || o == n1 || o == n2 || o == n3))) {
++            mask[j * w + i] = 1;
++          }
++        }
++      }
++    }
++  }
++  if (!any) {
++    return;
++  }
++  // Over 4 by 4 pixels, centered: a whole pattern, wherever it begins
++  static const uint8_t s_weight[5] = {1, 2, 2, 2, 1};
++  for (int y = 0; y < h; y++) {
++    for (int x = 0; x < w; x++) {
++      const size_t at = (size_t)y * w + x;
++      out[at] = px[at];
++      if (!mask[at]) {
++        continue;
++      }
++      const uint8_t e = c[y * stride + x];
++      const bool *step = s_step[e & 63];
++      uint32_t all = 0, sum = 0;
++      for (int j = MAX(0, y - 2); j <= MIN(h - 1, y + 2); j++) {
++        const uint8_t *row = &c[j * stride], *in = &mask[j * w];
++        for (int i = MAX(0, x - 2); i <= MIN(w - 1, x + 2); i++) {
++          const uint8_t o = row[i];
++          const uint32_t k = (in[i] & (o == e || step[o & 63])) *
++                             (uint32_t)(s_weight[j - y + 2] * s_weight[i - x + 2]);
++          all += k * s_packed[o & 63];
++          sum += k;
++        }
++      }
++      const uint32_t r = all >> 20, g = (all >> 10) & 0x3ff, b = all & 0x3ff;
++      out[at] = 0xff000000u | (r * 85 / sum) << 16 | (g * 85 / sum) << 8 | (b * 85 / sum);
++    }
++  }
++  // The last dots of a pattern, where it ends, have none like them. They go into what is around.
++  for (int y = 1; y < h - 1; y++) {
++    for (int x = 1; x < w - 1; x++) {
++      const size_t at = (size_t)y * w + x;
++      const uint8_t *e = &c[y * stride + x];
++      if (mask[at] || *e < 0xc0 || e[-1] == *e || e[1] == *e || e[-stride] == *e ||
++          e[stride] == *e) {
++        continue;
++      }
++      uint32_t r = 0, g = 0, b = 0, sum = 0, shaded = 0;
++      for (int j = -1; j <= 1; j++) {
++        for (int i = -1; i <= 1; i++) {
++          const uint8_t o = e[j * stride + i];
++          if (o >= 0xc0 && s_step[*e & 63][o & 63]) {
++            const size_t k = at + j * w + i;
++            const uint32_t v = mask[k] ? out[k] : px[k];
++            r += (v >> 16) & 0xff;
++            g += (v >> 8) & 0xff;
++            b += v & 0xff;
++            sum++;
++            shaded += mask[k];
++          }
++        }
++      }
++      if (shaded >= 2) {
++        out[at] = 0xff000000u | (r / sum) << 16 | (g / sum) << 8 | (b / sum);
++      }
++    }
++  }
++  memcpy(px, out, len * sizeof(uint32_t));
 +}
 +
 +// --- Enlarging pixel art -----------------------------------------------------
@@ -6123,25 +6304,11 @@ index 000000000..08b795240
 +  return ((rb >> 2) & 0xff00ff) | (((ag >> 2) & 0xff00ff) << 8);
 +}
 +
-+struct scratch {
-+  void *data;
-+  size_t size;
-+};
-+static struct scratch s_picture, s_corners, s_before, s_touched;
-+
-+static void *prv_scratch(struct scratch *s, size_t size) {
-+  if (size > s->size) {
-+    free(s->data);
-+    s->data = malloc(size);
-+    s->size = s->data != nullptr ? size : 0;
-+  }
-+  return s->data;
-+}
-+
-+static bool prv_near_change(const struct sharp_canvas *c, int x, int y) {
++static bool prv_near_change(const struct sharp_canvas *c, const uint32_t *now,
++                            const uint32_t *before, int x, int y) {
 +  for (int j = MAX(0, y - 2); j <= MIN(c->h - 1, y + 2); j++) {
 +    for (int i = MAX(0, x - 2); i <= MIN(c->w - 1, x + 2); i++) {
-+      if (c->fb[j * c->w + i] != c->snapshot[j * c->w + i]) {
++      if (now[j * c->w + i] != before[j * c->w + i]) {
 +        return true;
 +      }
 +    }
@@ -6162,12 +6329,27 @@ index 000000000..08b795240
 +    return;
 +  }
 +  bool row_changed[c->h];
-+  for (int y = 0; y < c->h; y++) {
-+    row_changed[y] = memcmp(&c->fb[y * c->w], &c->snapshot[y * c->w], c->w) != 0;
-+  }
 +  for (size_t i = 0; i < len; i++) {
 +    px[i] = prv_rgb(c->fb[i]);
 +    before[i] = prv_rgb(c->snapshot[i]);
++  }
++  // A pattern is found from what is around it, up to 10 pixels away.
++  int first = 0, last = c->h - 1;
++  while (memcmp(&c->fb[first * c->w], &c->snapshot[first * c->w], c->w) == 0) {
++    first++;
++  }
++  while (memcmp(&c->fb[last * c->w], &c->snapshot[last * c->w], c->w) == 0) {
++    last--;
++  }
++  first = MAX(0, first - 20);
++  last = MIN(c->h - 1, last + 20);
++  const size_t start = (size_t)first * c->w;
++  prv_undither(&c->fb[start], c->w, c->w, last - first + 1, &px[start]);
++  prv_undither(&c->snapshot[start], c->w, c->w, last - first + 1, &before[start]);
++  for (int y = 0; y < c->h; y++) {
++    const size_t row = (size_t)y * c->w;
++    row_changed[y] = memcmp(&c->fb[row], &c->snapshot[row], c->w) != 0 ||
++                     memcmp(&px[row], &before[row], c->w * sizeof(uint32_t)) != 0;
 +  }
 +  const struct pixels p = {px, c->w, c->h}, was = {before, c->w, c->h};
 +  memset(touched, 0, len);
@@ -6183,9 +6365,9 @@ index 000000000..08b795240
 +    prv_corners(&p, y, row);
 +    for (int x = 0; x < c->w; x++) {
 +      const size_t i = (size_t)y * c->w + x;
-+      if (c->fb[i] != c->snapshot[i]) {
++      if (c->fb[i] != c->snapshot[i] || px[i] != before[i]) {
 +        touched[i] = 1;
-+      } else if (prv_near_change(c, x, y)) {
++      } else if (prv_near_change(c, px, before, x, y)) {
 +        // Its corners may be cut otherwise now.
 +        for (int k = 0; k < 4 && !touched[i]; k++) {
 +          touched[i] = row[4 * x + k] !=
@@ -6216,6 +6398,23 @@ index 000000000..08b795240
 +          touched[py[2].at * c->w + x[2].at] || touched[py[3].at * c->w + x[3].at]) {
 +        uint32_t *out = &c->px[j * c->W + i];
 +        *out = prv_sample(&p, corners, x, py);
++      }
++    }
++  }
++  for (int y = 0; y < c->h; y++) {
++    int top, bottom;
++    prv_own(y, c->sy, c->H, &top, &bottom);
++    for (int x = 0; x < c->w; x++) {
++      const size_t at = (size_t)y * c->w + x;
++      if (!touched[at]) {
++        continue;
++      }
++      c->shades[at] = 0;
++      if (px[at] != prv_rgb(c->fb[at])) {
++        int left, right;
++        prv_own(x, c->sx, c->W, &left, &right);
++        c->shades[at] = prv_shown(c, left, right, top, bottom);
++        c->dots[at] = c->fb[at];
 +      }
 +    }
 +  }
@@ -6274,6 +6473,10 @@ index 000000000..08b795240
 +    free(c->snapshot);
 +    c->snapshot = calloc(w, h);
 +  }
++  free(c->shades);
++  free(c->dots);
++  c->shades = calloc((size_t)w * h, sizeof(uint32_t));
++  c->dots = calloc(w, h);
 +  c->w = w;
 +  c->h = h;
 +  c->W = W;
@@ -6439,7 +6642,10 @@ index 000000000..08b795240
 +  return CGRectMake(a.x0 / sx, a.y0 / sy, (a.x1 - a.x0) / sx, (a.y1 - a.y0) / sy);
 +}
 +
++static uint32_t s_drawings; //!< how many there were, to know which follow each other
++
 +static bool prv_begin(const struct sharp_draw *d) {
++  s_drawings++;
 +  struct sharp_canvas *c = d->canvas;
 +  const struct area clip = prv_area(d, 0, 0, c->w, c->h);
 +  if (clip.x1 <= clip.x0 || clip.y1 <= clip.y0) {
@@ -6616,12 +6822,81 @@ index 000000000..08b795240
 +  }
 +}
 +
-+void sharp_fill_polygon(const struct sharp_draw *d, const float *xy, size_t n) {
-+  if (n > 2 && prv_begin(d)) {
-+    prv_polygon(d->canvas->cg, xy, n, false);
-+    prv_fill(d, false);
-+    prv_end(d);
++// Polygons drawn one right after another, which may be parts of one shape. Where an edge of one is
++// on another's, both cover the pixels there only in part, and what is behind would show.
++#define PARTS 8
++#define PART_POINTS 8
++static struct {
++  struct sharp_canvas *canvas;
++  uint32_t next; //!< the number of the drawing that goes on with them
++  int n;
++  struct { size_t n; float xy[2 * PART_POINTS]; } part[PARTS];
++} s_parts;
++
++//! Which side of the line from a to b most of the polygon is on.
++static float prv_side(const float *a, const float *b, const float *xy, size_t n) {
++  float side = 0;
++  for (size_t i = 0; i < n; i++) {
++    side += (b[0] - a[0]) * (xy[2 * i + 1] - a[1]) - (b[1] - a[1]) * (xy[2 * i] - a[0]);
 +  }
++  return side;
++}
++
++//! Draws over the seams between a polygon and another.
++static void prv_join(const struct sharp_draw *d, const float *p, size_t pn, const float *q,
++                     size_t qn) {
++  CGContextRef cg = d->canvas->cg;
++  const float pixel = 1 / d->canvas->sx;
++  for (size_t i = 0; i < pn; i++) {
++    const float *a = &p[2 * i], *b = &p[2 * ((i + 1) % pn)];
++    const float dx = b[0] - a[0], dy = b[1] - a[1], length = sqrtf(dx * dx + dy * dy);
++    if (length < 2 * pixel) {
++      continue;
++    }
++    const float ux = dx / length, uy = dy / length;
++    for (size_t j = 0; j < qn; j++) {
++      const float *e = &q[2 * j], *f = &q[2 * ((j + 1) % qn)];
++      const float off_e = ux * (e[1] - a[1]) - uy * (e[0] - a[0]);
++      const float off_f = ux * (f[1] - a[1]) - uy * (f[0] - a[0]);
++      if (fabsf(off_e) > 0.05f || fabsf(off_f) > 0.05f) {
++        continue;
++      }
++      const float at_e = ux * (e[0] - a[0]) + uy * (e[1] - a[1]);
++      const float at_f = ux * (f[0] - a[0]) + uy * (f[1] - a[1]);
++      const float from = MAX(0, MIN(at_e, at_f)) + pixel / 2;
++      const float to = MIN(length, MAX(at_e, at_f)) - pixel / 2;
++      if (to <= from || prv_side(a, b, p, pn) * prv_side(a, b, q, qn) >= 0) {
++        continue;
++      }
++      CGContextMoveToPoint(cg, a[0] + ux * from, a[1] + uy * from);
++      CGContextAddLineToPoint(cg, a[0] + ux * to, a[1] + uy * to);
++      CGContextSetLineWidth(cg, 1.5f * pixel);
++      CGContextSetLineCap(cg, kCGLineCapButt);
++      CGContextStrokePath(cg);
++    }
++  }
++}
++
++void sharp_fill_polygon(const struct sharp_draw *d, const float *xy, size_t n) {
++  if (n <= 2 || !prv_begin(d)) {
++    return;
++  }
++  prv_polygon(d->canvas->cg, xy, n, false);
++  prv_fill(d, false);
++  if (d->source == nullptr && (d->color >> 6) == 3 && n <= PART_POINTS) {
++    if (s_parts.canvas != d->canvas || s_parts.next != s_drawings) {
++      s_parts.n = 0;
++      s_parts.canvas = d->canvas;
++    }
++    for (int i = 0; i < MIN(s_parts.n, PARTS); i++) {
++      prv_join(d, xy, n, s_parts.part[i].xy, s_parts.part[i].n);
++    }
++    const int slot = s_parts.n++ % PARTS;
++    s_parts.part[slot].n = n;
++    memcpy(s_parts.part[slot].xy, xy, 2 * n * sizeof(float));
++    s_parts.next = s_drawings + 1;
++  }
++  prv_end(d);
 +}
 +
 +void sharp_stroke_polygon(const struct sharp_draw *d, const float *xy, size_t n, float width,
@@ -6733,6 +7008,9 @@ index 000000000..08b795240
 +      }
 +      px[y * w + x] = p;
 +    }
++  }
++  if (!opaque) {
++    prv_undither(pixels, stride, w, h, px);
 +  }
 +  return px;
 +}
@@ -6955,7 +7233,9 @@ index 000000000..08b795240
 +struct traced {
 +  uint32_t app, resource, offset;
 +  uint32_t used;
-+  CGPathRef path; //!< from the top left of the glyph's box
++  int y;
++  float sx, sy;
++  CGPathRef path; //!< in the canvas's pixels, from the top left of the glyph's box
 +};
 +
 +#define GLYPHS 512
@@ -7006,37 +7286,109 @@ index 000000000..08b795240
 +    return r->len / 2.0f;
 +  }
 +  if (prv_is_step(runs, n, neighbor)) {
-+    return MIN(r->len / 2.0f, 3.0f * runs[neighbor].len);
++    // Part of a curve's end stays flat: in small letters that's most of what makes it round.
++    return MIN(r->len * 0.35f, 3.0f * runs[neighbor].len);
 +  }
 +  return 0;
 +}
 +
++//! A point the outline goes through. Without a direction (0, 0) it's a corner.
++struct node {
++  float x, y;
++  float tx, ty;
++  bool step; //!< the direction is still to be found, from the points around it
++};
++
++//! Whether run i is the last bit of a slanted side, from a step to a corner: as long as the
++//! stair's other runs, or shorter. The side goes straight on to the corner there.
++static bool prv_ends_slant(const struct run *runs, int n, int i, int towards) {
++  const struct run *beyond = prv_run(runs, n, i + 2 * towards);
++  const struct run *r = &runs[i];
++  return n > 6 && prv_is_step(runs, n, (i + towards + n) % n) &&
++         prv_is_step(runs, n, (i + 3 * towards + n) % n) && beyond->dx == r->dx &&
++         beyond->dy == r->dy && r->len <= beyond->len + 1;
++}
++
++static float prv_length(float x, float y) {
++  return sqrtf(x * x + y * y);
++}
++
++//! From a to b, leaving and arriving in their directions: an arc, where they're a circle's.
++static void prv_add_curve(CGMutablePathRef path, const struct node *a, const struct node *b) {
++  const float dx = b->x - a->x, dy = b->y - a->y, chord = prv_length(dx, dy);
++  if (chord < 0.001f) {
++    return;
++  }
++  const bool from = a->tx != 0 || a->ty != 0, to = b->tx != 0 || b->ty != 0;
++  // Out of a corner, straight to where the other end's direction takes over
++  const float ax = from ? a->tx : dx / chord, ay = from ? a->ty : dy / chord;
++  const float bx = to ? b->tx : dx / chord, by = to ? b->ty : dy / chord;
++  const float turn = acosf(MAX(-1.0f, MIN(1.0f, ax * bx + ay * by)));
++  if (turn < 0.01f && fabsf(ax * dy - ay * dx) < 0.01f * chord) {
++    CGPathAddLineToPoint(path, nullptr, b->x, b->y);
++    return;
++  }
++  const float handle =
++      chord * (turn < 0.1f ? 1 / 3.0f : 2 / 3.0f * tanf(turn / 4) / sinf(turn / 2));
++  CGPathAddCurveToPoint(path, nullptr, a->x + ax * handle, a->y + ay * handle, b->x - bx * handle,
++                        b->y - by * handle, b->x, b->y);
++}
++
 +static void prv_add_outline(CGMutablePathRef path, const struct run *runs, int n) {
-+  bool first = true;
++  struct node *nodes = malloc((size_t)(2 * n) * sizeof(*nodes));
++  if (nodes == nullptr) {
++    return;
++  }
++  int count = 0;
 +  for (int i = 0; i < n; i++) {
-+    const int next = (i + 1) % n;
-+    const struct run *a = &runs[i], *b = &runs[next];
-+    const float before = prv_cut(runs, n, i, next), after = prv_cut(runs, n, next, i);
-+    const CGFloat x0 = b->x - a->dx * before, y0 = b->y - a->dy * before;
-+    const CGFloat x1 = b->x + b->dx * after, y1 = b->y + b->dy * after;
-+    if (first) {
-+      CGPathMoveToPoint(path, nullptr, x0, y0);
-+      first = false;
-+    } else {
-+      CGPathAddLineToPoint(path, nullptr, x0, y0);
++    const struct run *r = &runs[i];
++    const float from = prv_cut(runs, n, i, (i + n - 1) % n);
++    const float to = prv_cut(runs, n, i, (i + 1) % n);
++    if (prv_is_step(runs, n, i)) {
++      nodes[count++] =
++          (struct node){.x = r->x + r->dx * from, .y = r->y + r->dy * from, .step = true};
++      continue;
 +    }
-+    if (before > 0 || after > 0) {
-+      if (prv_is_step(runs, n, i) && prv_is_step(runs, n, next) && a->len == b->len) {
-+        CGPathAddLineToPoint(path, nullptr, x1, y1);
-+      } else {
-+        // Towards the corner, but only part of the way: a curve's edge is between the two.
-+        const CGFloat mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-+        CGPathAddQuadCurveToPoint(path, nullptr, mx + (b->x - mx) * 0.5, my + (b->y - my) * 0.5, x1,
-+                                  y1);
++    if (from == 0) {
++      nodes[count++] = (struct node){.x = r->x, .y = r->y};
++      if (to == 0 || prv_ends_slant(runs, n, i, 1)) {
++        continue; // the next run's start is this one's end
++      }
++    } else if (to != 0 || !prv_ends_slant(runs, n, i, -1)) {
++      nodes[count++] = (struct node){r->x + r->dx * from, r->y + r->dy * from, r->dx, r->dy, false};
++    }
++    if (to != 0 && from + to < r->len) {
++      const float at = r->len - to;
++      nodes[count++] = (struct node){r->x + r->dx * at, r->y + r->dy * at, r->dx, r->dy, false};
++    }
++  }
++  // Through three points as the circle through them goes
++  for (int i = 0; i < count; i++) {
++    struct node *p = &nodes[i];
++    if (!p->step) {
++      continue;
++    }
++    const struct node *before = &nodes[(i + count - 1) % count], *after = &nodes[(i + 1) % count];
++    const float x0 = p->x - before->x, y0 = p->y - before->y;
++    const float x1 = after->x - p->x, y1 = after->y - p->y;
++    const float l0 = prv_length(x0, y0), l1 = prv_length(x1, y1);
++    if (l0 > 0 && l1 > 0) {
++      const float tx = x0 / l0 * l1 + x1 / l1 * l0, ty = y0 / l0 * l1 + y1 / l1 * l0;
++      const float l = prv_length(tx, ty);
++      if (l > 0) {
++        p->tx = tx / l;
++        p->ty = ty / l;
 +      }
 +    }
 +  }
-+  CGPathCloseSubpath(path);
++  if (count > 2) {
++    CGPathMoveToPoint(path, nullptr, nodes[0].x, nodes[0].y);
++    for (int i = 0; i < count; i++) {
++      prv_add_curve(path, &nodes[i], &nodes[(i + 1) % count]);
++    }
++    CGPathCloseSubpath(path);
++  }
++  free(nodes);
 +}
 +
 +static CGPathRef prv_trace(const uint8_t *bits, int w, int h) {
@@ -7097,12 +7449,204 @@ index 000000000..08b795240
 +  return path;
 +}
 +
-+static CGPathRef prv_traced(const struct sharp_glyph *g) {
++// Fitting a letter to the canvas's pixels. Its strokes, uprights and bars, are put on whole pixels
++// and are as many wide wherever they are, so that they're equally dark and sharp in every letter.
++// What is between them goes along.
++
++#define STROKES 8
++#define GLYPH_MAX 128
++
++struct fit {
++  int n;
++  float from[2 * STROKES + 2], to[2 * STROKES + 2]; //!< glyph's pixels to the canvas's
++  float scale;
++};
++
++static float prv_fit_to(const struct fit *f, float v) {
++  if (f->n == 0) {
++    return v * f->scale;
++  }
++  if (v <= f->from[0]) {
++    return f->to[0] + (v - f->from[0]) * f->scale;
++  }
++  for (int i = 1; i < f->n; i++) {
++    if (v <= f->from[i]) {
++      const float part = (v - f->from[i - 1]) / (f->from[i] - f->from[i - 1]);
++      return f->to[i - 1] + part * (f->to[i] - f->to[i - 1]);
++    }
++  }
++  return f->to[f->n - 1] + (v - f->from[f->n - 1]) * f->scale;
++}
++
++//! Finds the strokes across one direction, and where they go. @p offset is where the glyph is in
++//! its line; @p ends: its ends keep to the line's rows, for letters to be equally tall.
++static struct fit prv_make_fit(const uint8_t *bits, int w, int h, bool rows, float scale,
++                               int offset, bool ends) {
++  struct fit f = {.scale = scale};
++  const int across = rows ? h : w, along = rows ? w : h;
++  if (across > GLYPH_MAX || along > GLYPH_MAX) {
++    return f;
++  }
++  // How far each stretch of pixels, by its start and width, goes on beside itself
++  enum { WIDEST = 12 };
++  static uint8_t s_now[GLYPH_MAX][WIDEST + 1], s_best[GLYPH_MAX][WIDEST + 1];
++  memset(s_now, 0, sizeof(s_now));
++  memset(s_best, 0, sizeof(s_best));
++  for (int j = 0; j < along; j++) {
++    static uint8_t s_next[GLYPH_MAX][WIDEST + 1];
++    memset(s_next, 0, sizeof(s_next));
++    for (int i = 0; i < across;) {
++#define INK(i_) (rows ? (bits[((i_) * w + j) / 8] >> (((i_) * w + j) % 8)) & 1 \
++                      : (bits[(j * w + (i_)) / 8] >> ((j * w + (i_)) % 8)) & 1)
++      if (!INK(i)) {
++        i++;
++        continue;
++      }
++      int end = i;
++      while (end < across && INK(end)) {
++        end++;
++      }
++#undef INK
++      if (end - i <= WIDEST) {
++        const uint8_t l = s_now[i][end - i] + 1;
++        s_next[i][end - i] = l;
++        s_best[i][end - i] = MAX(s_best[i][end - i], l);
++      }
++      i = end;
++    }
++    memcpy(s_now, s_next, sizeof(s_now));
++  }
++  struct { int at, width; } strokes[STROKES];
++  int n = 0;
++  while (n < STROKES) {
++    int best = 0, at = 0, width = 0;
++    for (int i = 0; i < across; i++) {
++      for (int k = 1; k <= WIDEST; k++) {
++        // Longer than wide, or it's no stroke
++        if (s_best[i][k] > best && s_best[i][k] >= 2 && s_best[i][k] >= k) {
++          bool clear = true;
++          for (int q = 0; q < n; q++) {
++            clear = clear && (i > strokes[q].at + strokes[q].width || i + k < strokes[q].at);
++          }
++          if (clear) {
++            best = s_best[i][k];
++            at = i;
++            width = k;
++          }
++        }
++      }
++    }
++    if (best == 0) {
++      break;
++    }
++    int q = n++;
++    while (q > 0 && strokes[q - 1].at > at) {
++      strokes[q] = strokes[q - 1];
++      q--;
++    }
++    strokes[q].at = at;
++    strokes[q].width = width;
++  }
++  const float origin = floorf(offset * scale + 0.5f);
++  for (int q = 0; q < n; q++) {
++    // Whole pixels, unless that would make the letter look bolder or lighter: then one edge is on
++    // them, the one that moves less.
++    const float exact = strokes[q].width * scale;
++    const float whole = MAX(1.0f, floorf(exact + 0.5f));
++    const float size = fabsf(whole - exact) < 0.3f ? whole : exact;
++    const float a = (offset + strokes[q].at) * scale - origin;
++    const float b = a + exact;
++    float to;
++    if (ends && strokes[q].at + strokes[q].width == across) {
++      to = floorf(b + 0.5f) - size;
++    } else if (ends && strokes[q].at == 0) {
++      to = floorf(a + 0.5f);
++    } else {
++      const float left = floorf(a + 0.5f), right = floorf(b + 0.5f);
++      if (size == whole) {
++        to = floorf((a + b - size) / 2 + 0.5f);
++      } else {
++        to = fabsf(left - a) <= fabsf(right - b) ? left : right - size;
++      }
++    }
++    if (f.n > 0) {
++      to = MAX(to, f.to[f.n - 1] + 1);
++    }
++    f.from[f.n] = strokes[q].at;
++    f.to[f.n++] = to;
++    f.from[f.n] = strokes[q].at + strokes[q].width;
++    f.to[f.n++] = to + size;
++  }
++  if (ends) {
++    // Tops and bottoms without a bar
++    const float top = floorf(offset * scale + 0.5f) - origin;
++    const float bottom = floorf((offset + across) * scale + 0.5f) - origin;
++    if (f.n == 0 || (f.from[0] > 0 && f.to[0] > top)) {
++      memmove(&f.from[1], &f.from[0], f.n * sizeof(float));
++      memmove(&f.to[1], &f.to[0], f.n * sizeof(float));
++      f.from[0] = 0;
++      f.to[0] = top;
++      f.n++;
++    }
++    if (f.from[f.n - 1] < across && f.to[f.n - 1] < bottom) {
++      f.from[f.n] = across;
++      f.to[f.n++] = bottom;
++    }
++  }
++  return f;
++}
++
++struct fitting {
++  CGMutablePathRef path;
++  const struct fit *x, *y;
++};
++
++static void prv_fit_element(void *info, const CGPathElement *e) {
++  const struct fitting *f = info;
++  CGPoint p[3];
++  const int n = e->type == kCGPathElementAddCurveToPoint        ? 3
++                : e->type == kCGPathElementAddQuadCurveToPoint  ? 2
++                : e->type == kCGPathElementCloseSubpath         ? 0
++                                                                : 1;
++  for (int i = 0; i < n; i++) {
++    p[i] = CGPointMake(prv_fit_to(f->x, e->points[i].x), prv_fit_to(f->y, e->points[i].y));
++  }
++  switch (e->type) {
++    case kCGPathElementMoveToPoint:
++      CGPathMoveToPoint(f->path, nullptr, p[0].x, p[0].y);
++      break;
++    case kCGPathElementAddLineToPoint:
++      CGPathAddLineToPoint(f->path, nullptr, p[0].x, p[0].y);
++      break;
++    case kCGPathElementAddQuadCurveToPoint:
++      CGPathAddQuadCurveToPoint(f->path, nullptr, p[0].x, p[0].y, p[1].x, p[1].y);
++      break;
++    case kCGPathElementAddCurveToPoint:
++      CGPathAddCurveToPoint(f->path, nullptr, p[0].x, p[0].y, p[1].x, p[1].y, p[2].x, p[2].y);
++      break;
++    case kCGPathElementCloseSubpath:
++      CGPathCloseSubpath(f->path);
++      break;
++  }
++}
++
++//! The glyph's outline in the canvas's pixels, from the top left of its box.
++static CGPathRef prv_fitted(const struct sharp_canvas *c, const struct sharp_glyph *g) {
++  CGPathRef traced = prv_trace(g->bits, g->w, g->h);
++  const struct fit x = prv_make_fit(g->bits, g->w, g->h, false, c->sx, 0, false);
++  const struct fit y = prv_make_fit(g->bits, g->w, g->h, true, c->sy, g->y, true);
++  struct fitting f = {CGPathCreateMutable(), &x, &y};
++  CGPathApply(traced, &f, prv_fit_element);
++  CGPathRelease(traced);
++  return f.path;
++}
++
++static CGPathRef prv_traced(const struct sharp_canvas *c, const struct sharp_glyph *g) {
 +  struct traced *oldest = &s_glyphs[0];
 +  for (int i = 0; i < GLYPHS; i++) {
 +    struct traced *t = &s_glyphs[i];
 +    if (t->path != nullptr && t->offset == g->offset && t->resource == g->resource &&
-+        t->app == g->app) {
++        t->app == g->app && t->y == g->y && t->sx == c->sx && t->sy == c->sy) {
 +      t->used = ++s_glyph_clock;
 +      return t->path;
 +    }
@@ -7115,8 +7659,8 @@ index 000000000..08b795240
 +  if (oldest->path != nullptr) {
 +    CGPathRelease(oldest->path);
 +  }
-+  *oldest = (struct traced){g->app, g->resource, g->offset, ++s_glyph_clock,
-+                            prv_trace(g->bits, g->w, g->h)};
++  *oldest = (struct traced){g->app, g->resource, g->offset, ++s_glyph_clock, g->y,
++                            c->sx,  c->sy,       prv_fitted(c, g)};
 +  return oldest->path;
 +}
 +
@@ -7136,12 +7680,15 @@ index 000000000..08b795240
 +  }
 +  if (prv_begin(d)) {
 +    CGContextRef cg = d->canvas->cg;
-+    // Each line of text is on whole pixels of the canvas, so that its letters look alike.
++    // Each letter is on whole pixels of the canvas, and all of them move by as much, so that
++    // they keep their distances.
 +    const struct sharp_canvas *c = d->canvas;
-+    const CGFloat y = (CGFloat)prv_dy(c, g->line_y) * c->h / c->H + g->y;
-+    CGContextTranslateCTM(cg, g->x, y);
-+    CGContextAddPath(cg, prv_traced(g));
-+    CGContextTranslateCTM(cg, -g->x, -y);
++    const float x = floorf(g->x * c->sx + 0.5f) + floorf(g->sub_x * c->sx + 0.5f);
++    const float y = prv_dy(c, g->line_y) + floorf(g->y * c->sy + 0.5f);
++    const CGAffineTransform to = {1 / c->sx, 0, 0, 1 / c->sy, x / c->sx, y / c->sy};
++    CGPathRef path = CGPathCreateCopyByTransformingPath(prv_traced(c, g), &to);
++    CGContextAddPath(cg, path);
++    CGPathRelease(path);
 +    prv_fill(d, false);
 +    prv_end(d);
 +  }
@@ -7177,10 +7724,10 @@ index 000000000..08b795240
 +}
 diff --git a/soc/native/posix/embed/sharp.h b/soc/native/posix/embed/sharp.h
 new file mode 100644
-index 000000000..36b1a2309
+index 000000000..83d75507d
 --- /dev/null
 +++ b/soc/native/posix/embed/sharp.h
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,118 @@
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
 +#pragma once
@@ -7291,6 +7838,7 @@ index 000000000..36b1a2309
 +  uint32_t offset;    //!< and where the glyph is in it: together, which glyph it is
 +  const uint8_t *bits;
 +  float x, line_y; //!< its left edge, and the top of its line
++  float sub_x;     //!< how far everything is moved by part of a pixel, on top of x
 +  int y, w, h;     //!< from there
 +};
 +//! Draws the glyph's outline, traced from its pixels.
