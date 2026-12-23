@@ -6,28 +6,17 @@ and watchfaces from the Pebble and Rebble stores run on it unchanged. A companio
 installs apps and connects the watch to your notifications, calendar, reminders, weather,
 health data, music and HomeKit.
 
-<table>
-<tr>
-<td align="center"><img src="docs/screens/watch-bezel.png" width="220"><br>Beside the screen</td>
-<td align="center"><img src="docs/screens/watch-over.png" width="220"><br>Over the screen</td>
-<td align="center"><img src="docs/screens/watch-fullscreen.png" width="220"><br>Hidden</td>
-</tr>
-<tr>
-<td align="center"><img src="docs/screens/watch-sunlight.png" width="220"><br>Sunlight colors</td>
-</tr>
-</table>
-
 <p>
+<img src="docs/screens/watch-luna.png" width="200">
 <img src="docs/screens/watch-timeline.png" width="200">
+<img src="docs/screens/watch-lido.png" width="200">
 <img src="docs/screens/watch-notification.png" width="200">
-<img src="docs/screens/watch-weather.png" width="200">
-<img src="docs/screens/watch-home.png" width="200">
 </p>
 <p>
-<img src="docs/screens/watch-settings-display.png" width="200">
-<img src="docs/screens/watch-settings-health.png" width="200">
-<img src="docs/screens/phone-store.png" width="150">
-<img src="docs/screens/phone-watch.png" width="150">
+<img src="docs/screens/watch-poe.png" width="200">
+<img src="docs/screens/watch-weather.png" width="200">
+<img src="docs/screens/watch-orrery.png" width="200">
+<img src="docs/screens/watch-home.png" width="200">
 </p>
 
 StoneFruit draws the Pebble's own fonts, icons and shapes at about the Apple Watch's resolution
