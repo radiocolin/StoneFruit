@@ -181,33 +181,104 @@ function deliver(p) {
   send(msg);
 }
 
-// Hourly sea levels from Open-Meteo's marine forecast, for faces with tides.
-// Inland, it has none: TideStart 0 says so.
+// Hourly sea levels, for faces with tides: from NOAA's tide predictions with one of its stations
+// nearby, tidal rivers included, else from Open-Meteo's marine forecast.
 function fetchTides(lat, lon) {
-  var url = 'https://marine-api.open-meteo.com/v1/marine?latitude=' + lat.toFixed(2) + '&longitude=' + lon.toFixed(2) +
-    '&hourly=sea_level_height_msl&forecast_days=3&timeformat=unixtime&cell_selection=sea';
+  tideStations(lat, lon, function (ids) { fetchStation(ids, 0, lat, lon); });
+}
+
+function getJSON(url, done, failed) {
   var xhr = new XMLHttpRequest();
   xhr.onload = function () {
-    var start = 0, levels = [];
-    try {
-      var h = JSON.parse(xhr.responseText).hourly;
-      var now = Date.now() / 1000;
-      var first = 0;
-      while (first + 1 < h.time.length && h.time[first + 1] <= now - 6 * 3600) first++;
-      for (var i = 0; i < 30; i++) {
-        var v = h.sea_level_height_msl[first + i];
-        if (v === null || v === undefined) { levels = []; break; }
-        levels.push(Math.max(0, Math.min(255, Math.round(v * 100 / 4) + 128)));
-      }
-      if (levels.length === 30) start = h.time[first];
-    } catch (e) {
-      console.log('tides: ' + e);
-    }
-    send({TideStart: start, TideLevels: levels.length ? levels : [128]});
+    var answer = null;
+    try { answer = JSON.parse(xhr.responseText); } catch (e) {}
+    if (xhr.status >= 500 || !answer) failed();
+    else done(answer);
   };
-  xhr.onerror = function () { console.log('tides: no answer'); };
+  xhr.onerror = failed;
   xhr.open('GET', url);
   xhr.send();
+}
+
+function sendTides(start, metres) {
+  send({TideStart: start, TideLevels: metres.map(function (v) {
+    return Math.max(0, Math.min(255, Math.round(v * 100 / 4) + 128));
+  })});
+}
+
+function kilometres(lat, lon, lat2, lon2) {
+  var rad = Math.PI / 180, dLat = (lat2 - lat) * rad / 2, dLon = (lon2 - lon) * rad / 2;
+  var a = Math.pow(Math.sin(dLat), 2) + Math.cos(lat * rad) * Math.cos(lat2 * rad) * Math.pow(Math.sin(dLon), 2);
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+// The three nearest of NOAA's stations within 50 km. The whole list is only fetched again some way
+// from where it last was, or after three months.
+function tideStations(lat, lon, done) {
+  var kept = null;
+  try { kept = JSON.parse(localStorage.getItem('tideStations')); } catch (e) {}
+  if (kept && Date.now() - kept.at < 90 * 86400000 && kilometres(lat, lon, kept.lat, kept.lon) < 5) { done(kept.ids); return; }
+  getJSON('https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json?type=tidepredictions', function (answer) {
+    if (!answer.stations) { done([]); return; }
+    var ids = answer.stations.map(function (s) {
+      return {id: s.id, km: kilometres(lat, lon, s.lat, s.lng)};
+    }).filter(function (s) { return s.km <= 50; }).sort(function (a, b) { return a.km - b.km; })
+      .slice(0, 3).map(function (s) { return s.id; });
+    localStorage.setItem('tideStations', JSON.stringify({at: Date.now(), lat: lat, lon: lon, ids: ids}));
+    done(ids);
+  }, function () { console.log('tides: no stations'); done([]); });
+}
+
+function fetchStation(ids, i, lat, lon) {
+  if (i >= ids.length) { fetchMarine(lat, lon); return; }
+  var from = new Date(Date.now() - 36 * 3600000);
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  // High and low water is all that many stations have.
+  getJSON('https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions&interval=hilo&datum=MLLW' +
+    '&units=metric&time_zone=gmt&format=json&range=96&station=' + encodeURIComponent(ids[i]) + '&begin_date=' +
+    from.getUTCFullYear() + two(from.getUTCMonth() + 1) + two(from.getUTCDate()), function (answer) {
+    var start = Math.floor(Date.now() / 3600000) * 3600 - 6 * 3600;
+    var levels = betweenTides(answer.predictions || [], start);
+    if (levels) sendTides(start, levels);
+    else fetchStation(ids, i + 1, lat, lon);
+  }, function () {
+    // The watch keeps what it has.
+    console.log('tides: no answer');
+  });
+}
+
+// 30 hourly levels from the times of high and low water, along half a cosine from each to the next,
+// and from the middle of the tide, as the marine forecast's are from the mean sea level.
+function betweenTides(predictions, start) {
+  var sums = {H: 0, L: 0}, counts = {H: 0, L: 0};
+  var tides = predictions.map(function (p) {
+    var t = p.t.split(/[- :]/), v = parseFloat(p.v), kind = p.type.charAt(0);
+    sums[kind] += v;
+    counts[kind]++;
+    return {at: Date.UTC(t[0], t[1] - 1, t[2], t[3], t[4]) / 1000, v: v};
+  });
+  if (!counts.H || !counts.L) return null;
+  var middle = (sums.H / counts.H + sums.L / counts.L) / 2, levels = [];
+  for (var i = 0, n = 0; i < 30; i++) {
+    var at = start + i * 3600;
+    while (n + 1 < tides.length && tides[n + 1].at <= at) n++;
+    var a = tides[n], b = tides[n + 1];
+    if (!b || at < a.at) return null;
+    levels.push((a.v + b.v) / 2 + (a.v - b.v) / 2 * Math.cos(Math.PI * (at - a.at) / (b.at - a.at)) - middle);
+  }
+  return levels.every(isFinite) ? levels : null;
+}
+
+// Inland, it has none: TideStart 0 says so.
+function fetchMarine(lat, lon) {
+  getJSON('https://marine-api.open-meteo.com/v1/marine?latitude=' + lat.toFixed(2) + '&longitude=' + lon.toFixed(2) +
+    '&hourly=sea_level_height_msl&forecast_days=3&timeformat=unixtime&cell_selection=sea', function (answer) {
+    var h = answer.hourly || {}, times = h.time || [], first = 0;
+    while (first + 1 < times.length && times[first + 1] <= Date.now() / 1000 - 6 * 3600) first++;
+    var levels = (h.sea_level_height_msl || []).slice(first, first + 30);
+    if (levels.length === 30 && levels.every(function (v) { return typeof v === 'number'; })) sendTides(times[first], levels);
+    else sendTides(0, [0]);
+  }, function () { console.log('tides: no answer'); });
 }
 
 function esc(s) {

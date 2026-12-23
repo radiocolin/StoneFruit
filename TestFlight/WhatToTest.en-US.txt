@@ -17,7 +17,7 @@ StoneFruit
 Please try:
 - Use Meridian for a day. The grey arcs should match your calendar, without all-day events or ones marked Free.
 - Meridian shows the first two of your Watchface Complications in the middle of its dial. Pick something else for Top or Bottom in its Settings, and it should show that instead.
-- Meridian's tide should now show everywhere. Where there are no sea levels to be had, such as inland, it's estimated from the moon, as on Lido.
+- Tides on Meridian and Lido now come from NOAA where it has a station nearby, tidal rivers included. Elsewhere they're from the marine forecast, or estimated from the moon. Check them against a local tide table.
 - Pick Sunrise/sunset and Date for Meridian. The first should show whichever comes next and change once it has passed, and the date should change at midnight.
 - Press Down on the watchface to open the timeline. Sunset or sunrise should be there, and opening it should show the forecast.
 - Turn "Weather on timeline" off and on again. The sunrises and sunsets should go and come back.
