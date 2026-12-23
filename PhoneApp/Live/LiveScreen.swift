@@ -51,6 +51,7 @@ final class LiveScreen {
               CompanionKeys.pressed: pressed])
     }
 
+    /// `point` is from 0 to 1 across and down the screen.
     func touch(_ point: CGPoint, pressed: Bool) {
         send([CompanionKeys.kind: CompanionKeys.touch, CompanionKeys.x: Double(point.x),
               CompanionKeys.y: Double(point.y), CompanionKeys.pressed: pressed])
@@ -62,14 +63,14 @@ final class LiveScreen {
         session.sendMessage(message, replyHandler: nil, errorHandler: nil)
     }
 
-    /// The frame scaled up by whole pixels, sharp, for sharing.
-    func screenshot(scale: CGFloat = 4) -> UIImage? {
+    /// The frame, scaled up for sharing.
+    func screenshot(scale: CGFloat = 2) -> UIImage? {
         guard let frame, let cg = frame.cgImage else { return nil }
         let size = CGSize(width: CGFloat(cg.width) * scale, height: CGFloat(cg.height) * scale)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
-            ctx.cgContext.interpolationQuality = .none
+            ctx.cgContext.interpolationQuality = .high
             ctx.cgContext.translateBy(x: 0, y: size.height)
             ctx.cgContext.scaleBy(x: 1, y: -1)
             ctx.cgContext.draw(cg, in: CGRect(origin: .zero, size: size))
@@ -125,7 +126,7 @@ struct LiveScreenView: View {
             Color.black
             if let frame = screen.frame {
                 Image(uiImage: frame)
-                    .interpolation(.none)
+                    .interpolation(.high)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
             } else {
@@ -137,17 +138,17 @@ struct LiveScreenView: View {
         .padding(10)
         .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 22))
         .overlay {
-            // Touches on the screen go to the Pebble's touchscreen, in its pixels.
+            // Touches on the screen go to the Pebble's touchscreen.
             GeometryReader { geo in
                 Color.clear.contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0)
                         .onChanged { value in
-                            let p = pebblePoint(value.location, in: geo.size, frame: size)
+                            let p = screenPoint(value.location, in: geo.size)
                             screen.touch(p, pressed: true)
                             touching = true
                         }
                         .onEnded { value in
-                            screen.touch(pebblePoint(value.location, in: geo.size, frame: size), pressed: false)
+                            screen.touch(screenPoint(value.location, in: geo.size), pressed: false)
                             touching = false
                         })
             }
@@ -158,9 +159,8 @@ struct LiveScreenView: View {
         .accessibilityAddTraits(.isImage)
     }
 
-    private func pebblePoint(_ p: CGPoint, in view: CGSize, frame: CGSize) -> CGPoint {
-        CGPoint(x: max(0, min(frame.width - 1, p.x / view.width * frame.width)),
-                y: max(0, min(frame.height - 1, p.y / view.height * frame.height)))
+    private func screenPoint(_ p: CGPoint, in view: CGSize) -> CGPoint {
+        CGPoint(x: max(0, min(1, p.x / view.width)), y: max(0, min(1, p.y / view.height)))
     }
 
     private var caption: String {

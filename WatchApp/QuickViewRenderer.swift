@@ -7,8 +7,8 @@ import WidgetKit
 
 /// Has PebbleOS draw Timeline Quick View for the coming hours, for the timeline widget: the next
 /// event's bar at every moment it changes. In the hour before an event that's each minute ("In 5
-/// minutes"); otherwise each five minutes, and as events start and end. Smoothed, and in the
-/// sunlight colors if they're on.
+/// minutes"); otherwise each five minutes, and as events start and end. In the sunlight colors
+/// if they're on.
 final class QuickViewRenderer {
     static let shared = QuickViewRenderer()
 
@@ -18,6 +18,8 @@ final class QuickViewRenderer {
     private static let horizon: TimeInterval = 12 * 3600
     /// Quick View's top border, which the widget leaves out: its card has an edge of its own.
     private static let borderRows = 2
+    /// The pictures' pixels to one of the Pebble's
+    private static let scale = 2
     /// Whether the last drawing was in the sunlight colors.
     private var drawnSunlight: Bool?
 
@@ -54,11 +56,10 @@ final class QuickViewRenderer {
         let width = Int(w), height = Int(h)
         guard width > 0, height > Self.borderRows else { return }
         drawnSunlight = Self.sunlight()
-        let scale = 2
+        let scale = Self.scale
         let outWidth = width * scale, outHeight = (height - Self.borderRows) * scale
         func finish(_ pixels: [UInt32]) -> [UInt32] {
-            let cropped = Array(pixels[(Self.borderRows * width)...])
-            return XBR.upscale(cropped, width: width, height: height - Self.borderRows, scale: scale)
+            Array(pixels[(Self.borderRows * scale * outWidth)...])
         }
 
         let now = Date()
@@ -74,7 +75,7 @@ final class QuickViewRenderer {
         let started = Date()
         var frames: [QuickViews.Frame] = []
         var last: (id: String, pixels: [UInt32])?
-        var color = [UInt32](repeating: 0, count: width * height)
+        var color = [UInt32](repeating: 0, count: width * height * scale * scale)
         var shape = color
         var gone = Set<String>()
         try? FileManager.default.removeItem(at: dir)
@@ -119,7 +120,9 @@ final class QuickViewRenderer {
         let at = Int64(date.timeIntervalSince1970)
         return withUnsafeBytes(of: uuid.uuid) { raw in
             let id = raw.bindMemory(to: UInt8.self).baseAddress
-            return pbl_embed_draw_quick_view(id, at, false, &color) && pbl_embed_draw_quick_view(id, at, true, &shape)
+            let scale = Int32(Self.scale)
+            return pbl_embed_draw_quick_view(id, at, false, scale, &color)
+                && pbl_embed_draw_quick_view(id, at, true, scale, &shape)
         }
     }
 

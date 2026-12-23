@@ -101,7 +101,7 @@ enum CompanionKeys {
     /// A button pressed from the iPhone: `button` (0 back, 1 up, 2 select, 3 down), `pressed`.
     static let button = "button"
     static let pressed = "pressed"
-    /// A touch from the iPhone's live view: `x`, `y` in Pebble pixels, `pressed`.
+    /// A touch from the iPhone's live view: `x`, `y` from 0 to 1 across and down the screen, `pressed`.
     static let touch = "touch"
     static let x = "x"
     static let y = "y"

@@ -107,6 +107,7 @@ struct PebbleWatchView: View {
     @Binding var showSettings: Bool
 
     @Environment(\.isLuminanceReduced) private var dimmed
+    @Environment(\.displayScale) private var displayScale
     @State private var crown = 0.0
     @State private var crownLast = 0.0
     @FocusState private var focused: Bool
@@ -122,8 +123,13 @@ struct PebbleWatchView: View {
             let room = layout == .bezel ? size.width - 2 * strip : size.width
             let scale = fill ? max(room / ds.width, size.height / ds.height)
                              : min(room / ds.width, size.height / ds.height)
-            let screen = CGSize(width: ds.width * scale, height: ds.height * scale)
-            let centerY = size.height / 2
+            // On whole pixels of the watch, as many as PebbleOS draws: each of its pixels is one
+            // of the watch's.
+            let pixels = CGSize(width: (ds.width * scale * displayScale).rounded(),
+                                height: (ds.height * scale * displayScale).rounded())
+            let screen = CGSize(width: pixels.width / displayScale, height: pixels.height / displayScale)
+            let left = ((size.width - screen.width) / 2 * displayScale).rounded(.down) / displayScale
+            let top = ((size.height - screen.height) / 2 * displayScale).rounded(.down) / displayScale
 
             ZStack {
                 // The bars above and below the screen take its top and bottom rows' colors, so
@@ -137,9 +143,12 @@ struct PebbleWatchView: View {
                         .frame(width: screen.width, height: bar + 1)
                         .position(x: size.width / 2, y: size.height - bar / 2)
                 }
-                PebbleScreen(engine: engine, scale: scale)
+                PebbleScreen(engine: engine, size: screen)
                     .frame(width: screen.width, height: screen.height)
-                    .position(x: size.width / 2, y: centerY)
+                    .position(x: left + screen.width / 2, y: top + screen.height / 2)
+                    .onChange(of: pixels, initial: true) { _, pixels in
+                        engine.setScreenPixels(width: Int(pixels.width), height: Int(pixels.height))
+                    }
 
                 if layout != .fullscreen {
                     BezelButtons(engine: engine, size: size, strip: strip, showSettings: $showSettings)
@@ -173,24 +182,26 @@ struct PebbleWatchView: View {
     }
 }
 
-/// The Pebble's screen, which PebbleOS draws at about the watch's own resolution, and the
-/// touchscreen on top of it.
+/// The Pebble's screen, which PebbleOS draws in the watch's own pixels, and the touchscreen on
+/// top of it.
 struct PebbleScreen: View {
     let engine: PebbleEngine
-    let scale: CGFloat
+    let size: CGSize
     @State private var touching = false
     @Environment(\.isLuminanceReduced) private var luminanceReduced
+
+    private func pebblePoint(_ p: CGPoint) -> CGPoint {
+        CGPoint(x: p.x / size.width * engine.displaySize.width, y: p.y / size.height * engine.displaySize.height)
+    }
 
     var body: some View {
         Group {
             if let frame = engine.frame {
-                let src = engine.displaySize
-                let dst = CGSize(width: src.width * scale, height: src.height * scale)
                 Image(decorative: frame, scale: 1)
                     .resizable()
                     .interpolation(.high)
                     .overlay(Color.black.opacity(luminanceReduced ? 0.5 : 0))
-                .frame(width: dst.width, height: dst.height)
+                .frame(width: size.width, height: size.height)
                 .clipShape(engine.isRound ? AnyShape(Circle()) : AnyShape(Rectangle()))
             } else {
                 Color.black
@@ -201,11 +212,11 @@ struct PebbleScreen: View {
             DragGesture(minimumDistance: 0, coordinateSpace: .local)
                 .onChanged { g in
                     touching = true
-                    engine.touch(pressed: true, at: CGPoint(x: g.location.x / scale, y: g.location.y / scale))
+                    engine.touch(pressed: true, at: pebblePoint(g.location))
                 }
                 .onEnded { g in
                     touching = false
-                    engine.touch(pressed: false, at: CGPoint(x: g.location.x / scale, y: g.location.y / scale))
+                    engine.touch(pressed: false, at: pebblePoint(g.location))
                 }
         )
     }

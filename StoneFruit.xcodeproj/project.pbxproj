@@ -9,7 +9,6 @@
 /* Begin PBXBuildFile section */
 		00405A10A8D39E8CFD65447B /* 5f0e5d3c-7a1b-4e8e-9b0a-570e5f7a11fe.png in Resources */ = {isa = PBXBuildFile; fileRef = 1A377FEE6A50041AD3C3C93B /* 5f0e5d3c-7a1b-4e8e-9b0a-570e5f7a11fe.png */; };
 		00626C4B06813FEB5C480D5B /* SyncRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 419AB8376772E5A2CA5DD8F8 /* SyncRulesTests.swift */; };
-		057134F193B32C2E68AF5CC4 /* XBR.swift in Sources */ = {isa = PBXBuildFile; fileRef = 943EEBB20ED361752B929DF2 /* XBR.swift */; };
 		06B1F3AD70C38570CB1DC78A /* PebbleOS.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 512D1A51E8045E33D79B3959 /* PebbleOS.xcframework */; };
 		08B7BB6353DC7A7C27E120D5 /* SyncRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2959E7D773A5BDA00E8190D /* SyncRules.swift */; };
 		08FF032D8CF5C7DA501432EA /* MusicBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D4CBD86F133A916E5A435C6 /* MusicBridge.swift */; };
@@ -315,7 +314,6 @@
 		8E72513D8A4817B22093956B /* 5f0e5d3c-7a1b-4e8e-9b0a-fa0000000003.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "5f0e5d3c-7a1b-4e8e-9b0a-fa0000000003.png"; sourceTree = "<group>"; };
 		922AF7BD7A02220E12692A33 /* ComplicationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComplicationsView.swift; sourceTree = "<group>"; };
 		92951CA0F96FC540F26B6D57 /* PKJSBootstrap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PKJSBootstrap.swift; sourceTree = "<group>"; };
-		943EEBB20ED361752B929DF2 /* XBR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XBR.swift; sourceTree = "<group>"; };
 		947676DCC78C5B25A7259CDB /* 5f0e5d3c-7a1b-4e8e-9b0a-fa0000000005.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "5f0e5d3c-7a1b-4e8e-9b0a-fa0000000005.png"; sourceTree = "<group>"; };
 		9585B38F562275B834064F5D /* WatchAppSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchAppSettingsView.swift; sourceTree = "<group>"; };
 		984F57D5FBEBCA44CAD7F479 /* BatterySaver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatterySaver.swift; sourceTree = "<group>"; };
@@ -632,7 +630,6 @@
 				74F966F2E4A4B17D0749403E /* WatchState.swift */,
 				65B95C66B22E9AFD1BFA849A /* WeatherService.swift */,
 				744A7EE5E9C40BBB483E2455 /* WorkoutBridge.swift */,
-				943EEBB20ED361752B929DF2 /* XBR.swift */,
 				DE21EEBE499ACEA39B0B772A /* PKJS */,
 			);
 			path = WatchApp;
@@ -1081,7 +1078,6 @@
 				2E4ABB54F8DB086DB3699F54 /* WeatherPlugin.swift in Sources */,
 				E61D2883F06D6B006310751E /* WeatherService.swift in Sources */,
 				17E3B57DE972B8C731FCDCF8 /* WorkoutBridge.swift in Sources */,
-				057134F193B32C2E68AF5CC4 /* XBR.swift in Sources */,
 				9BDFB6E53582CE7D46474AB8 /* ZipReader.swift in Sources */,
 				E0A5C5743A4E32139F141140 /* dtoa.c in Sources */,
 				7951CD3A52D2A573E465C581 /* libregexp.c in Sources */,

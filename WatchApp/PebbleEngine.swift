@@ -275,9 +275,13 @@ final class PebbleEngine {
         guard frame == nil, let source = CGImageSourceCreateWithURL(Self.snapshotURL as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
         frame = image
-        // A sharp frame has several pixels to each of the Pebble's.
-        let scale = image.width > 300 ? Int(pbl_embed_sharp_scale()) : 1
-        displaySize = CGSize(width: image.width / scale, height: image.height / scale)
+    }
+
+    /// The size the Pebble's screen is shown at, in the watch's own pixels: PebbleOS draws it with
+    /// exactly as many.
+    func setScreenPixels(width: Int, height: Int) {
+        guard width > 0, height > 0 else { return }
+        pbl_embed_set_sharp_size(Int32(width), Int32(height))
     }
 
     private func saveSnapshot() {
@@ -370,15 +374,17 @@ final class PebbleEngine {
         let width = Int(pbl_embed_display_width())
         let height = Int(pbl_embed_display_height())
         guard width > 0, height > 0 else { return }
-        let sharpScale = Int(pbl_embed_sharp_scale())
-        let capacity = width * height * sharpScale * sharpScale
-        if framebufferCount != capacity {
+        var sharpWidth: Int32 = 0, sharpHeight: Int32 = 0
+        let isSharp = pbl_embed_sharp_size(&sharpWidth, &sharpHeight)
+        let capacity = max(width * height, isSharp ? Int(sharpWidth) * Int(sharpHeight) : 0)
+        if framebufferCount < capacity {
             framebuffer?.deallocate()
             framebuffer = .allocate(capacity: capacity)
             framebufferCount = capacity
-            displaySize = CGSize(width: width, height: height)
-            isRound = pbl_embed_display_is_round()
         }
+        let size = CGSize(width: width, height: height)
+        if displaySize != size { displaySize = size }
+        if isRound != pbl_embed_display_is_round() { isRound.toggle() }
         guard let fb = framebuffer else { return }
         let seq = pbl_embed_display_copy(fb, width * 4)
         guard seq != 0, seq != lastSeq else { return }
@@ -393,10 +399,12 @@ final class PebbleEngine {
             }
         }
 
-        // The same frame at about the watch's own resolution.
-        let sharp = pbl_embed_sharp_copy(fb, width * sharpScale * 4, sunlight)
-        let scale = sharp ? sharpScale : 1
-        show(fb, width: width * scale, height: height * scale)
+        // The same frame in the watch's own pixels. (If its size changed just now, another follows.)
+        if isSharp, pbl_embed_sharp_copy(fb, sharpWidth, sharpHeight, sunlight) {
+            show(fb, width: Int(sharpWidth), height: Int(sharpHeight))
+        } else {
+            show(fb, width: width, height: height)
+        }
     }
 
     private func show(_ fb: UnsafeMutablePointer<UInt32>, width: Int, height: Int) {

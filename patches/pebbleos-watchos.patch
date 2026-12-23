@@ -558,6 +558,18 @@ index f3249278d..7ebc495f3 100644
    int64_t us;
  
    unsigned int key = arch_irq_lock();
+diff --git a/pebble/Kconfig.platform b/pebble/Kconfig.platform
+index 14656c0d0..5981578a6 100644
+--- a/pebble/Kconfig.platform
++++ b/pebble/Kconfig.platform
+@@ -152,6 +152,7 @@ config PLATFORM_ANIMATION_FRAME_INTERVAL_MS
+ 
+ config PLATFORM_ANIMATION_RENDER_INTERVAL_MS
+     int
++    default 16 if POSIX_EMBEDDED
+     default PLATFORM_ANIMATION_FRAME_INTERVAL_MS
+     help
+       Interval at which animation frames are rendered.
 diff --git a/pebble/applib/CMakeLists.txt b/pebble/applib/CMakeLists.txt
 index 9d3ea1fe7..0e84f2782 100644
 --- a/pebble/applib/CMakeLists.txt
@@ -712,7 +724,7 @@ index b2c7eeca2..df63175df 100644
    for (uint16_t i = 0; i < (open ? (num_points - 1) : num_points); ++i) {
      size_t i2 = (i + 1) % num_points;
 diff --git a/pebble/applib/graphics/graphics.c b/pebble/applib/graphics/graphics.c
-index fc1f4cff3..a727631d3 100644
+index fc1f4cff3..f27dc6f54 100644
 --- a/pebble/applib/graphics/graphics.c
 +++ b/pebble/applib/graphics/graphics.c
 @@ -2,6 +2,10 @@
@@ -764,19 +776,21 @@ index fc1f4cff3..a727631d3 100644
  #if PBL_COLOR
      if (ctx->draw_state.antialiased) {
        if (ctx->draw_state.stroke_width > 1) {
-@@ -466,6 +487,11 @@ void graphics_context_init(GContext *context, FrameBuffer *framebuffer,
+@@ -466,6 +487,13 @@ void graphics_context_init(GContext *context, FrameBuffer *framebuffer,
      .lock = false
    };
  
 +#ifdef CONFIG_POSIX_EMBEDDED
-+  sharp_register(framebuffer != compositor_get_framebuffer(), context->dest_bitmap.addr,
-+                 context->dest_bitmap.bounds.size.w, context->dest_bitmap.bounds.size.h);
++  const GSize size = context->dest_bitmap.bounds.size;
++  const bool app = framebuffer != compositor_get_framebuffer();
++  const GSize shown = app ? compositor_get_scaled_app_frame(size).size : size;
++  sharp_register(app, context->dest_bitmap.addr, size.w, size.h, shown.w, shown.h);
 +#endif
 +
    text_resources_reset_cache(&context->font_cache);
  
    graphics_context_set_default_drawing_state(context, init_mode);
-@@ -642,6 +668,9 @@ GBitmap *graphics_capture_frame_buffer_format(GContext *ctx, GBitmapFormat forma
+@@ -642,6 +670,9 @@ GBitmap *graphics_capture_frame_buffer_format(GContext *ctx, GBitmapFormat forma
    ctx->lock = true;
  
    GBitmap *native = graphics_context_get_bitmap(ctx);
@@ -786,7 +800,7 @@ index fc1f4cff3..a727631d3 100644
  
    if (format == native->info.format) {
      return native;
-@@ -684,7 +713,14 @@ PBL_T_MOCKABLE bool graphics_release_frame_buffer(GContext *ctx, GBitmap *buffer
+@@ -684,7 +715,14 @@ PBL_T_MOCKABLE bool graphics_release_frame_buffer(GContext *ctx, GBitmap *buffer
    GBitmap *native_framebuffer = graphics_context_get_bitmap(ctx);
    if (gbitmap_get_format(buffer) != GBITMAP_NATIVE_FORMAT) {
      ctx->lock = false;
@@ -801,7 +815,7 @@ index fc1f4cff3..a727631d3 100644
      framebuffer_dirty_all(ctx->parent_framebuffer);
  
      // Don't destroy the bitmap we got from app_state_legacy2_get_2bit_framebuffer()
-@@ -696,6 +732,9 @@ PBL_T_MOCKABLE bool graphics_release_frame_buffer(GContext *ctx, GBitmap *buffer
+@@ -696,6 +734,9 @@ PBL_T_MOCKABLE bool graphics_release_frame_buffer(GContext *ctx, GBitmap *buffer
  
    if (buffer == native_framebuffer) {
      ctx->lock = false;
@@ -812,7 +826,7 @@ index fc1f4cff3..a727631d3 100644
      return true;
    }
 diff --git a/pebble/applib/graphics/graphics_bitmap.c b/pebble/applib/graphics/graphics_bitmap.c
-index feb6c7b88..2498fc733 100644
+index feb6c7b88..4bb3ea500 100644
 --- a/pebble/applib/graphics/graphics_bitmap.c
 +++ b/pebble/applib/graphics/graphics_bitmap.c
 @@ -2,6 +2,7 @@
@@ -823,7 +837,27 @@ index feb6c7b88..2498fc733 100644
  
  #include "bitblt.h"
  #include "gcontext.h"
-@@ -189,6 +190,11 @@ void graphics_draw_rotated_bitmap(GContext *ctx, GBitmap *src, GPoint src_ic, in
+@@ -46,6 +47,9 @@ void graphics_draw_bitmap_in_rect_processed(GContext *ctx, const GBitmap *src_bi
+ 
+   // Save the original origin to compensate the position within src when rect.origin is negative
+   const GPoint unclipped_origin = rect.origin;
++#ifdef CONFIG_POSIX_EMBEDDED
++  const GRect whole = rect;
++#endif
+ 
+   // Clip the rect to avoid drawing outside of the bitmap memory
+   grect_standardize(&rect);
+@@ -60,6 +64,9 @@ void graphics_draw_bitmap_in_rect_processed(GContext *ctx, const GBitmap *src_bi
+   const GPoint src_offset = gpoint_sub(rect.origin, unclipped_origin);
+ 
+   // Blit bitmap_to_draw (which might have been changed by the processor) into dest_bitmap
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (!sharp_graphics_bitmap(ctx, bitmap_to_draw, &whole))
++#endif
+   bitblt_bitmap_into_bitmap_tiled(dest_bitmap, bitmap_to_draw, rect, src_offset,
+                                   ctx->draw_state.compositing_mode, ctx->draw_state.tint_color);
+   // Mark the region where the bitmap was drawn as dirty
+@@ -189,6 +196,11 @@ void graphics_draw_rotated_bitmap(GContext *ctx, GBitmap *src, GPoint src_ic, in
          &(GRect){.origin = {dest_ic.x - src_ic.x, dest_ic.y - src_ic.y}, .size = src->bounds.size});
      return;
    }
@@ -964,7 +998,7 @@ index 5c5b27f42..fd3344316 100644
    if (ctx->draw_state.antialiased) {
      if (ctx->draw_state.stroke_width > 1) {
 diff --git a/pebble/applib/graphics/graphics_private.c b/pebble/applib/graphics/graphics_private.c
-index 255507741..c72280cd0 100644
+index 255507741..8afcac012 100644
 --- a/pebble/applib/graphics/graphics_private.c
 +++ b/pebble/applib/graphics/graphics_private.c
 @@ -6,6 +6,7 @@
@@ -1069,7 +1103,21 @@ index 255507741..c72280cd0 100644
    // apply draw box and clipping
    x1.integer += ctx->draw_state.drawing_box.origin.x;
    x2.integer += ctx->draw_state.drawing_box.origin.x;
-@@ -577,6 +630,11 @@ void graphics_patch_trace_of_moving_rect(GContext *ctx, int16_t *prev_x, GRect c
+@@ -565,6 +618,13 @@ void graphics_patch_trace_of_moving_rect(GContext *ctx, int16_t *prev_x, GRect c
+     return;
+   }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  const bool left = dst_x1 == 0;
++  if (sharp_graphics_smear(ctx, (float)(left ? src_x : dst_x1) + ctx->draw_state.sub.x, left)) {
++    return;
++  }
++#endif
++
+   GBitmap *fb = graphics_capture_frame_buffer(ctx);
+   if (!fb) {
+     return;
+@@ -577,6 +637,11 @@ void graphics_patch_trace_of_moving_rect(GContext *ctx, int16_t *prev_x, GRect c
  
  void graphics_private_move_pixels_horizontally(GBitmap *bitmap, int16_t delta_x,
                                                 bool patch_garbage) {
@@ -1081,7 +1129,7 @@ index 255507741..c72280cd0 100644
    if (!bitmap || delta_x == 0) {
      return;
    }
-@@ -694,6 +752,11 @@ void graphics_private_move_pixels_horizontally(GBitmap *bitmap, int16_t delta_x,
+@@ -694,6 +759,11 @@ void graphics_private_move_pixels_horizontally(GBitmap *bitmap, int16_t delta_x,
  }
  
  void graphics_private_move_pixels_vertically(GBitmap *bitmap, int16_t delta_y) {
@@ -1093,7 +1141,7 @@ index 255507741..c72280cd0 100644
    if (!bitmap || (delta_y == 0)) {
      return;
    }
-@@ -749,6 +812,11 @@ void graphics_private_move_pixels_vertically(GBitmap *bitmap, int16_t delta_y) {
+@@ -749,6 +819,11 @@ void graphics_private_move_pixels_vertically(GBitmap *bitmap, int16_t delta_y) {
  
  GColor graphics_private_sample_line_color(const GBitmap *bitmap, GColorSampleEdge edge,
                                            GColor fallback) {
@@ -1177,12 +1225,33 @@ index 21ff1dd7f..b0744d7d1 100644
    PBL_ASSERTN(ctx);
    GBitmap *framebuffer = &ctx->dest_bitmap;
    PBL_ASSERTN(framebuffer->bounds.origin.x == 0 && framebuffer->bounds.origin.y == 0);
+diff --git a/pebble/applib/graphics/gtypes.h b/pebble/applib/graphics/gtypes.h
+index 45b50ac4e..afabbc554 100644
+--- a/pebble/applib/graphics/gtypes.h
++++ b/pebble/applib/graphics/gtypes.h
+@@ -1313,6 +1313,16 @@ typedef struct {
+   uint8_t stroke_width;
+   //! Struct of raw drawing function pointers; default value is g_default_draw_implementation
+   const GDrawRawImplementation *draw_implementation;
++#ifdef CONFIG_POSIX_EMBEDDED
++  //! What is lost of the boxes in whole pixels while things move, for the sharp canvas.
++  struct {
++    //! The drawing box is this much further right and down.
++    float x, y;
++    //! The precise edges of the clip box, while it is still the one they were made for
++    float left, top, right, bottom;
++    GRect clip;
++  } sub;
++#endif
+ } GDrawState;
+ 
+ //! @internal
 diff --git a/pebble/applib/graphics/sharp_graphics.c b/pebble/applib/graphics/sharp_graphics.c
 new file mode 100644
-index 000000000..4f5da9d58
+index 000000000..3d9a4f484
 --- /dev/null
 +++ b/pebble/applib/graphics/sharp_graphics.c
-@@ -0,0 +1,522 @@
+@@ -0,0 +1,647 @@
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
 +#include "sharp_graphics.h"
@@ -1203,7 +1272,7 @@ index 000000000..4f5da9d58
 +#include <pebble/services/compositor/compositor_transitions.h>
 +
 +// Bitmaps are decoded here; nothing that draws one waits for anything meanwhile.
-+static uint8_t s_pixels[(PBL_DISPLAY_WIDTH + 4) * (PBL_DISPLAY_HEIGHT + 4)];
++static uint8_t s_pixels[(PBL_DISPLAY_WIDTH + 8) * (PBL_DISPLAY_HEIGHT + 8)];
 +
 +static bool s_pixels_only;
 +
@@ -1215,19 +1284,59 @@ index 000000000..4f5da9d58
 +  return (float)f.raw_value / (float)FIXED_S16_3_ONE.raw_value;
 +}
 +
++struct edges {
++  float left, top, right, bottom;
++};
++
++//! The clip box's precise edges. Those that were moved since by code that knows whole pixels only
++//! were moved to where something drawn is, and go with that.
++static struct edges prv_clip(const GContext *ctx) {
++  const GDrawState *state = &ctx->draw_state;
++  const GRect *now = &state->clip_box, *then = &state->sub.clip;
++  const int right = grect_get_max_x(now), bottom = grect_get_max_y(now);
++  return (struct edges){
++    now->origin.x == then->origin.x ? state->sub.left : (float)now->origin.x + state->sub.x,
++    now->origin.y == then->origin.y ? state->sub.top : (float)now->origin.y + state->sub.y,
++    right == grect_get_max_x(then) ? state->sub.right : (float)right + state->sub.x,
++    bottom == grect_get_max_y(then) ? state->sub.bottom : (float)bottom + state->sub.y,
++  };
++}
++
++void sharp_graphics_clip(GContext *ctx, const GRect *rect, float x, float y, float w, float h) {
++  struct edges e = prv_clip(ctx);
++  const float left = (float)rect->origin.x + x, top = (float)rect->origin.y + y;
++  e.left = PBL_MAX(e.left, left);
++  e.top = PBL_MAX(e.top, top);
++  e.right = PBL_MIN(e.right, left + (float)rect->size.w + w);
++  e.bottom = PBL_MIN(e.bottom, top + (float)rect->size.h + h);
++  // The box in whole pixels decides what is worth drawing: all that shows any of itself.
++  GRect box = *rect;
++  if (x != 0.0f || y != 0.0f || w != 0.0f || h != 0.0f) {
++    box = grect_inset(box, GEdgeInsets(y < 0.0f ? -1 : 0, x + w > 0.0f ? -1 : 0,
++                                       y + h > 0.0f ? -1 : 0, x < 0.0f ? -1 : 0));
++  }
++  GDrawState *state = &ctx->draw_state;
++  grect_clip(&state->clip_box, &box);
++  state->sub.left = e.left;
++  state->sub.top = e.top;
++  state->sub.right = e.right;
++  state->sub.bottom = e.bottom;
++  state->sub.clip = state->clip_box;
++}
++
 +static bool prv_begin(GContext *ctx, GColor color, struct sharp_draw *d) {
 +  // While the framebuffer is captured, its pixels are being drawn in.
 +  struct sharp_canvas *canvas = ctx->lock ? nullptr : sharp_find(ctx->dest_bitmap.addr);
 +  if (canvas == nullptr) {
 +    return false;
 +  }
-+  const GRect *clip = &ctx->draw_state.clip_box;
++  const struct edges clip = prv_clip(ctx);
 +  *d = (struct sharp_draw){
 +    .canvas = canvas,
-+    .clip_x = clip->origin.x,
-+    .clip_y = clip->origin.y,
-+    .clip_w = clip->size.w,
-+    .clip_h = clip->size.h,
++    .clip_x = clip.left,
++    .clip_y = clip.top,
++    .clip_w = clip.right - clip.left,
++    .clip_h = clip.bottom - clip.top,
 +    .color = color.argb,
 +  };
 +  if (ctx->draw_state.draw_implementation == &g_compositor_transitions_app_fb_draw_implementation) {
@@ -1241,11 +1350,11 @@ index 000000000..4f5da9d58
 +}
 +
 +static float prv_x(const GContext *ctx, float x) {
-+  return x + (float)ctx->draw_state.drawing_box.origin.x;
++  return x + (float)ctx->draw_state.drawing_box.origin.x + ctx->draw_state.sub.x;
 +}
 +
 +static float prv_y(const GContext *ctx, float y) {
-+  return y + (float)ctx->draw_state.drawing_box.origin.y;
++  return y + (float)ctx->draw_state.drawing_box.origin.y + ctx->draw_state.sub.y;
 +}
 +
 +bool sharp_graphics_fill_rect(GContext *ctx, const GRect *rect_ref, uint16_t radius,
@@ -1351,6 +1460,30 @@ index 000000000..4f5da9d58
 +  return true;
 +}
 +
++void sharp_graphics_draw_kept(GContext *ctx, int which, float x, float y) {
++  struct sharp_draw d;
++  if (prv_begin(ctx, GColorBlack, &d)) {
++    sharp_draw_kept(&d, which, x, y);
++  }
++}
++
++bool sharp_graphics_precise_path_with_app(GContext *ctx, const GPointPrecise *points,
++                                          size_t num_points) {
++  struct sharp_draw d;
++  struct sharp_canvas *source = sharp_find(compositor_get_app_framebuffer_as_bitmap().addr);
++  if (source == nullptr || num_points < 2 || !prv_begin(ctx, GColorBlack, &d)) {
++    return false;
++  }
++  d.source = source;
++  float xy[2 * num_points];
++  for (size_t i = 0; i < num_points; i++) {
++    xy[2 * i] = prv_x(ctx, prv_fixed(points[i].x)) + 0.5f;
++    xy[2 * i + 1] = prv_y(ctx, prv_fixed(points[i].y)) + 0.5f;
++  }
++  sharp_fill_polygon(&d, xy, num_points);
++  return true;
++}
++
 +bool sharp_graphics_precise_path(GContext *ctx, const GPointPrecise *points, size_t num_points,
 +                                 bool open, bool filled) {
 +  struct sharp_draw d;
@@ -1434,8 +1567,15 @@ index 000000000..4f5da9d58
 +    return false;
 +  }
 +  if (x2.raw_value >= x1.raw_value && y2.raw_value >= y1.raw_value) {
-+    sharp_fill_rect(&d, prv_fixed(x1), prv_fixed(y1), prv_fixed(x2) - prv_fixed(x1) + 1.0f,
-+                    prv_fixed(y2) - prv_fixed(y1) + 1.0f);
++    const float x = prv_fixed(x1) + ctx->draw_state.sub.x;
++    const float y = prv_fixed(y1) + ctx->draw_state.sub.y;
++    const float w = prv_fixed(x2) - prv_fixed(x1) + 1.0f;
++    const float h = prv_fixed(y2) - prv_fixed(y1) + 1.0f;
++    if ((x1.fraction | x2.fraction | y1.fraction | y2.fraction) != 0) {
++      sharp_fill_area(&d, x, y, w, h);
++    } else {
++      sharp_fill_rect(&d, x, y, w, h);
++    }
 +  }
 +  return true;
 +}
@@ -1445,7 +1585,17 @@ index 000000000..4f5da9d58
 +  if (!prv_begin(ctx, GColorBlack, &d)) {
 +    return false;
 +  }
-+  sharp_invert(&d, rect->origin.x, rect->origin.y, rect->size.w, rect->size.h);
++  sharp_invert(&d, (float)rect->origin.x + ctx->draw_state.sub.x,
++               (float)rect->origin.y + ctx->draw_state.sub.y, rect->size.w, rect->size.h);
++  return true;
++}
++
++bool sharp_graphics_smear(GContext *ctx, float x, bool left) {
++  struct sharp_draw d;
++  if (!prv_begin(ctx, GColorBlack, &d)) {
++    return false;
++  }
++  sharp_smear(d.canvas, x, left);
 +  return true;
 +}
 +
@@ -1521,6 +1671,11 @@ index 000000000..4f5da9d58
 +  return v < 0 ? v + size : v;
 +}
 +
++//! Draws a bitmap's pixels, (@p x, @p y) further than @p dest_rect.
++static void prv_draw_bitmap(struct sharp_canvas *to, const GBitmap *src, GRect dest_rect,
++                            GPoint src_offset, GCompOp mode, GColor tint, float x, float y,
++                            const struct edges *clip);
++
 +bool sharp_graphics_blit(const GBitmap *dest, const GBitmap *src, GRect dest_rect,
 +                         GPoint src_offset, GCompOp mode, GColor tint) {
 +  if (s_pixels_only) {
@@ -1564,7 +1719,15 @@ index 000000000..4f5da9d58
 +    }
 +    return true;
 +  }
++  const struct edges clip = {0, 0, PBL_DISPLAY_WIDTH, PBL_DISPLAY_HEIGHT};
++  prv_draw_bitmap(to, src, dest_rect, src_offset, mode, tint, 0.0f, 0.0f, &clip);
++  return true;
++}
 +
++static void prv_draw_bitmap(struct sharp_canvas *to, const GBitmap *src, GRect dest_rect,
++                            GPoint src_offset, GCompOp mode, GColor tint, float off_x, float off_y,
++                            const struct edges *clip) {
++  const GRect bounds = src->bounds;
 +  // Two pixels more on each side, where the bitmap has them, for the smoothing to look at
 +  const bool tiled = src_offset.x + dest_rect.size.w > bounds.size.w ||
 +                     src_offset.y + dest_rect.size.h > bounds.size.h;
@@ -1587,15 +1750,43 @@ index 000000000..4f5da9d58
 +                                : 0;
 +    }
 +  }
-+  const struct sharp_draw d = {
++  const float left = (float)dest_rect.origin.x + off_x, top = (float)dest_rect.origin.y + off_y;
++  struct sharp_draw d = {
 +    .canvas = to,
-+    .clip_x = dest_rect.origin.x,
-+    .clip_y = dest_rect.origin.y,
-+    .clip_w = dest_rect.size.w,
-+    .clip_h = dest_rect.size.h,
++    .clip_x = PBL_MAX(clip->left, left),
++    .clip_y = PBL_MAX(clip->top, top),
 +  };
-+  sharp_blit(&d, s_pixels, w, w, h, dest_rect.origin.x - before_x, dest_rect.origin.y - before_y,
-+             rule.opaque);
++  d.clip_w = PBL_MIN(clip->right, left + (float)dest_rect.size.w) - d.clip_x;
++  d.clip_h = PBL_MIN(clip->bottom, top + (float)dest_rect.size.h) - d.clip_y;
++  if (d.clip_w > 0.0f && d.clip_h > 0.0f) {
++    sharp_blit(&d, s_pixels, w, w, h, left - (float)before_x, top - (float)before_y, rule.opaque);
++  }
++}
++
++bool sharp_graphics_bitmap(GContext *ctx, const GBitmap *src, const GRect *rect) {
++  // Pictures between canvases go by sharp_graphics_blit().
++  if (s_pixels_only || sharp_find(src->addr) != nullptr || src->bounds.size.w <= 0 ||
++      src->bounds.size.h <= 0) {
++    return false;
++  }
++  struct sharp_draw d;
++  if (!prv_begin(ctx, GColorBlack, &d)) {
++    return false;
++  }
++  const struct edges clip = prv_clip(ctx);
++  GRect shown = *rect;
++  grect_standardize(&shown);
++  const GPoint start = shown.origin;
++  // One more pixel than the box in whole ones, of which a part may show
++  const GRect screen = GRect(-1, -1, PBL_DISPLAY_WIDTH + 2, PBL_DISPLAY_HEIGHT + 2);
++  const GRect box = grect_inset(ctx->draw_state.clip_box, GEdgeInsets(-1));
++  grect_clip(&shown, &screen);
++  grect_clip(&shown, &box);
++  if (!grect_is_empty(&shown)) {
++    prv_draw_bitmap(d.canvas, src, shown, gpoint_sub(shown.origin, start),
++                    ctx->draw_state.compositing_mode, ctx->draw_state.tint_color,
++                    ctx->draw_state.sub.x, ctx->draw_state.sub.y, &clip);
++  }
 +  return true;
 +}
 +
@@ -1667,10 +1858,12 @@ index 000000000..4f5da9d58
 +  if (glyph == nullptr) {
 +    return true;
 +  }
-+  const float x = cursor.origin.x + glyph->header.left_offset_px;
-+  const float y = cursor.origin.y + glyph->header.top_offset_px + location.baseline_adjust;
++  const float x =
++      (float)(cursor.origin.x + glyph->header.left_offset_px) + ctx->draw_state.sub.x;
++  const float line_y = (float)cursor.origin.y + ctx->draw_state.sub.y;
++  const int y = glyph->header.top_offset_px + location.baseline_adjust;
 +  if (text_resources_glyph_is_color(&location)) {
-+    if (sharp_draw_emoji(&d, codepoint, x, y, glyph->header.width_px, glyph->header.height_px)) {
++    if (sharp_draw_emoji(&d, codepoint, x, line_y + (float)y, glyph->header.width_px, glyph->header.height_px)) {
 +      return true;
 +    }
 +    // Drawn in the framebuffer by the caller
@@ -1681,8 +1874,9 @@ index 000000000..4f5da9d58
 +    .resource = location.font_res->resource_id,
 +    .offset = location.offset,
 +    .bits = (const uint8_t *)glyph->data,
-+    .x = (int)x,
-+    .y = (int)y,
++    .x = x,
++    .line_y = line_y,
++    .y = y,
 +    .w = glyph->header.width_px,
 +    .h = glyph->header.height_px,
 +  };
@@ -1707,10 +1901,10 @@ index 000000000..4f5da9d58
 +#endif
 diff --git a/pebble/applib/graphics/sharp_graphics.h b/pebble/applib/graphics/sharp_graphics.h
 new file mode 100644
-index 000000000..6817f0c1c
+index 000000000..17b3d92ab
 --- /dev/null
 +++ b/pebble/applib/graphics/sharp_graphics.h
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,68 @@
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
 +#pragma once
@@ -1736,6 +1930,10 @@ index 000000000..6817f0c1c
 +                         int32_t rotation, GPoint offset, bool open, bool filled);
 +//! Fills a path with the app's screen.
 +bool sharp_graphics_path_with_app(GContext *ctx, const GPath *path, GPoint app_offset);
++bool sharp_graphics_precise_path_with_app(GContext *ctx, const GPointPrecise *points,
++                                          size_t num_points);
++//! Draws a picture kept by sharp_keep(), its corner at (@p x, @p y) of the screen.
++void sharp_graphics_draw_kept(GContext *ctx, int which, float x, float y);
 +bool sharp_graphics_precise_path(GContext *ctx, const GPointPrecise *points, size_t num_points,
 +                                 bool open, bool filled);
 +bool sharp_graphics_circle(GContext *ctx, GPoint center, uint16_t radius, GCornerMask quadrants,
@@ -1749,10 +1947,16 @@ index 000000000..6817f0c1c
 +//! In screen coordinates, clipped by the caller
 +bool sharp_graphics_fill_span(GContext *ctx, Fixed_S16_3 x1, Fixed_S16_3 x2, Fixed_S16_3 y1,
 +                              Fixed_S16_3 y2, GColor color);
++//! Clips to a rectangle in screen coordinates that is (@p x, @p y) further and (@p w, @p h) larger.
++void sharp_graphics_clip(GContext *ctx, const GRect *rect, float x, float y, float w, float h);
++//! Fills what's left or right of @p x, in screen coordinates, with the column of pixels there.
++bool sharp_graphics_smear(GContext *ctx, float x, bool left);
 +bool sharp_graphics_invert(GContext *ctx, const GRect *rect);
 +
 +bool sharp_graphics_blit(const GBitmap *dest, const GBitmap *src, GRect dest_rect,
 +                         GPoint src_offset, GCompOp mode, GColor tint);
++//! @p rect is in screen coordinates and not clipped.
++bool sharp_graphics_bitmap(GContext *ctx, const GBitmap *src, const GRect *rect);
 +bool sharp_graphics_rotated_bitmap(GContext *ctx, const GBitmap *src, GPoint src_ic, int rotation,
 +                                   GPoint dest_ic);
 +bool sharp_graphics_move_x(const GBitmap *bitmap, int16_t delta_x, bool patch);
@@ -1850,6 +2054,160 @@ index 590a2b272..7c59535d1 100644
    bool is_24h = clock_is_24h_style();
    bool format_changed = (is_24h != state->last_is_24h);
    state->last_is_24h = is_24h;
+diff --git a/pebble/applib/ui/animation_interpolate.c b/pebble/applib/ui/animation_interpolate.c
+index 17678ad4e..50cb3bb89 100644
+--- a/pebble/applib/ui/animation_interpolate.c
++++ b/pebble/applib/ui/animation_interpolate.c
+@@ -22,6 +22,62 @@ int64_t interpolate_int64(int32_t normalized, int64_t from, int64_t to) {
+   return interpolate(normalized, from, to);
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++//! What a pixel is in the values being interpolated, for the curves with steps in pixels.
++static int32_t s_unit = 1;
++
++float interpolate_precise(int32_t normalized, float from, float to) {
++  s_unit = 256;
++  const int64_t result =
++      interpolate_int64(normalized, (int64_t)(from * 256.0f), (int64_t)(to * 256.0f));
++  s_unit = 1;
++  return (float)result / 256.0f;
++}
++
++static struct {
++  bool set;
++  GRect rect;
++  InterpolateRemainder remainder;
++} s_published;
++
++static float prv_remainder(int32_t normalized, int16_t from, int16_t to, int16_t result) {
++  const float remainder = interpolate_precise(normalized, from, to) - (float)result;
++  // Not where the value was limited to what an int16_t holds
++  return (remainder > -1.0f && remainder < 1.0f) ? remainder : 0.0f;
++}
++
++void interpolate_publish_grect(int32_t normalized, const GRect *from, const GRect *to,
++                               const GRect *result) {
++  s_published.rect = *result;
++  s_published.remainder = (InterpolateRemainder){
++    prv_remainder(normalized, from->origin.x, to->origin.x, result->origin.x),
++    prv_remainder(normalized, from->origin.y, to->origin.y, result->origin.y),
++    prv_remainder(normalized, from->size.w, to->size.w, result->size.w),
++    prv_remainder(normalized, from->size.h, to->size.h, result->size.h),
++  };
++  s_published.set = true;
++}
++
++void interpolate_unpublish(void) {
++  s_published.set = false;
++}
++
++InterpolateRemainder interpolate_get_remainder(const GRect *rect) {
++  InterpolateRemainder remainder = {};
++  if (s_published.set) {
++    if (rect->origin.x == s_published.rect.origin.x && rect->origin.y == s_published.rect.origin.y) {
++      remainder.x = s_published.remainder.x;
++      remainder.y = s_published.remainder.y;
++    }
++    if (rect->size.w == s_published.rect.size.w && rect->size.h == s_published.rect.size.h) {
++      remainder.w = s_published.remainder.w;
++      remainder.h = s_published.remainder.h;
++    }
++  }
++  return remainder;
++}
++#endif
++
+ int16_t interpolate_int16(int32_t normalized, int16_t from, int16_t to) {
+   const int64_t interpolated = interpolate_int64(normalized, from, to);
+   return (int16_t)PBL_CLAMP(interpolated, INT16_MIN, INT16_MAX);
+@@ -91,6 +147,50 @@ uint32_t interpolate_moook_custom_duration(const MoookConfig *config) {
+           ANIMATION_TARGET_FRAME_INTERVAL_MS);
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++//! The curve at one of its frames; at the number of them, where it ends.
++static int64_t prv_moook_frame(int32_t frame, int64_t from, int64_t to, const int32_t *frames_in,
++                               int32_t num_frames_in, const int32_t *frames_out,
++                               int32_t num_frames_out, int32_t num_frames_mid, bool bounce_back) {
++  const int32_t direction = (from < to) ? s_unit : -s_unit;
++  const int32_t direction_out = direction * (bounce_back ? 1 : -1);
++  if (frame >= num_frames_in + num_frames_mid + num_frames_out) {
++    return to;
++  } else if (frame < num_frames_in) {
++    return from + (frames_in ? (int64_t)direction * frames_in[frame] : 0);
++  } else if (frame < num_frames_in + num_frames_mid) {
++    const int64_t start =
++        from + (frames_in ? (int64_t)direction * frames_in[num_frames_in - 1] : 0);
++    const int64_t end = to + (frames_out ? (int64_t)direction_out * frames_out[0] : 0);
++    return start + (end - start) * (frame - num_frames_in) / num_frames_mid;
++  }
++  return to + (frames_out ? (int64_t)direction_out *
++                                frames_out[frame - num_frames_in - num_frames_mid]
++                          : 0);
++}
++
++//! The same curve, for a screen drawn more often than its frames were made for: from each to the
++//! next, rather than one after the other.
++static int64_t prv_interpolate_moook(int32_t normalized, int64_t from, int64_t to,
++                                     const int32_t *frames_in, int32_t num_frames_in,
++                                     const int32_t *frames_out, int32_t num_frames_out,
++                                     int32_t num_frames_mid, bool bounce_back) {
++  if (from == to) {
++    return from;
++  } else if (normalized >= ANIMATION_NORMALIZED_MAX) {
++    return to;
++  }
++  const int32_t num_frames = num_frames_in + num_frames_mid + num_frames_out;
++  const int64_t position = (int64_t)PBL_MAX(normalized, 0) * num_frames;
++  const int32_t frame = (int32_t)(position / ANIMATION_NORMALIZED_MAX);
++  const int64_t part = position % ANIMATION_NORMALIZED_MAX;
++  const int64_t a = prv_moook_frame(frame, from, to, frames_in, num_frames_in, frames_out,
++                                    num_frames_out, num_frames_mid, bounce_back);
++  const int64_t b = prv_moook_frame(frame + 1, from, to, frames_in, num_frames_in, frames_out,
++                                    num_frames_out, num_frames_mid, bounce_back);
++  return a + (b - a) * part / ANIMATION_NORMALIZED_MAX;
++}
++#else
+ static int64_t prv_interpolate_moook(int32_t normalized, int64_t from, int64_t to,
+                                      const int32_t *frames_in, int32_t num_frames_in,
+                                      const int32_t *frames_out, int32_t num_frames_out,
+@@ -127,6 +227,7 @@ static int64_t prv_interpolate_moook(int32_t normalized, int64_t from, int64_t t
+                      : 0);
+   }
+ }
++#endif
+ 
+ int64_t interpolate_moook_in(int32_t normalized, int64_t from, int64_t to, int32_t num_frames_to) {
+   return prv_interpolate_moook(normalized, from, to, s_delta_moook_in,
+diff --git a/pebble/applib/ui/animation_interpolate.h b/pebble/applib/ui/animation_interpolate.h
+index 4268bbf58..98518f929 100644
+--- a/pebble/applib/ui/animation_interpolate.h
++++ b/pebble/applib/ui/animation_interpolate.h
+@@ -41,6 +41,23 @@ int64_t interpolate_int64_linear(int32_t normalized, int64_t from, int64_t to);
+ //! effects such as spatial easing. See \ref animation_set_custom_interpolation().
+ int64_t interpolate_int64(int32_t normalized, int64_t from, int64_t to);
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++//! interpolate_int16() with the part of a pixel it leaves out.
++float interpolate_precise(int32_t normalized, float from, float to);
++
++//! What a rectangle in whole pixels leaves out of the one it was interpolated to.
++typedef struct {
++  float x, y, w, h;
++} InterpolateRemainder;
++
++//! Around the setter of an interpolated rectangle: keeps what it left out for the layer that is
++//! given the same origin or size.
++void interpolate_publish_grect(int32_t normalized, const GRect *from, const GRect *to,
++                               const GRect *result);
++void interpolate_unpublish(void);
++InterpolateRemainder interpolate_get_remainder(const GRect *rect);
++#endif
++
+ //! Interpolation between two int16_t.
+ //! See \ref interpolate_int64() for special cases.
+ int16_t interpolate_int16(int32_t normalized, int16_t from, int16_t to);
 diff --git a/pebble/applib/ui/app_window_click_glue.c b/pebble/applib/ui/app_window_click_glue.c
 index 052cdbdb1..bebcffe17 100644
 --- a/pebble/applib/ui/app_window_click_glue.c
@@ -1927,6 +2285,358 @@ index 45a484ccb..be83dd6b7 100644
    for (int16_t y = rect.origin.y; y < rect.origin.y + rect.size.h; y++) {
      const GBitmapDataRowInfo row = gbitmap_get_data_row_info(&ctx->dest_bitmap, y);
      const int16_t x_begin = PBL_MAX(rect.origin.x, row.min_x);
+diff --git a/pebble/applib/ui/layer.c b/pebble/applib/ui/layer.c
+index 06735a0b8..918fe32c1 100644
+--- a/pebble/applib/ui/layer.c
++++ b/pebble/applib/ui/layer.c
+@@ -13,6 +13,8 @@
+ #include <pbl/util/math.h>
+ #include <pbl/util/testing.h>
+ 
++#include <applib/graphics/sharp_graphics.h>
++#include <applib/ui/animation_interpolate.h>
+ #include <applib/app_logging.h>
+ #include <applib/applib_malloc.auto.h>
+ #include <applib/graphics/graphics.h>
+@@ -210,6 +212,10 @@ void layer_render_tree(Layer *node, GContext *ctx) {
+     // for every layer
+     for (unsigned int level = 0; level <= current_depth; level++) {
+       const Layer *levels_layer = stack[level];
++#ifdef CONFIG_POSIX_EMBEDDED
++      const float sub_x = ctx->draw_state.sub.x + (float)levels_layer->sub.x / 127.0f;
++      const float sub_y = ctx->draw_state.sub.y + (float)levels_layer->sub.y / 127.0f;
++#endif
+       if (levels_layer->clips) {
+         const GRect levels_layer_frame_in_ctx_space = {
+           .origin =
+@@ -220,7 +226,13 @@ void layer_render_tree(Layer *node, GContext *ctx) {
+               },
+           .size = levels_layer->frame.size,
+         };
++#ifdef CONFIG_POSIX_EMBEDDED
++        sharp_graphics_clip(ctx, &levels_layer_frame_in_ctx_space, sub_x, sub_y,
++                            (float)levels_layer->sub.w / 127.0f,
++                            (float)levels_layer->sub.h / 127.0f);
++#else
+         grect_clip(&ctx->draw_state.clip_box, &levels_layer_frame_in_ctx_space);
++#endif
+       }
+ 
+       // translate the drawing_box to the bounds of the layer:
+@@ -229,6 +241,10 @@ void layer_render_tree(Layer *node, GContext *ctx) {
+       ctx->draw_state.drawing_box.origin.y +=
+           levels_layer->frame.origin.y + levels_layer->bounds.origin.y;
+       ctx->draw_state.drawing_box.size = levels_layer->bounds.size;
++#ifdef CONFIG_POSIX_EMBEDDED
++      ctx->draw_state.sub.x = sub_x + (float)levels_layer->sub.bounds_x / 127.0f;
++      ctx->draw_state.sub.y = sub_y + (float)levels_layer->sub.bounds_y / 127.0f;
++#endif
+     }
+ 
+     if (!grect_is_empty(&ctx->draw_state.clip_box)) {
+@@ -263,8 +279,40 @@ void layer_set_update_proc(Layer *layer, LayerUpdateProc update_proc) {
+   layer->update_proc = update_proc;
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++static bool prv_set_sub(int8_t *sub, float remainder) {
++  const int8_t value = (int8_t)(remainder * 127.0f);
++  const bool changed = *sub != value;
++  *sub = value;
++  return changed;
++}
++
++//! Whether it is no longer the same
++static bool prv_set_sub_frame(Layer *layer, const GRect *frame) {
++  const InterpolateRemainder r = interpolate_get_remainder(frame);
++  bool changed = prv_set_sub(&layer->sub.x, r.x);
++  changed = prv_set_sub(&layer->sub.y, r.y) || changed;
++  changed = prv_set_sub(&layer->sub.w, r.w) || changed;
++  return prv_set_sub(&layer->sub.h, r.h) || changed;
++}
++
++static bool prv_set_sub_bounds(Layer *layer, const GRect *bounds) {
++  const InterpolateRemainder r = interpolate_get_remainder(bounds);
++  const bool changed = prv_set_sub(&layer->sub.bounds_x, r.x);
++  return prv_set_sub(&layer->sub.bounds_y, r.y) || changed;
++}
++#endif
++
+ void layer_set_frame(Layer *layer, const GRect *frame) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  const bool sub_changed = prv_set_sub_frame(layer, frame);
++#endif
+   if (grect_equal(frame, &layer->frame)) {
++#ifdef CONFIG_POSIX_EMBEDDED
++    if (sub_changed) {
++      layer_mark_dirty(layer);
++    }
++#endif
+     return;
+   }
+   const bool bounds_in_sync = gpoint_equal(&layer->bounds.origin, &GPointZero) &&
+@@ -305,7 +353,15 @@ GRect layer_get_frame_by_value(const Layer *layer) {
+ }
+ 
+ void layer_set_bounds(Layer *layer, const GRect *bounds) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  const bool sub_changed = prv_set_sub_bounds(layer, bounds);
++#endif
+   if (grect_equal(bounds, &layer->bounds)) {
++#ifdef CONFIG_POSIX_EMBEDDED
++    if (sub_changed) {
++      layer_mark_dirty(layer);
++    }
++#endif
+     return;
+   }
+   layer->bounds = *bounds;
+diff --git a/pebble/applib/ui/layer.h b/pebble/applib/ui/layer.h
+index e1f20c145..6125fd5e7 100644
+--- a/pebble/applib/ui/layer.h
++++ b/pebble/applib/ui/layer.h
+@@ -126,6 +126,14 @@ typedef struct Layer {
+ 
+   //! Override callback to determine whether a layer contains a point
+   LayerContainsPointOverride contains_point_override;
++#ifdef CONFIG_POSIX_EMBEDDED
++  //! @internal
++  //! While it moves, what the frame and the bounds' origin leave out, in 1/127 of a pixel
++  struct {
++    int8_t x, y, w, h;
++    int8_t bounds_x, bounds_y;
++  } sub;
++#endif
+ } Layer;
+ 
+ typedef struct DataLayer {
+diff --git a/pebble/applib/ui/menu_layer.c b/pebble/applib/ui/menu_layer.c
+index 8f6977a67..852c6a586 100644
+--- a/pebble/applib/ui/menu_layer.c
++++ b/pebble/applib/ui/menu_layer.c
+@@ -14,6 +14,7 @@
+ #include <pbl/util/testing.h>
+ #include <pbl/util/trig.h>
+ 
++#include <applib/graphics/sharp_graphics.h>
+ #include <applib/applib_malloc.auto.h>
+ #include <applib/graphics/graphics.h>
+ #include <applib/legacy2/ui/menu_layer_legacy2.h>
+@@ -576,11 +577,17 @@ static void prv_prepare_and_draw_row(GContext *ctx, MenuLayer *menu_layer, Layer
+   // in practice once shouldn't trust the draw_row implementation
+   const int16_t draw_box_origin_y = ctx->draw_state.drawing_box.origin.y;
+   ctx->draw_state.drawing_box.origin.y += menu_layer->animation.cell_content_origin_offset_y;
++#ifdef CONFIG_POSIX_EMBEDDED
++  ctx->draw_state.sub.y += menu_layer->animation.cell_content_sub_y;
++#endif
+ 
+   // Call the client, to ask to draw the row:
+   menu_layer->callbacks.draw_row(ctx, cell_layer, &cursor->index, menu_layer->callback_context);
+ 
+   ctx->draw_state.drawing_box.origin.y = draw_box_origin_y;
++#ifdef CONFIG_POSIX_EMBEDDED
++  ctx->draw_state.sub.y -= menu_layer->animation.cell_content_sub_y;
++#endif
+   cell_layer->bounds = prev_bounds;
+ }
+ 
+@@ -607,7 +614,12 @@ static inline void prv_menu_layer_draw_row(MenuLayer *menu_layer, Layer *cell_la
+   const GRect *const rect_clipper = (const GRect *const)&ctx->draw_state.drawing_box;
+   grect_clip((GRect *const)&ctx->draw_state.clip_box, rect_clipper);
+ 
+-  const bool fully_covered = grect_equal(&cell_layer->frame, &menu_layer->inverter.layer.frame);
++  const Layer *highlight = &menu_layer->inverter.layer;
++  bool fully_covered = grect_equal(&cell_layer->frame, &highlight->frame);
++#ifdef CONFIG_POSIX_EMBEDDED
++  const float sub_y = (float)highlight->sub.y / 127.0f, sub_h = (float)highlight->sub.h / 127.0f;
++  fully_covered = fully_covered && highlight->sub.y == 0 && highlight->sub.h == 0;
++#endif
+   const bool partial = grect_overlaps_grect(&cell_layer->frame, &menu_layer->inverter.layer.frame);
+ 
+   if (fully_covered || !partial) {
+@@ -619,7 +631,13 @@ static inline void prv_menu_layer_draw_row(MenuLayer *menu_layer, Layer *cell_la
+     // Set clipper to the inverter layer in clipping box coordinates
+     GRect selection_clipper;
+     layer_get_global_frame(&menu_layer->inverter.layer, &selection_clipper);
++#ifdef CONFIG_POSIX_EMBEDDED
++    // It is a layer beside the cells, and moves with them.
++    sharp_graphics_clip(ctx, &selection_clipper, ctx->draw_state.sub.x,
++                        ctx->draw_state.sub.y + sub_y, 0.0f, sub_h);
++#else
+     grect_clip((GRect *const)&ctx->draw_state.clip_box, &selection_clipper);
++#endif
+ 
+     // Render with highlight
+     prv_prepare_and_draw_row(ctx, menu_layer, cell_layer, cursor, true);
+@@ -1385,6 +1403,9 @@ static CenterFocusSelectionAnimationState prv_center_focus_animation_state(Anima
+ static void prv_center_focus_animation_setup(Animation *animation) {
+   CenterFocusSelectionAnimationState state = prv_center_focus_animation_state(animation);
+   state.menu_layer->animation.cell_content_origin_offset_y = 0;
++#ifdef CONFIG_POSIX_EMBEDDED
++  state.menu_layer->animation.cell_content_sub_y = 0.0f;
++#endif
+   state.menu_layer->animation.selection_extend_top = 0;
+   state.menu_layer->animation.selection_extend_bottom = 0;
+ }
+@@ -1410,6 +1431,13 @@ void prv_center_focus_animation_update_impl(Animation *animation, bool second_ha
+                                          : interpolate_int16(adjusted_progress, 0, move_in_dist);
+   const int16_t content_offset = (state.up ? abs_content_offset : -abs_content_offset) / 2;
+   state.menu_layer->animation.cell_content_origin_offset_y = content_offset;
++#ifdef CONFIG_POSIX_EMBEDDED
++  const float precise =
++      (second_half ? interpolate_precise(adjusted_progress, move_out_dist, 0)
++                   : interpolate_precise(adjusted_progress, 0, move_in_dist)) / 2.0f;
++  state.menu_layer->animation.cell_content_sub_y =
++      (state.up ? precise : -precise) - (float)content_offset;
++#endif
+ 
+   const bool reached_second_half_before =
+       menu_index_compare(&state.menu_layer->selection.index,
+diff --git a/pebble/applib/ui/menu_layer.h b/pebble/applib/ui/menu_layer.h
+index 4bc4643ad..03554e152 100644
+--- a/pebble/applib/ui/menu_layer.h
++++ b/pebble/applib/ui/menu_layer.h
+@@ -374,6 +374,10 @@ typedef struct MenuLayer {
+     //! cell_layer's bounds.origin will be modified by this to allow for
+     //! content scrolling without scrolling the actual cells
+     int16_t cell_content_origin_offset_y;
++#ifdef CONFIG_POSIX_EMBEDDED
++    //! and by this part of a pixel
++    float cell_content_sub_y;
++#endif
+     //! used to express "bouncing" of the highlight
+     int16_t selection_extend_top;
+     //! same as selection_extend_top but for the bottom
+diff --git a/pebble/applib/ui/property_animation.c b/pebble/applib/ui/property_animation.c
+index 28278e5fe..952c479de 100644
+--- a/pebble/applib/ui/property_animation.c
++++ b/pebble/applib/ui/property_animation.c
+@@ -130,8 +130,19 @@ void property_animation_update_gpoint(PropertyAnimation *property_animation_h,
+                                property_animation->values.to.gpoint.x);
+   result.y = interpolate_int16(distance_normalized, property_animation->values.from.gpoint.y,
+                                property_animation->values.to.gpoint.y);
++#ifdef CONFIG_POSIX_EMBEDDED
++  // A size no layer has
++  const GSize none = GSize(INT16_MIN, INT16_MIN);
++  interpolate_publish_grect(distance_normalized,
++                            &(GRect){property_animation->values.from.gpoint, none},
++                            &(GRect){property_animation->values.to.gpoint, none},
++                            &(GRect){result, none});
++#endif
+   ((PropertyAnimationImplementation *)property_animation->animation.implementation)
+       ->accessors.setter.gpoint(property_animation->subject, result);
++#ifdef CONFIG_POSIX_EMBEDDED
++  interpolate_unpublish();
++#endif
+ }
+ 
+ // -----------------------------------------------------------------------------------------
+@@ -163,8 +174,15 @@ void property_animation_update_grect(PropertyAnimation *property_animation_h,
+   result.size.h =
+       interpolate_int16(distance_normalized, property_animation->values.from.grect.size.h,
+                         property_animation->values.to.grect.size.h);
++#ifdef CONFIG_POSIX_EMBEDDED
++  interpolate_publish_grect(distance_normalized, &property_animation->values.from.grect,
++                            &property_animation->values.to.grect, &result);
++#endif
+   ((PropertyAnimationImplementation *)property_animation->animation.implementation)
+       ->accessors.setter.grect(property_animation->subject, result);
++#ifdef CONFIG_POSIX_EMBEDDED
++  interpolate_unpublish();
++#endif
+ }
+ 
+ // -----------------------------------------------------------------------------------------
+diff --git a/pebble/applib/ui/scroll_layer.c b/pebble/applib/ui/scroll_layer.c
+index dc1e679a9..4b6216812 100644
+--- a/pebble/applib/ui/scroll_layer.c
++++ b/pebble/applib/ui/scroll_layer.c
+@@ -416,6 +416,20 @@ GPoint scroll_layer_get_content_offset(ScrollLayer *scroll_layer) {
+   return scroll_layer->content_sublayer.bounds.origin;
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++static void prv_set_content_bounds(ScrollLayer *scroll_layer, const GRect *bounds,
++                                   int16_t min_y_offset) {
++  Layer *content = &scroll_layer->content_sublayer;
++  layer_set_bounds(content, bounds);
++  // No further than its ends, by a part of a pixel either
++  if (scroll_layer_get_clips_content_offset(scroll_layer) &&
++      ((bounds->origin.y >= 0 && content->sub.bounds_y > 0) ||
++       (bounds->origin.y <= min_y_offset && content->sub.bounds_y < 0))) {
++    content->sub.bounds_y = 0;
++  }
++}
++#endif
++
+ PBL_T_STATIC void prv_scroll_layer_set_content_offset_internal(ScrollLayer *scroll_layer,
+                                                                GPoint offset) {
+   const GSize frame_size = scroll_layer->layer.frame.size;
+@@ -441,13 +455,21 @@ PBL_T_STATIC void prv_scroll_layer_set_content_offset_internal(ScrollLayer *scro
+ 
+   if (gpoint_equal(&old_offset, &bounds.origin)) {
+     // Not changed.
++#ifdef CONFIG_POSIX_EMBEDDED
++    // But for a part of a pixel, maybe
++    prv_set_content_bounds(scroll_layer, &bounds, min_y_offset);
++#endif
+     // still, call update_content indicator to refresh potential timers
+     scroll_layer_update_content_indicator(scroll_layer);
+ 
+     return;
+   }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  prv_set_content_bounds(scroll_layer, &bounds, min_y_offset);
++#else
+   layer_set_bounds(&scroll_layer->content_sublayer, &bounds);
++#endif
+   scroll_layer_update_content_indicator(scroll_layer);
+ 
+   if (scroll_layer->callbacks.content_offset_changed_handler) {
+diff --git a/pebble/applib/ui/window_stack_animation_rect.c b/pebble/applib/ui/window_stack_animation_rect.c
+index dd7004766..a14866b57 100644
+--- a/pebble/applib/ui/window_stack_animation_rect.c
++++ b/pebble/applib/ui/window_stack_animation_rect.c
+@@ -6,6 +6,7 @@
+ #include "window_private.h"
+ #include "window_stack.h"
+ 
++#include <applib/graphics/gcontext.h>
+ #include <applib/graphics/graphics_private.h>
+ #include <applib/legacy2/ui/property_animation_legacy2.h>
+ 
+@@ -93,18 +94,27 @@ static Animation *prv_window_transition_move(WindowTransitioningContext *ctx,
+   return property_animation_get_animation(prop_animation);
+ }
+ 
++static void prv_patch_trace(GContext *ctx, int16_t *last_x, Window *window) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  ctx->draw_state.sub.x = (float)window->layer.sub.x / 127.0f;
++#endif
++  graphics_patch_trace_of_moving_rect(ctx, last_x, window->layer.frame);
++#ifdef CONFIG_POSIX_EMBEDDED
++  ctx->draw_state.sub.x = 0.0f;
++#endif
++}
++
+ static void prv_window_transition_move_render(WindowTransitioningContext *context, GContext *ctx) {
+   Window *window_from = context->window_from;
+   if (window_from) {
+     window_render(window_from, ctx);
+-    graphics_patch_trace_of_moving_rect(ctx, &context->window_from_last_x,
+-                                        window_from->layer.frame);
++    prv_patch_trace(ctx, &context->window_from_last_x, window_from);
+   }
+ 
+   Window *window_to = context->window_to;
+   if (window_to) {
+     window_render(window_to, ctx);
+-    graphics_patch_trace_of_moving_rect(ctx, &context->window_to_last_x, window_to->layer.frame);
++    prv_patch_trace(ctx, &context->window_to_last_x, window_to);
+   }
+ }
+ 
 diff --git a/pebble/applib/voice/dictation_session.c b/pebble/applib/voice/dictation_session.c
 index 1cd2fb14a..3dd0f3959 100644
 --- a/pebble/applib/voice/dictation_session.c
@@ -2323,6 +3033,51 @@ index cdd3a5cfc..b4a96c31e 100644
    PebbleEvent e = {
      .type = PEBBLE_COMPASS_DATA_EVENT,
      .compass_data = {
+diff --git a/pebble/include/pebble/services/compositor/compositor.h b/pebble/include/pebble/services/compositor/compositor.h
+index f4aa93e31..53548acc5 100644
+--- a/pebble/include/pebble/services/compositor/compositor.h
++++ b/pebble/include/pebble/services/compositor/compositor.h
+@@ -207,6 +207,11 @@ bool compositor_is_animating(void);
+  */
+ void compositor_set_modal_transition_offset(GPoint modal_offset);
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++//! The same, down only and by less than whole pixels.
++void compositor_set_modal_transition_offset_y(float y);
++#endif
++
+ /** @brief Stop the current transition, if any; its teardown completes the switch. */
+ void compositor_transition_cancel(void);
+ 
+diff --git a/pebble/include/pebble/services/compositor/compositor_transitions.h b/pebble/include/pebble/services/compositor/compositor_transitions.h
+index 51669ca43..d012428d8 100644
+--- a/pebble/include/pebble/services/compositor/compositor_transitions.h
++++ b/pebble/include/pebble/services/compositor/compositor_transitions.h
+@@ -43,6 +43,24 @@
+  */
+ bool compositor_transition_app_to_app_should_be_skipped(void);
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++/**
++ * @brief The pictures a transition on the sharp canvas moves: drawn anew each frame from what they
++ * were, rather than moved again from where they are.
++ */
++enum {
++  CompositorKept_Screen, //!< The screen as the transition found it
++  CompositorKept_App,    //!< The app, as it is placed on the screen
++};
++
++//! Keeps one. False if there's no sharp canvas. The app is drawn on the screen for it.
++bool compositor_transition_keep(int which);
++//! Draws one with its corner at (@p x, @p y), its edges going on around it, in a part of the
++//! screen (all of it if @p part is NULL) which moves by as much as @p part_x and @p part_y.
++void compositor_transition_draw_kept(GContext *ctx, int which, float x, float y,
++                                     const GRect *part, float part_x, float part_y);
++#endif
++
+ /**
+  * @brief Rescale animation progress to a sub-interval.
+  *
 diff --git a/pebble/include/pebble/services/ecompass.h b/pebble/include/pebble/services/ecompass.h
 index e56dfbf83..71f9760d3 100644
 --- a/pebble/include/pebble/services/ecompass.h
@@ -2353,10 +3108,10 @@ index 8b88ee021..e228f3e3c 100644
  #endif
    tick_timer_service_init();
 diff --git a/pebble/popups/timeline/peek.c b/pebble/popups/timeline/peek.c
-index 7a6ef4bf4..143fad9a1 100644
+index 7a6ef4bf4..52eb3e8fa 100644
 --- a/pebble/popups/timeline/peek.c
 +++ b/pebble/popups/timeline/peek.c
-@@ -608,6 +608,163 @@ void timeline_peek_handle_process_kill(void) {
+@@ -608,6 +608,185 @@ void timeline_peek_handle_process_kill(void) {
    timeline_peek_set_visible(false, false /* animated */);
  }
  
@@ -2364,6 +3119,7 @@ index 7a6ef4bf4..143fad9a1 100644
 +#include <pbl_arch_posix.h>
 +#include <pebble/services/blob_db/pin_db.h>
 +#include <pebbleos_embed.h>
++#include <sharp.h>
 +#include <pbl/i18n/i18n.h>
 +#include <pebble/services/timeline/timeline_resources.h>
 +#include <pbl/kernel/sched.h>
@@ -2372,7 +3128,8 @@ index 7a6ef4bf4..143fad9a1 100644
 +#include <time.h>
 +
 +void pbl_embed_realtime_override(time_t t);
-+uint32_t pbl_embed_color(uint8_t c);
++uint32_t pbl_embed_sunlight(uint32_t rgb);
++bool pbl_embed_display_get_sunlight(void);
 +
 +//! One Quick View at a time, for the host: s_qv_lock serializes hosts, s_qv_state_lock guards
 +//! the hand-off with KernelMain.
@@ -2382,6 +3139,8 @@ index 7a6ef4bf4..143fad9a1 100644
 +  bool plain;
 +  bool ok;
 +  bool busy;  //!< KernelMain hasn't finished the last request, whether or not anyone waits
++  bool drawn_sharp;
++  int scale;
 +  uint8_t pixels[PBL_DISPLAY_WIDTH * 64];
 +} s_qv;
 +static pthread_mutex_t s_qv_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -2429,6 +3188,11 @@ index 7a6ef4bf4..143fad9a1 100644
 +      ctx.dest_bitmap = *bitmap;
 +      ctx.draw_state.clip_box = frame;
 +      ctx.draw_state.drawing_box = frame;
++      // On a sharp canvas, if they're on: it is the same drawing, at the size it's wanted.
++      struct sharp_canvas *canvas =
++          sharp_open(bitmap->addr, frame.size.w, frame.size.h, frame.size.w * s_qv.scale,
++                     frame.size.h * s_qv.scale);
++      ctx.parent_framebuffer = nullptr;
 +      if (s_qv.plain) {
 +        // Text and icon only, for hosts that keep only an image's shape
 +        graphics_context_set_fill_color(&ctx, system_theme_get_bg_color());
@@ -2437,6 +3201,10 @@ index 7a6ef4bf4..143fad9a1 100644
 +        prv_draw_background(&ctx, &frame, 0 /* num_concurrent */, layout->icon_on_right);
 +      }
 +      layer_render_tree(&layout->timeline_layout->layout_layer.layer, &ctx);
++      s_qv.drawn_sharp = canvas != nullptr;
++      if (canvas) {
++        sharp_close(canvas);
++      }
 +      for (int y = 0; y < frame.size.h; y++) {
 +        memcpy(&s_qv.pixels[y * frame.size.w],
 +               (uint8_t *)bitmap->addr + y * bitmap->row_size_bytes, frame.size.w);
@@ -2474,7 +3242,7 @@ index 7a6ef4bf4..143fad9a1 100644
 +  *height = TIMELINE_PEEK_HEIGHT;
 +}
 +
-+bool pbl_embed_draw_quick_view(const uint8_t pin_id[16], int64_t now, bool plain,
++bool pbl_embed_draw_quick_view(const uint8_t pin_id[16], int64_t now, bool plain, int scale,
 +                               uint32_t *pixels) {
 +  _Static_assert(TIMELINE_PEEK_HEIGHT <= 64, "Quick View buffer too small");
 +  if (!pbl_kernel_is_running()) {
@@ -2492,6 +3260,8 @@ index 7a6ef4bf4..143fad9a1 100644
 +  memcpy(&s_qv.id, pin_id, sizeof(s_qv.id));
 +  s_qv.now = (time_t)now;
 +  s_qv.plain = plain;
++  const size_t size = (size_t)PBL_DISPLAY_WIDTH * TIMELINE_PEEK_HEIGHT * scale * scale;
++  s_qv.scale = scale;
 +  s_qv.ok = false;
 +  s_qv.busy = true;
 +  pthread_mutex_unlock(&s_qv_state_lock);
@@ -2505,12 +3275,19 @@ index 7a6ef4bf4..143fad9a1 100644
 +  }
 +  const bool ok = !s_qv.busy && s_qv.ok;
 +  pthread_mutex_unlock(&s_qv_state_lock);
-+  const size_t count = (size_t)PBL_DISPLAY_WIDTH * TIMELINE_PEEK_HEIGHT;
-+  for (size_t i = 0; ok && i < count; i++) {
-+    const uint32_t c = s_qv.pixels[i];
-+    pixels[i] = plain ? (0xff000000u | (((c >> 4) & 0x3u) * 0x55u) << 16 |
-+                         (((c >> 2) & 0x3u) * 0x55u) << 8 | (c & 0x3u) * 0x55u)
-+                      : pbl_embed_color((uint8_t)c);
++  const bool sunlight = !plain && pbl_embed_display_get_sunlight();
++  const uint32_t *picture = sharp_picture();
++  for (size_t i = 0; ok && i < size; i++) {
++    uint32_t c;
++    if (s_qv.drawn_sharp) {
++      c = picture[i];
++    } else {
++      const size_t width = (size_t)PBL_DISPLAY_WIDTH * scale;
++      const uint8_t p = s_qv.pixels[i / width / scale * PBL_DISPLAY_WIDTH + i % width / scale];
++      c = 0xff000000u | (((p >> 4) & 0x3u) * 0x55u) << 16 | (((p >> 2) & 0x3u) * 0x55u) << 8 |
++          (p & 0x3u) * 0x55u;
++    }
++    pixels[i] = sunlight ? pbl_embed_sunlight(c) : c;
 +  }
 +  pthread_mutex_unlock(&s_qv_lock);
 +  return ok;
@@ -3496,7 +4273,7 @@ index 28a25f706..76466a5d8 100644
    "musicShowVolumeControls",
    "musicShowProgressBar",
 diff --git a/pebble/services/compositor/compositor.c b/pebble/services/compositor/compositor.c
-index 481bc353f..75db26471 100644
+index 481bc353f..4982d15b3 100644
 --- a/pebble/services/compositor/compositor.c
 +++ b/pebble/services/compositor/compositor.c
 @@ -9,6 +9,12 @@
@@ -3512,7 +4289,27 @@ index 481bc353f..75db26471 100644
  #include <applib/graphics/gcontext.h>
  #include <applib/graphics/gtypes.h>
  #include <applib/ui/animation.h>
-@@ -258,6 +264,12 @@ static bool prv_narrow_to_changed_rows(GRect *rect) {
+@@ -92,6 +98,9 @@ typedef struct {
+   Animation *animation;
+   const CompositorTransition *impl;
+   GPoint modal_offset;
++#ifdef CONFIG_POSIX_EMBEDDED
++  float modal_sub_y;
++#endif
+ } CompositorTransitionState;
+ 
+ static CompositorState s_state;
+@@ -158,6 +167,9 @@ void compositor_app_framebuffer_fill_callback(GContext *ctx, int16_t y, Fixed_S1
+ 
+ void compositor_set_modal_transition_offset(GPoint modal_offset) {
+   s_animation_state.modal_offset = modal_offset;
++#ifdef CONFIG_POSIX_EMBEDDED
++  s_animation_state.modal_sub_y = 0.0f;
++#endif
+ }
+ 
+ //! Clears the app framebuffer's dirty rectangle. Written directly: framebuffer_reset_dirty()
+@@ -258,6 +270,12 @@ static bool prv_narrow_to_changed_rows(GRect *rect) {
  //! over the last frame, while the system framebuffer still holds that frame. False when a full
  //! composite is needed.
  static bool prv_render_app_dirty_rect(const AppFrameFit *fit) {
@@ -3525,7 +4322,7 @@ index 481bc353f..75db26471 100644
    if ((s_state != CompositorState_App && s_state != CompositorState_AppAndModal) ||
        !s_app_framebuffer_mirrored || !prv_app_frame_fit_is_verbatim(fit)) {
      return false;
-@@ -316,6 +328,10 @@ void compositor_render_app(void) {
+@@ -316,6 +334,10 @@ void compositor_render_app(void) {
  
    // Fill entire framebuffer with black first to avoid artifacts
    GBitmap dest_bitmap = compositor_get_framebuffer_as_bitmap();
@@ -3536,7 +4333,32 @@ index 481bc353f..75db26471 100644
    memset(dest_bitmap.addr, PBL_IF_COLOR_ELSE(GColorBlack.argb, 0),
           framebuffer_get_size_bytes(&s_framebuffer));
  
-@@ -470,6 +486,33 @@ static void prv_send_app_render_request(void) {
+@@ -332,6 +354,14 @@ void compositor_render_app(void) {
+   framebuffer_dirty_all(&s_framebuffer);
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++void compositor_set_modal_transition_offset_y(float y) {
++  const int16_t whole = (int16_t)y;
++  compositor_set_modal_transition_offset(GPoint(0, whole));
++  s_animation_state.modal_sub_y = y - (float)whole;
++}
++#endif
++
+ void compositor_render_modal(void) {
+   GContext *ctx = kernel_ui_get_graphics_context();
+ 
+@@ -341,6 +371,9 @@ void compositor_render_modal(void) {
+   prev_state = ctx->draw_state;
+ 
+   gpoint_add_eq(&ctx->draw_state.drawing_box.origin, s_animation_state.modal_offset);
++#ifdef CONFIG_POSIX_EMBEDDED
++  ctx->draw_state.sub.y += s_animation_state.modal_sub_y;
++#endif
+ 
+   modal_manager_render(ctx);
+ 
+@@ -470,6 +503,40 @@ static void prv_send_app_render_request(void) {
    process_manager_send_event_to_process(PebbleTask_App, &event);
  }
  
@@ -3565,12 +4387,19 @@ index 481bc353f..75db26471 100644
 +    pbl_posix_irq_run(prv_sharp_changed_isr, nullptr);
 +  }
 +}
++
++void pbl_embed_set_sharp_size(int width, int height) {
++  sharp_set_size(width, height);
++  if (pbl_kernel_is_running()) {
++    pbl_posix_irq_run(prv_sharp_changed_isr, nullptr);
++  }
++}
 +#endif
 +
  void compositor_modal_render_ready(void) {
    if ((s_state == CompositorState_Transitioning) || !prv_should_render()) {
      // Don't let the modal redraw itself when the redraw loop is being currently driven by an
-@@ -808,6 +851,55 @@ static void prv_fill_row_black(GBitmap *bitmap, int16_t y, int16_t start_x, int1
+@@ -808,6 +875,55 @@ static void prv_fill_row_black(GBitmap *bitmap, int16_t y, int16_t start_x, int1
  #endif
  }
  
@@ -3626,7 +4455,7 @@ index 481bc353f..75db26471 100644
  static void prv_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_to_origin,
                                     int16_t offset_y, const AppFrameFit *fit) {
    GBitmap src_bitmap = compositor_get_app_framebuffer_as_bitmap();
-@@ -821,6 +913,12 @@ static void prv_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_t
+@@ -821,6 +937,12 @@ static void prv_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_t
      return;
    }
  
@@ -3663,18 +4492,119 @@ index 06897dd3d..69cd222b3 100644
    compositor_app_framebuffer_mirror_invalidate();
  
 diff --git a/pebble/services/compositor/compositor_transitions.c b/pebble/services/compositor/compositor_transitions.c
-index f459b771b..09844a09b 100644
+index f459b771b..c51ad4ab6 100644
 --- a/pebble/services/compositor/compositor_transitions.c
 +++ b/pebble/services/compositor/compositor_transitions.c
-@@ -5,6 +5,7 @@
+@@ -1,10 +1,15 @@
+ /* SPDX-FileCopyrightText: 2024 Google LLC */
+ /* SPDX-License-Identifier: Apache-2.0 */
+ 
++#include <string.h>
++
+ #include <pbl/kernel/assert.h>
  #include <pbl/util/math.h>
  
++#include <applib/applib_malloc.auto.h>
  #include <applib/graphics/framebuffer.h>
++#include <applib/graphics/gdraw_command_private.h>
 +#include <applib/graphics/sharp_graphics.h>
  #include <applib/graphics/gdraw_command_transforms.h>
  #include <applib/graphics/gpath.h>
  #include <applib/graphics/graphics_private_raw.h>
-@@ -43,6 +44,9 @@ static void prv_compositor_replace_colors_processor(GDrawCommandProcessor *proce
+@@ -18,6 +23,79 @@ bool compositor_transition_app_to_app_should_be_skipped(void) {
+   return !(modal_manager_get_properties() & ModalProperty_Transparent);
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++bool compositor_transition_keep(int which) {
++  struct sharp_canvas *canvas = sharp_find(compositor_get_framebuffer_as_bitmap().addr);
++  if (canvas == nullptr) {
++    return false;
++  }
++  if (which == CompositorKept_App) {
++    compositor_scaled_app_fb_copy(GRect(0, 0, PBL_DISPLAY_WIDTH, PBL_DISPLAY_HEIGHT),
++                                  false /* copy_relative_to_origin */);
++  }
++  sharp_keep(canvas, which);
++  return true;
++}
++
++void compositor_transition_draw_kept(GContext *ctx, int which, float x, float y,
++                                     const GRect *part, float part_x, float part_y) {
++  const GDrawState saved = ctx->draw_state;
++  if (part != nullptr) {
++    sharp_graphics_clip(ctx, part, part_x, part_y, 0.0f, 0.0f);
++  }
++  sharp_graphics_draw_kept(ctx, which, x, y);
++  ctx->draw_state = saved;
++}
++
++//! The frame of a sequence at a moment, with its shapes on their way to where the next frame has
++//! them. To be freed; null if that can't be done, between frames of different shapes say.
++static GDrawCommandFrame *prv_create_frame_between(GDrawCommandSequence *sequence,
++                                                   uint32_t elapsed) {
++  uint32_t index = 0;
++  GDrawCommandFrame *frame = gdraw_command_sequence_get_frame_by_index(sequence, 0);
++  while (frame && elapsed >= gdraw_command_frame_get_duration(frame)) {
++    elapsed -= gdraw_command_frame_get_duration(frame);
++    frame = gdraw_command_sequence_get_frame_by_index(sequence, ++index);
++  }
++  const GDrawCommandFrame *next =
++      gdraw_command_sequence_get_frame_by_index(sequence, index + 1);
++  if (!frame || !next || frame->command_list.num_commands != next->command_list.num_commands) {
++    return nullptr;
++  }
++  const size_t size = gdraw_command_frame_get_data_size(frame);
++  GDrawCommandFrame *between = applib_malloc(size);
++  if (!between) {
++    return nullptr;
++  }
++  memcpy(between, frame, size);
++  const int32_t part = (int32_t)elapsed, whole = (int32_t)frame->duration;
++  GDrawCommand *a = between->command_list.commands;
++  const GDrawCommand *b = next->command_list.commands;
++  for (int i = 0; i < frame->command_list.num_commands; i++) {
++    const bool points = a->type == GDrawCommandTypePath || a->type == GDrawCommandTypePrecisePath;
++    if (a->type != b->type || a->num_points != b->num_points || !points) {
++      applib_free(between);
++      return nullptr;
++    }
++    const int32_t unit = a->type == GDrawCommandTypePath ? FIXED_S16_3_ONE.raw_value : 1;
++    for (int k = 0; k < a->num_points; k++) {
++      // Both kinds of point are two int16_t.
++      GPoint p, q;
++      memcpy(&p, &a->points[k], sizeof(p));
++      memcpy(&q, &b->points[k], sizeof(q));
++      p.x = (int16_t)(unit * p.x + unit * (q.x - p.x) * part / whole);
++      p.y = (int16_t)(unit * p.y + unit * (q.y - p.y) * part / whole);
++      memcpy(&a->points[k], &p, sizeof(p));
++    }
++    a->type = GDrawCommandTypePrecisePath;
++    a = (GDrawCommand *)((uint8_t *)a + gdraw_command_get_data_size(a));
++    b = (const GDrawCommand *)((const uint8_t *)b +
++                               gdraw_command_get_data_size((GDrawCommand *)(uintptr_t)b));
++  }
++  return between;
++}
++#endif
++
+ typedef struct {
+   GDrawCommandProcessor draw_command_processor;
+   GContext *ctx;
+@@ -40,9 +118,22 @@ static void prv_compositor_replace_colors_processor(GDrawCommandProcessor *proce
+   if (!gcolor_is_invisible(p->app_fb_key_color) &&
+       gcolor_equal(gdraw_command_get_fill_color(processed_command), p->app_fb_key_color)) {
+     const uint16_t num_points = gdraw_command_get_num_points(processed_command);
++#ifdef CONFIG_POSIX_EMBEDDED
++    if (processed_command->type == GDrawCommandTypePrecisePath) {
++      GPointPrecise precise[num_points];
++      memcpy(precise, processed_command->precise_points, sizeof(precise));
++      sharp_graphics_precise_path_with_app(p->ctx, precise, num_points);
++      gdraw_command_set_fill_color(processed_command, GColorClear);
++      gdraw_command_replace_color(processed_command, key_stroke_color, p->stroke_color);
++      return;
++    }
++#endif
      GPoint points[num_points];
      if (sizeof(points) == gdraw_command_copy_points(processed_command, points, sizeof(points))) {
        GPath path = {.num_points = num_points, .points = points};
@@ -3684,6 +4614,313 @@ index f459b771b..09844a09b 100644
        gpath_draw_filled_with_cb(p->ctx, &path, compositor_app_framebuffer_fill_callback,
                                  &p->framebuffer_offset);
      }
+@@ -89,6 +180,22 @@ void compositor_transition_pdcs_animation_update(GContext *ctx, GDrawCommandSequ
+     .app_fb_key_color = inner ? chroma_key_color : GColorClear,
+   };
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  // An app smaller than the screen is filled in by whole pixels, below.
++  const GBitmap app = compositor_get_app_framebuffer_as_bitmap();
++  GDrawCommandFrame *between =
++      sharp_find(app.addr) != nullptr &&
++              gsize_equal(&app.bounds.size, &ctx->dest_bitmap.bounds.size)
++          ? prv_create_frame_between(sequence, elapsed)
++          : nullptr;
++  if (between) {
++    gdraw_command_frame_draw_processed(ctx, sequence, between, GPointZero,
++                                       &processor.draw_command_processor);
++    applib_free(between);
++    return;
++  }
++#endif
++
+   gdraw_command_frame_draw_processed(ctx, sequence, frame, GPointZero,
+                                      &processor.draw_command_processor);
+ }
+diff --git a/pebble/services/compositor/default/compositor_launcher_app_transitions.c b/pebble/services/compositor/default/compositor_launcher_app_transitions.c
+index e0f9c3d79..e9adb8349 100644
+--- a/pebble/services/compositor/default/compositor_launcher_app_transitions.c
++++ b/pebble/services/compositor/default/compositor_launcher_app_transitions.c
+@@ -17,6 +17,9 @@ typedef struct CompositorLauncherAppTransitionData {
+   bool app_is_destination;
+   LauncherDrawState launcher_draw_state;
+   int16_t prev_delta_x_before_cut;
++#ifdef CONFIG_POSIX_EMBEDDED
++  bool kept_screen, kept_app;
++#endif
+ } CompositorLauncherAppTransitionData;
+ 
+ static CompositorLauncherAppTransitionData s_data;
+@@ -117,9 +120,70 @@ static void prv_manipulate_launcher_in_system_framebuffer(GContext *ctx,
+   }
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++//! Draws the launcher with its selected row moved right and the rest left, which stretches the
++//! selection by @p stretch above and below.
++static void prv_draw_launcher(GContext *ctx, int which, float delta, float stretch) {
++  const GRangeVertical range = s_data.launcher_draw_state.selection_vertical_range;
++  const GRect row = GRect(0, range.origin_y, PBL_DISPLAY_WIDTH, range.size_h);
++  compositor_transition_draw_kept(ctx, which, -delta, 0.0f, nullptr, 0.0f, 0.0f);
++  if (stretch > 0.0f) {
++    const int16_t height = (int16_t)stretch + 1;
++    const float part = (float)height - stretch;
++    graphics_context_set_fill_color(ctx, s_data.launcher_draw_state.selection_background_color);
++    const GRect above = GRect(0, row.origin.y - height, PBL_DISPLAY_WIDTH, height);
++    const GRect below = GRect(0, grect_get_max_y(&row), PBL_DISPLAY_WIDTH, height);
++    ctx->draw_state.sub.y += part;
++    graphics_fill_rect(ctx, &above);
++    ctx->draw_state.sub.y -= 2.0f * part;
++    graphics_fill_rect(ctx, &below);
++    ctx->draw_state.sub.y += part;
++  }
++  compositor_transition_draw_kept(ctx, which, delta, 0.0f, &row, 0.0f, 0.0f);
++}
++
++//! The same on the sharp canvas, by less than whole pixels
++static bool prv_sharp_update(GContext *ctx, uint32_t progress) {
++  if (!s_data.kept_screen) {
++    if (!compositor_transition_keep(CompositorKept_Screen)) {
++      return false;
++    }
++    s_data.kept_screen = true;
++  }
++  const float width = PBL_DISPLAY_WIDTH;
++  const float before = interpolate_precise(progress, 0.0f, width);
++  const float after = interpolate_precise(progress, -width, 0.0f);
++  if (after < 0.0f) {
++    if (s_data.app_is_destination) {
++      prv_draw_launcher(ctx, CompositorKept_Screen, before, before / 2.0f);
++    } else {
++      compositor_transition_draw_kept(ctx, CompositorKept_Screen, before, 0.0f, nullptr, 0.0f,
++                                      0.0f);
++    }
++  } else {
++    if (!s_data.kept_app) {
++      compositor_transition_keep(CompositorKept_App);
++      s_data.kept_app = true;
++    }
++    if (s_data.app_is_destination) {
++      compositor_transition_draw_kept(ctx, CompositorKept_App, -after, 0.0f, nullptr, 0.0f, 0.0f);
++    } else {
++      prv_draw_launcher(ctx, CompositorKept_App, -after, after);
++    }
++  }
++  framebuffer_dirty_all(compositor_get_framebuffer());
++  return true;
++}
++#endif
++
+ static void prv_launcher_app_transition_animation_update(GContext *ctx,
+                                                          [[maybe_unused]] Animation *animation,
+                                                          uint32_t distance_normalized) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (prv_sharp_update(ctx, distance_normalized)) {
++    return;
++  }
++#endif
+   const bool is_right = s_data.app_is_destination;
+   const GRangeVertical selection_vertical_range =
+       s_data.launcher_draw_state.selection_vertical_range;
+diff --git a/pebble/services/compositor/default/compositor_shutter_transitions.c b/pebble/services/compositor/default/compositor_shutter_transitions.c
+index 450740831..d45fb0077 100644
+--- a/pebble/services/compositor/default/compositor_shutter_transitions.c
++++ b/pebble/services/compositor/default/compositor_shutter_transitions.c
+@@ -7,6 +7,7 @@
+ #include <applib/graphics/gpath.h>
+ #include <applib/graphics/graphics.h>
+ #include <applib/graphics/graphics_private.h>
++#include <applib/graphics/sharp_graphics.h>
+ #include <pebble/services/compositor/compositor_transitions.h>
+ #include <pebble/services/compositor/default/compositor_shutter_transitions.h>
+ 
+@@ -17,6 +18,9 @@ typedef struct {
+   GPath path;
+   bool is_first_half;
+   int16_t animation_offset_px;
++#ifdef CONFIG_POSIX_EMBEDDED
++  bool kept_screen, kept_app;
++#endif
+   Animation *first_anim;
+   Animation *second_anim;
+ } CompositorShutterTransitionData;
+@@ -220,6 +224,69 @@ static void prv_draw_shutter(GContext *ctx, uint32_t distance, bool vertical) {
+   gpath_draw_filled(ctx, &s_data.path);
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++static float prv_precise_two_ways(AnimationProgress progress, float end) {
++  return s_data.is_first_half ? interpolate_precise(progress, 0.0f, end)
++                              : interpolate_precise(progress, -end, 0.0f);
++}
++
++static void prv_sharp_shutter_part(GContext *ctx, const PathInterpDefinition *defs, size_t count,
++                                   uint32_t distance) {
++  GPointPrecise points[PATH_QUAD_POINTS];
++  for (size_t i = 0; i < count; i++) {
++    const float x = interpolate_precise(distance, defs[i].start.x, defs[i].end.x);
++    const float y = interpolate_precise(distance, defs[i].start.y, defs[i].end.y);
++    points[i] = GPointPrecise((int16_t)(x * FIXED_S16_3_ONE.raw_value),
++                              (int16_t)(y * FIXED_S16_3_ONE.raw_value));
++  }
++  sharp_graphics_precise_path(ctx, points, count, false, false);
++  sharp_graphics_precise_path(ctx, points, count, false, true);
++}
++
++//! The same on the sharp canvas, by less than whole pixels
++static bool prv_sharp_update(GContext *ctx, uint32_t progress, bool vertical, float move_size,
++                             bool shutter) {
++  if (s_data.is_first_half) {
++    if (!s_data.kept_screen) {
++      if (!compositor_transition_keep(CompositorKept_Screen)) {
++        return false;
++      }
++      s_data.kept_screen = true;
++    }
++    const float offset = prv_precise_two_ways(progress, move_size);
++    compositor_transition_draw_kept(ctx, CompositorKept_Screen, vertical ? 0.0f : -offset,
++                                    vertical ? offset : 0.0f, nullptr, 0.0f, 0.0f);
++    if (shutter) {
++      graphics_context_set_antialiased(ctx, true);
++      graphics_context_set_stroke_width(ctx, 1);
++      graphics_context_set_stroke_color(ctx, s_data.color);
++      graphics_context_set_fill_color(ctx, s_data.color);
++      const PathDefinition *def = &s_path_defs[s_data.direction];
++      prv_sharp_shutter_part(ctx, def->wedge_verts, PATH_WEDGE_POINTS, progress);
++      prv_sharp_shutter_part(ctx, def->quad_verts, PATH_QUAD_POINTS, progress);
++    }
++  } else {
++    if (!s_data.kept_app) {
++      if (!compositor_transition_keep(CompositorKept_App)) {
++        return false;
++      }
++      s_data.kept_app = true;
++    }
++    const float offset = -prv_precise_two_ways(progress, move_size);
++    const float x = vertical ? 0.0f : offset, y = vertical ? offset : 0.0f;
++    // Its edges go on beside it, whatever they are, rather than a strip of one color.
++    compositor_transition_draw_kept(ctx, CompositorKept_App, x, y, nullptr, 0.0f, 0.0f);
++    ctx->draw_state.sub.x += x;
++    ctx->draw_state.sub.y += y;
++    compositor_render_modal();
++    ctx->draw_state.sub.x -= x;
++    ctx->draw_state.sub.y -= y;
++  }
++  framebuffer_dirty_all(compositor_get_framebuffer());
++  return true;
++}
++#endif
++
+ // Moves the current framebuffer around
+ static int16_t prv_move_in(GContext *ctx, int move_size, uint32_t distance, bool vertical) {
+   const int16_t current_offset_px = prv_interpolate_two_ways(distance, move_size);
+@@ -271,6 +338,20 @@ static void prv_transition_animation_update(GContext *ctx, Animation *animation,
+   static GDrawState prev_state;
+   prev_state = ctx->draw_state;
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++  const int32_t size = s_data.is_first_half
++                           ? (direction_vertical ? s_vertical_movement_size
++                                                 : s_large_movement_size)
++                           : s_small_movement_size;
++  // The first half goes against the direction, the second settles along it.
++  const bool backwards = s_data.is_first_half ? !direction_negative : direction_negative;
++  if (prv_sharp_update(ctx, progress, direction_vertical, (float)(backwards ? -size : size),
++                       direction_has_shutter)) {
++    ctx->draw_state = prev_state;
++    return;
++  }
++#endif
++
+   if (s_data.is_first_half) {
+     const int32_t movement_size =
+         direction_vertical ? s_vertical_movement_size : s_large_movement_size;
+@@ -312,6 +393,10 @@ static void prv_transition_animation_second_update(Animation *animation,
+ }
+ 
+ static void prv_transition_animation_init(Animation *animation) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  s_data.kept_screen = false;
++  s_data.kept_app = false;
++#endif
+   Animation *anim_array[2] = {nullptr};
+   size_t anim_count = 0;
+   uint32_t duration = 0;
+diff --git a/pebble/services/compositor/default/compositor_slide_transitions.c b/pebble/services/compositor/default/compositor_slide_transitions.c
+index 75b6310a1..61b90130b 100644
+--- a/pebble/services/compositor/default/compositor_slide_transitions.c
++++ b/pebble/services/compositor/default/compositor_slide_transitions.c
+@@ -20,6 +20,9 @@ typedef struct {
+   bool slide_up;
+   bool timeline_is_destination;
+   bool timeline_is_empty;
++#ifdef CONFIG_POSIX_EMBEDDED
++  bool kept;
++#endif
+   GColor fill_color;
+ } CompositorSlideTransitionData;
+ 
+@@ -54,8 +57,60 @@ static void prv_duplicate_framebuffer_row(GBitmap *dest_bitmap, int16_t start_ro
+   }
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++//! The same on the sharp canvas, by less than whole pixels
++static bool prv_sharp_update(GContext *ctx, uint32_t progress) {
++  if (!s_data.kept) {
++    if (!compositor_transition_keep(CompositorKept_Screen)) {
++      return false;
++    }
++    if (!s_data.timeline_is_destination) {
++      compositor_transition_keep(CompositorKept_App);
++    }
++    s_data.kept = true;
++  }
++  const float height = PBL_DISPLAY_HEIGHT;
++  const float offset = interpolate_precise(progress, 0.0f, s_data.slide_up ? -height : height);
++  // What comes in is right behind what goes out.
++  const float in_y = s_data.slide_up ? offset + height : offset - height;
++  const int16_t whole = (int16_t)in_y;
++  const float part = in_y - (float)whole;
++  // Beyond its far edge too, when it overshoots
++  const GRect in = s_data.slide_up ? GRect(0, whole, PBL_DISPLAY_WIDTH, 2 * PBL_DISPLAY_HEIGHT)
++                                   : GRect(0, whole - PBL_DISPLAY_HEIGHT, PBL_DISPLAY_WIDTH,
++                                           2 * PBL_DISPLAY_HEIGHT);
++  compositor_transition_draw_kept(ctx, CompositorKept_Screen, 0.0f, offset, nullptr, 0.0f, 0.0f);
++  if (!s_data.timeline_is_destination) {
++    compositor_transition_draw_kept(ctx, CompositorKept_App, 0.0f, in_y, &in, 0.0f, part);
++  } else {
++    ctx->draw_state.sub.y += part;
++    if (!s_data.timeline_is_empty) {
++      const int content_width = PBL_DISPLAY_WIDTH - TIMELINE_PEEK_ICON_BOX_WIDTH;
++      const bool sidebar_on_right = action_bar_layer_is_on_right();
++      graphics_context_set_fill_color(ctx, GColorWhite);
++      graphics_fill_rect(ctx, &in);
++      graphics_context_set_fill_color(ctx, s_data.fill_color);
++      graphics_fill_rect(ctx, &GRect(sidebar_on_right ? content_width : 0, in.origin.y,
++                                     TIMELINE_PEEK_ICON_BOX_WIDTH, in.size.h));
++    } else {
++      graphics_context_set_fill_color(ctx, s_data.fill_color);
++      graphics_fill_rect(ctx, &in);
++    }
++    ctx->draw_state.sub.y -= part;
++  }
++  framebuffer_dirty_all(compositor_get_framebuffer());
++  compositor_set_modal_transition_offset_y(in_y);
++  return true;
++}
++#endif
++
+ static void prv_slide_transition_animation_update(GContext *ctx, Animation *animation,
+                                                   uint32_t distance_normalized) {
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (prv_sharp_update(ctx, distance_normalized)) {
++    return;
++  }
++#endif
+   const AnimationProgress progress = distance_normalized;
+   const int last_offset_y = s_data.offset_y;
+   const int delta_rows = s_data.slide_up ? -PBL_DISPLAY_HEIGHT : PBL_DISPLAY_HEIGHT;
 diff --git a/pebble/services/compositor/screenshot_pp.c b/pebble/services/compositor/screenshot_pp.c
 index df8aaf0bc..ca50021a6 100644
 --- a/pebble/services/compositor/screenshot_pp.c
@@ -3923,10 +5160,10 @@ index ee8bc8380..84df119d1 100644
 +      own; nothing uses SDL or the terminal.
 diff --git a/soc/native/posix/embed/embed_bottom.c b/soc/native/posix/embed/embed_bottom.c
 new file mode 100644
-index 000000000..74bee0bd7
+index 000000000..ca29232ad
 --- /dev/null
 +++ b/soc/native/posix/embed/embed_bottom.c
-@@ -0,0 +1,289 @@
+@@ -0,0 +1,287 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -3988,12 +5225,6 @@ index 000000000..74bee0bd7
 +  uint32_t g = ((c >> 2) & 0x3) * 0x55;
 +  uint32_t b = (c & 0x3) * 0x55;
 +  return 0xff000000u | (r << 16) | (g << 8) | b;
-+}
-+
-+//! A GColor8 as the host shows it (in the sunlight colors when they're on), for firmware code
-+//! that hands the host pictures of its own.
-+uint32_t pbl_embed_color(uint8_t c) {
-+  return prv_color(c);
 +}
 +
 +//! A color as the panel shows it in sunlight: between those of the panel's colors around it.
@@ -4065,6 +5296,10 @@ index 000000000..74bee0bd7
 +}
 +
 +bool pbl_display_sdl__bottom_sunlight(void) {
++  return s_sunlight;
++}
++
++bool pbl_embed_display_get_sunlight(void) {
 +  return s_sunlight;
 +}
 +
@@ -4218,10 +5453,10 @@ index 000000000..74bee0bd7
 +}
 diff --git a/soc/native/posix/embed/pebbleos_embed.h b/soc/native/posix/embed/pebbleos_embed.h
 new file mode 100644
-index 000000000..711c7f04f
+index 000000000..4c58f6c24
 --- /dev/null
 +++ b/soc/native/posix/embed/pebbleos_embed.h
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,235 @@
 +/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
@@ -4288,14 +5523,19 @@ index 000000000..711c7f04f
 +//! number, 0 if there is none yet.
 +uint64_t pbl_embed_display_copy(uint32_t *dst, size_t stride);
 +
-+//! The sharp screen: the same frame drawn at pbl_embed_sharp_scale() times the display's size and
-+//! in full color, rather than in the display's own pixels. On to begin with.
++//! The sharp screen: the same frame drawn with as many pixels as the host shows it at, set with
++//! pbl_embed_set_sharp_size() from any thread, and in full color, rather than in the display's own
++//! pixels. On to begin with, at twice the display's size.
 +void pbl_embed_set_sharp(bool sharp);
-+int pbl_embed_sharp_scale(void);
++void pbl_embed_set_sharp_size(int width, int height);
 +
-+//! Copies the latest sharp frame, as pbl_embed_display_copy() does the display's. False if there
-+//! is none: it is off, or the firmware has yet to draw.
-+bool pbl_embed_sharp_copy(uint32_t *dst, size_t stride, bool sunlight);
++//! The size of the latest sharp frame. False if there is none: it is off, or the firmware has yet
++//! to draw.
++bool pbl_embed_sharp_size(int *width, int *height);
++
++//! Copies the latest sharp frame, as pbl_embed_display_copy() does the display's, rows not
++//! padded. False if there is none of that size.
++bool pbl_embed_sharp_copy(uint32_t *dst, int width, int height, bool sunlight);
 +
 +//! Sequence number of the latest frame.
 +uint64_t pbl_embed_display_seq(void);
@@ -4415,11 +5655,12 @@ index 000000000..711c7f04f
 +//! The size of Timeline Quick View, the bar PebbleOS shows over a watchface for an event.
 +void pbl_embed_quick_view_size(int *width, int *height);
 +//! Draws the Quick View of a pin in the timeline database as PebbleOS would show it at @p now
-+//! (seconds since 1970), into @p pixels (ARGB8888, pbl_embed_quick_view_size's width × height).
-+//! In the sunlight colors when they're on. @p plain leaves out the background's colors: only
-+//! the text and icon on the theme's background, in the panel's plain colors. Blocks until it's drawn; call it from a host thread, never a firmware one.
++//! (seconds since 1970), into @p pixels: ARGB8888, @p scale times pbl_embed_quick_view_size's
++//! width and height. In the sunlight colors when they're on. @p plain leaves out the background's
++//! colors: only the text and icon on the theme's background, in the panel's plain colors. Blocks
++//! until it's drawn; call it from a host thread, never a firmware one.
 +//! Returns false if there's no such pin or the firmware isn't running.
-+bool pbl_embed_draw_quick_view(const uint8_t pin_id[16], int64_t now, bool plain,
++bool pbl_embed_draw_quick_view(const uint8_t pin_id[16], int64_t now, bool plain, int scale,
 +                               uint32_t *pixels);
 +
 +//! Writes the flash file's changes to storage, e.g. when the application goes to the background,
@@ -4453,10 +5694,10 @@ index 000000000..711c7f04f
 +#endif
 diff --git a/soc/native/posix/embed/sharp.c b/soc/native/posix/embed/sharp.c
 new file mode 100644
-index 000000000..c5ede7c41
+index 000000000..08b795240
 --- /dev/null
 +++ b/soc/native/posix/embed/sharp.c
-@@ -0,0 +1,981 @@
+@@ -0,0 +1,1327 @@
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
 +// The sharp canvas (sharp.h), drawn with CoreGraphics and CoreText.
@@ -4479,16 +5720,21 @@ index 000000000..c5ede7c41
 +struct sharp_canvas {
 +  uint8_t *fb;       //!< the framebuffer
 +  int w, h;          //!< its size
-+  int s;             //!< the canvas's pixels to one of its own
-+  uint32_t *px;      //!< BGRA, w * s by h * s
++  int W, H;          //!< the canvas's
++  float sx, sy;      //!< the canvas's pixels to one of the framebuffer's
++  uint32_t *px;      //!< BGRA, W by H
 +  uint8_t *snapshot; //!< the framebuffer as last pulled or pushed
 +  bool fb_fresh;     //!< the framebuffer shows what the canvas does
++  int shown_w, shown_h; //!< the size it is shown at, in the system framebuffer's pixels
 +  CGContextRef cg;
 +};
 +
-+// The system's framebuffer and the current app's.
-+static struct sharp_canvas s_canvas[2];
-+static int s_canvases;
++// The system's framebuffer, the current app's, and one opened for a picture of its own.
++enum { SYSTEM, APP, PICTURE, CANVASES };
++static struct sharp_canvas s_canvas[CANVASES];
++
++#define MAX_SIZE 1024
++static atomic_int s_wanted_w, s_wanted_h; // 0 until the host says
 +
 +static bool s_on = true;
 +static atomic_bool s_wanted = true;
@@ -4518,7 +5764,7 @@ index 000000000..c5ede7c41
 +  if (!s_on || pixels == nullptr) {
 +    return nullptr;
 +  }
-+  for (int i = 0; i < s_canvases; i++) {
++  for (int i = 0; i < CANVASES; i++) {
 +    if (s_canvas[i].fb == pixels) {
 +      return &s_canvas[i];
 +    }
@@ -4526,27 +5772,70 @@ index 000000000..c5ede7c41
 +  return nullptr;
 +}
 +
++// A framebuffer pixel's edge is on the canvas's nearest one, so shapes that touch keep touching
++// and straight edges stay crisp at any scale.
++static inline int prv_dx(const struct sharp_canvas *c, float x) {
++  return (int)floorf(x * c->sx + 0.5f);
++}
++static inline int prv_dy(const struct sharp_canvas *c, float y) {
++  return (int)floorf(y * c->sy + 0.5f);
++}
++
++struct area {
++  int x0, y0, x1, y1;
++};
++
++//! A rectangle in the canvas's pixels, within the clip and the canvas.
++static struct area prv_area(const struct sharp_draw *d, float x, float y, float w, float h) {
++  const struct sharp_canvas *c = d->canvas;
++  return (struct area){
++    MAX(MAX(0, prv_dx(c, d->clip_x)), prv_dx(c, x)),
++    MAX(MAX(0, prv_dy(c, d->clip_y)), prv_dy(c, y)),
++    MIN(MIN(c->W, prv_dx(c, d->clip_x + d->clip_w)), prv_dx(c, x + w)),
++    MIN(MIN(c->H, prv_dy(c, d->clip_y + d->clip_h)), prv_dy(c, y + h)),
++  };
++}
++
 +// --- Between the canvas and the framebuffer ----------------------------------
 +
++//! The canvas's pixels that show framebuffer pixel @p i: those at least three quarters its own.
++static void prv_own(int i, float s, int size, int *from, int *to) {
++  const float a = (float)i * s, b = (float)(i + 1) * s;
++  *from = (int)ceilf(a - 0.25f);
++  *to = (int)floorf(b + 0.25f);
++  if (*to <= *from) {
++    *from = (int)floorf((a + b) / 2);
++    *to = *from + 1;
++  }
++  *from = MAX(0, MIN(size - 1, *from));
++  *to = MAX(*from + 1, MIN(size, *to));
++}
++
 +void sharp_pull(struct sharp_canvas *c) {
-+  const int S = c->s;
 +  if (c->fb_fresh) {
 +    return;
 +  }
-+  const int stride = c->w * S;
++  CGContextFlush(c->cg);
++  int from[c->w], to[c->w];
++  for (int x = 0; x < c->w; x++) {
++    prv_own(x, c->sx, c->W, &from[x], &to[x]);
++  }
 +  for (int y = 0; y < c->h; y++) {
-+    const uint32_t *row = &c->px[y * S * stride];
++    int top, bottom;
++    prv_own(y, c->sy, c->H, &top, &bottom);
 +    uint8_t *out = &c->fb[y * c->w];
 +    for (int x = 0; x < c->w; x++) {
-+      uint32_t rb = 0, g = 0;
-+      for (int j = 0; j < S; j++) {
-+        for (int i = 0; i < S; i++) {
-+          const uint32_t p = row[j * stride + x * S + i];
-+          rb += p & 0xff00ff;
++      uint32_t r = 0, g = 0, b = 0;
++      for (int j = top; j < bottom; j++) {
++        for (int i = from[x]; i < to[x]; i++) {
++          const uint32_t p = c->px[j * c->W + i];
++          r += (p >> 16) & 0xff;
 +          g += (p >> 8) & 0xff;
++          b += p & 0xff;
 +        }
 +      }
-+      out[x] = prv_gcolor((rb >> 16) / (S * S), g / (S * S), (rb & 0xffff) / (S * S));
++      const int n = (bottom - top) * (to[x] - from[x]);
++      out[x] = prv_gcolor(r / n, g / n, b / n);
 +    }
 +  }
 +  memcpy(c->snapshot, c->fb, (size_t)c->w * c->h);
@@ -4556,7 +5845,8 @@ index 000000000..c5ede7c41
 +// --- Enlarging pixel art -----------------------------------------------------
 +
 +// The corner rule of xBR, as the watch app's shader has it: a pixel's corner is cut at 45° where
-+// an edge crosses it. At twice the size, the cut halves the quarter of the pixel it is in.
++// an edge crosses it. Each of the canvas's pixels is the average of four points in it, so that pixel
++// art keeps its pixels even at a scale that isn't whole.
 +
 +static inline int prv_diff(uint32_t a, uint32_t b) {
 +  if (a == b) {
@@ -4584,7 +5874,8 @@ index 000000000..c5ede7c41
 +  return p->px[y * p->w + x];
 +}
 +
-+//! The color of the quarter of pixel (x, y) towards (sx, sy), each -1 or 1.
++//! The color past the cut of the corner of pixel (x, y) towards (sx, sy), each -1 or 1: the
++//! pixel's own if it isn't cut.
 +static uint32_t prv_corner(const struct pixels *p, int x, int y, int sx, int sy) {
 +  const uint32_t e = prv_at(p, x, y);
 +  const uint32_t f = prv_at(p, x + sx, y);
@@ -4611,7 +5902,7 @@ index 000000000..c5ede7c41
 +  if (wd1 >= wd2) {
 +    return e;
 +  }
-+  return prv_half(e, prv_diff(e, f) <= prv_diff(e, h) ? f : h);
++  return prv_diff(e, f) <= prv_diff(e, h) ? f : h;
 +}
 +
 +//! The color of part (i, j) of pixel (x, y), cut in s by s.
@@ -4619,7 +5910,7 @@ index 000000000..c5ede7c41
 +  if (2 * i + 1 == s || 2 * j + 1 == s) {
 +    return prv_at(p, x, y);
 +  }
-+  return prv_corner(p, x, y, 2 * i < s ? -1 : 1, 2 * j < s ? -1 : 1);
++  return prv_half(prv_at(p, x, y), prv_corner(p, x, y, 2 * i < s ? -1 : 1, 2 * j < s ? -1 : 1));
 +}
 +
 +static inline uint32_t prv_over(uint32_t src, uint32_t dst) {
@@ -4636,53 +5927,145 @@ index 000000000..c5ede7c41
 +  return 0xff000000u | (((src & 0xffffff) + rb + g) & 0xffffff);
 +}
 +
-+//! Enlarges pixel (x, y) of @p p onto the s by s pixels at @p out.
-+static inline void prv_enlarge(const struct pixels *p, int x, int y, uint32_t *out, int stride,
-+                               int s) {
-+  for (int j = 0; j < s; j++) {
-+    for (int i = 0; i < s; i++) {
-+      const uint32_t c = prv_part(p, x, y, i, j, s);
-+      out[j * stride + i] = prv_over(c, out[j * stride + i]);
++//! Where a point of a row or column of the canvas is in a picture.
++struct point {
++  int16_t at;    //!< which pixel
++  uint8_t far;   //!< whether in its second half
++  float towards; //!< how far from the middle to the edge, from 0.5 to 1
++};
++static struct point s_columns[MAX_SIZE][4];
++
++static const float s_points_x[4] = {0.625f, 0.875f, 0.375f, 0.125f};
++static const float s_points_y[4] = {0.875f, 0.375f, 0.125f, 0.625f};
++
++static inline struct point prv_point(float v, float low, float high) {
++  v = MAX(low, MIN(high - 0.001f, v));
++  const float whole = floorf(v), part = v - whole;
++  return (struct point){(int16_t)whole, part >= 0.5f, part >= 0.5f ? part : 1 - part};
++}
++
++//! The colors past the cuts of the four corners of each pixel of row y.
++static void prv_corners(const struct pixels *p, int y, uint32_t *out) {
++  for (int x = 0; x < p->w; x++) {
++    for (int k = 0; k < 4; k++) {
++      out[4 * x + k] = prv_corner(p, x, y, (k & 1) ? 1 : -1, (k & 2) ? 1 : -1);
 +    }
 +  }
 +}
 +
-+static uint32_t *s_scratch;
-+static size_t s_scratch_len;
-+
-+static uint32_t *prv_scratch(size_t len) {
-+  if (len > s_scratch_len) {
-+    free(s_scratch);
-+    s_scratch = malloc(len * sizeof(uint32_t));
-+    s_scratch_len = s_scratch != nullptr ? len : 0;
++//! The average of the four points of a pixel of the canvas.
++static inline uint32_t prv_sample(const struct pixels *p, const uint32_t *corners,
++                                  const struct point *px, const struct point *py) {
++  uint32_t c[4];
++  for (int k = 0; k < 4; k++) {
++    const int i = py[k].at * p->w + px[k].at;
++    c[k] = px[k].towards + py[k].towards > 1.5f ? corners[4 * i + 2 * py[k].far + px[k].far]
++                                                : p->px[i];
 +  }
-+  return s_scratch;
++  if (c[0] == c[1] && c[1] == c[2] && c[2] == c[3]) {
++    return c[0];
++  }
++  uint32_t rb = 0x20002, ag = 0x20002;
++  for (int k = 0; k < 4; k++) {
++    rb += c[k] & 0xff00ff;
++    ag += (c[k] >> 8) & 0xff00ff;
++  }
++  return ((rb >> 2) & 0xff00ff) | (((ag >> 2) & 0xff00ff) << 8);
++}
++
++struct scratch {
++  void *data;
++  size_t size;
++};
++static struct scratch s_picture, s_corners, s_before, s_touched;
++
++static void *prv_scratch(struct scratch *s, size_t size) {
++  if (size > s->size) {
++    free(s->data);
++    s->data = malloc(size);
++    s->size = s->data != nullptr ? size : 0;
++  }
++  return s->data;
++}
++
++static bool prv_near_change(const struct sharp_canvas *c, int x, int y) {
++  for (int j = MAX(0, y - 2); j <= MIN(c->h - 1, y + 2); j++) {
++    for (int i = MAX(0, x - 2); i <= MIN(c->w - 1, x + 2); i++) {
++      if (c->fb[j * c->w + i] != c->snapshot[j * c->w + i]) {
++        return true;
++      }
++    }
++  }
++  return false;
 +}
 +
 +void sharp_push(struct sharp_canvas *c) {
-+  const int S = c->s;
 +  const size_t len = (size_t)c->w * c->h;
 +  if (memcmp(c->fb, c->snapshot, len) == 0) {
 +    return;
 +  }
-+  uint32_t *px = prv_scratch(len);
-+  if (px == nullptr) {
++  uint32_t *px = prv_scratch(&s_picture, len * sizeof(uint32_t));
++  uint32_t *before = prv_scratch(&s_before, len * sizeof(uint32_t));
++  uint32_t *corners = prv_scratch(&s_corners, 4 * len * sizeof(uint32_t));
++  uint8_t *touched = prv_scratch(&s_touched, len);
++  if (px == nullptr || before == nullptr || corners == nullptr || touched == nullptr) {
 +    return;
++  }
++  bool row_changed[c->h];
++  for (int y = 0; y < c->h; y++) {
++    row_changed[y] = memcmp(&c->fb[y * c->w], &c->snapshot[y * c->w], c->w) != 0;
 +  }
 +  for (size_t i = 0; i < len; i++) {
 +    px[i] = prv_rgb(c->fb[i]);
++    before[i] = prv_rgb(c->snapshot[i]);
 +  }
-+  const struct pixels p = {px, c->w, c->h};
-+  CGContextFlush(c->cg);
++  const struct pixels p = {px, c->w, c->h}, was = {before, c->w, c->h};
++  memset(touched, 0, len);
 +  for (int y = 0; y < c->h; y++) {
-+    const uint8_t *now = &c->fb[y * c->w];
-+    const uint8_t *before = &c->snapshot[y * c->w];
-+    if (memcmp(now, before, c->w) == 0) {
++    bool near = false;
++    for (int j = MAX(0, y - 2); j <= MIN(c->h - 1, y + 2); j++) {
++      near = near || row_changed[j];
++    }
++    if (!near) {
 +      continue;
 +    }
++    uint32_t *row = &corners[4 * y * c->w];
++    prv_corners(&p, y, row);
 +    for (int x = 0; x < c->w; x++) {
-+      if (now[x] != before[x]) {
-+        prv_enlarge(&p, x, y, &c->px[y * S * c->w * S + x * S], c->w * S, S);
++      const size_t i = (size_t)y * c->w + x;
++      if (c->fb[i] != c->snapshot[i]) {
++        touched[i] = 1;
++      } else if (prv_near_change(c, x, y)) {
++        // Its corners may be cut otherwise now.
++        for (int k = 0; k < 4 && !touched[i]; k++) {
++          touched[i] = row[4 * x + k] !=
++                       prv_corner(&was, x, y, (k & 1) ? 1 : -1, (k & 2) ? 1 : -1);
++        }
++      }
++    }
++  }
++  CGContextFlush(c->cg);
++  for (int i = 0; i < c->W; i++) {
++    for (int k = 0; k < 4; k++) {
++      s_columns[i][k] = prv_point(((float)i + s_points_x[k]) / c->sx, 0, (float)c->w);
++    }
++  }
++  for (int j = 0; j < c->H; j++) {
++    struct point py[4];
++    bool any = false;
++    for (int k = 0; k < 4; k++) {
++      py[k] = prv_point(((float)j + s_points_y[k]) / c->sy, 0, (float)c->h);
++      any = any || memchr(&touched[py[k].at * c->w], 1, c->w) != nullptr;
++    }
++    if (!any) {
++      continue;
++    }
++    for (int i = 0; i < c->W; i++) {
++      const struct point *x = s_columns[i];
++      if (touched[py[0].at * c->w + x[0].at] || touched[py[1].at * c->w + x[1].at] ||
++          touched[py[2].at * c->w + x[2].at] || touched[py[3].at * c->w + x[3].at]) {
++        uint32_t *out = &c->px[j * c->W + i];
++        *out = prv_sample(&p, corners, x, py);
 +      }
 +    }
 +  }
@@ -4692,10 +6075,11 @@ index 000000000..c5ede7c41
 +// --- Canvases ----------------------------------------------------------------
 +
 +static void prv_load(struct sharp_canvas *c) {
-+  const int S = c->s;
-+  for (int y = 0; y < c->h * S; y++) {
-+    for (int x = 0; x < c->w * S; x++) {
-+      c->px[y * c->w * S + x] = prv_rgb(c->fb[(y / S) * c->w + x / S]);
++  CGContextFlush(c->cg);
++  for (int y = 0; y < c->H; y++) {
++    const uint8_t *row = &c->fb[MIN(c->h - 1, (int)((float)y / c->sy)) * c->w];
++    for (int x = 0; x < c->W; x++) {
++      c->px[y * c->W + x] = prv_rgb(row[MIN(c->w - 1, (int)((float)x / c->sx))]);
 +    }
 +  }
 +  memcpy(c->snapshot, c->fb, (size_t)c->w * c->h);
@@ -4704,47 +6088,120 @@ index 000000000..c5ede7c41
 +
 +static void prv_glyphs_forget(void);
 +
-+void sharp_register(bool app, uint8_t *pixels, int width, int height) {
-+  prv_init_colors();
-+  const int slot = app ? 1 : 0;
-+  // An app made for a smaller screen is shown larger.
-+  const int S = width < s_canvas[0].w ? 3 : SHARP_SCALE;
-+  struct sharp_canvas *c = &s_canvas[slot];
-+  if (c->cg == nullptr || c->w != width || c->h != height) {
-+    if (c->cg != nullptr) {
-+      CGContextRelease(c->cg);
-+    }
-+    free(c->px);
-+    free(c->snapshot);
-+    c->w = width;
-+    c->h = height;
-+    c->s = S;
-+    c->px = calloc((size_t)width * height * S * S, sizeof(uint32_t));
-+    c->snapshot = calloc(width, height);
-+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-+    c->cg = CGBitmapContextCreate(c->px, width * S, height * S, 8, (size_t)width * S * 4, space,
-+                                  (CGBitmapInfo)kCGImageAlphaPremultipliedFirst |
-+                                      kCGBitmapByteOrder32Little);
-+    CGColorSpaceRelease(space);
-+    CGContextTranslateCTM(c->cg, 0, height * S);
-+    CGContextScaleCTM(c->cg, S, -S);
-+    CGContextSetInterpolationQuality(c->cg, kCGInterpolationHigh);
++static CGContextRef prv_context(uint32_t *px, int W, int H) {
++  CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
++  CGContextRef cg = CGBitmapContextCreate(px, W, H, 8, (size_t)W * 4, space,
++                                          (CGBitmapInfo)kCGImageAlphaPremultipliedFirst |
++                                              kCGBitmapByteOrder32Little);
++  CGColorSpaceRelease(space);
++  return cg;
++}
++
++static void prv_draw_image(CGContextRef cg, CGImageRef image, CGRect r) {
++  // Images are drawn from the bottom up.
++  CGContextSaveGState(cg);
++  CGContextTranslateCTM(cg, r.origin.x, r.origin.y + r.size.height);
++  CGContextScaleCTM(cg, 1, -1);
++  CGContextDrawImage(cg, CGRectMake(0, 0, r.size.width, r.size.height), image);
++  CGContextRestoreGState(cg);
++}
++
++//! Makes the canvas for a framebuffer of w by h, or gives it another size with its picture kept.
++static void prv_make(struct sharp_canvas *c, int w, int h, int W, int H) {
++  W = MAX(w, MIN(MAX_SIZE, W));
++  H = MAX(h, MIN(MAX_SIZE, H));
++  if (c->cg != nullptr && c->w == w && c->h == h && c->W == W && c->H == H) {
++    return;
 +  }
++  CGImageRef old = c->cg != nullptr && c->w == w && c->h == h
++                       ? CGBitmapContextCreateImage(c->cg)
++                       : nullptr;
++  if (c->cg != nullptr) {
++    CGContextRelease(c->cg);
++  }
++  free(c->px);
++  if (c->w != w || c->h != h || c->snapshot == nullptr) {
++    free(c->snapshot);
++    c->snapshot = calloc(w, h);
++  }
++  c->w = w;
++  c->h = h;
++  c->W = W;
++  c->H = H;
++  c->sx = (float)W / (float)w;
++  c->sy = (float)H / (float)h;
++  c->px = calloc((size_t)W * H, sizeof(uint32_t));
++  c->cg = prv_context(c->px, W, H);
++  CGContextTranslateCTM(c->cg, 0, H);
++  CGContextScaleCTM(c->cg, (CGFloat)W / w, -(CGFloat)H / h);
++  CGContextSetInterpolationQuality(c->cg, kCGInterpolationHigh);
++  if (old != nullptr) {
++    prv_draw_image(c->cg, old, CGRectMake(0, 0, w, h));
++    CGImageRelease(old);
++  }
++}
++
++static void prv_fit(int slot, int w, int h) {
++  struct sharp_canvas *c = &s_canvas[slot], *system = &s_canvas[SYSTEM];
++  if (slot == SYSTEM) {
++    const int W = atomic_load(&s_wanted_w), H = atomic_load(&s_wanted_h);
++    prv_make(c, w, h, W > 0 ? W : 2 * w, H > 0 ? H : 2 * h);
++  } else {
++    // As many pixels as it is shown at, an app made for a smaller screen too.
++    prv_make(c, w, h, prv_dx(system, c->shown_w), prv_dy(system, c->shown_h));
++  }
++}
++
++void sharp_register(bool app, uint8_t *pixels, int width, int height, int shown_w, int shown_h) {
++  prv_init_colors();
++  const int slot = app ? APP : SYSTEM;
++  struct sharp_canvas *c = &s_canvas[slot];
++  c->shown_w = shown_w;
++  c->shown_h = shown_h;
++  prv_fit(slot, width, height);
 +  c->fb = pixels;
 +  prv_load(c);
-+  s_canvases = MAX(s_canvases, slot + 1);
-+  if (slot == 1) {
++  if (app) {
 +    // Another app's fonts may have the same numbers.
 +    prv_glyphs_forget();
 +  }
 +}
 +
++struct sharp_canvas *sharp_open(uint8_t *pixels, int width, int height, int W, int H) {
++  if (!s_on) {
++    return nullptr;
++  }
++  prv_init_colors();
++  struct sharp_canvas *c = &s_canvas[PICTURE];
++  prv_make(c, width, height, W, H);
++  c->fb = pixels;
++  prv_load(c);
++  return c;
++}
++
++void sharp_close(struct sharp_canvas *c) {
++  CGContextFlush(c->cg);
++  c->fb = nullptr;
++}
++
++const uint32_t *sharp_picture(void) {
++  return s_canvas[PICTURE].px;
++}
++
 +void sharp_update_setting(void) {
++  for (int i = SYSTEM; i <= APP; i++) {
++    if (s_canvas[i].fb != nullptr) {
++      prv_fit(i, s_canvas[i].w, s_canvas[i].h);
++    }
++  }
 +  const bool wanted = atomic_load(&s_wanted);
 +  if (wanted == s_on) {
 +    return;
 +  }
-+  for (int i = 0; i < s_canvases; i++) {
++  for (int i = SYSTEM; i <= APP; i++) {
++    if (s_canvas[i].fb == nullptr) {
++      continue;
++    }
 +    if (wanted) {
 +      prv_load(&s_canvas[i]);
 +    } else {
@@ -4762,16 +6219,15 @@ index 000000000..c5ede7c41
 +static bool s_shown_valid;
 +
 +void sharp_present(struct sharp_canvas *c) {
-+  const int S = c != nullptr ? c->s : 1;
 +  pthread_mutex_lock(&s_shown_lock);
 +  s_shown_valid = c != nullptr;
 +  if (c != nullptr) {
-+    const size_t size = (size_t)c->w * c->h * S * S * sizeof(uint32_t);
-+    if (s_shown_w != c->w * S || s_shown_h != c->h * S) {
++    const size_t size = (size_t)c->W * c->H * sizeof(uint32_t);
++    if (s_shown_w != c->W || s_shown_h != c->H) {
 +      free(s_shown);
 +      s_shown = malloc(size);
-+      s_shown_w = c->w * S;
-+      s_shown_h = c->h * S;
++      s_shown_w = c->W;
++      s_shown_h = c->H;
 +    }
 +    CGContextFlush(c->cg);
 +    memcpy(s_shown, c->px, size);
@@ -4783,20 +6239,30 @@ index 000000000..c5ede7c41
 +  atomic_store(&s_wanted, wanted);
 +}
 +
-+int pbl_embed_sharp_scale(void) {
-+  return SHARP_SCALE;
++void sharp_set_size(int width, int height) {
++  atomic_store(&s_wanted_w, width);
++  atomic_store(&s_wanted_h, height);
++}
++
++bool pbl_embed_sharp_size(int *width, int *height) {
++  pthread_mutex_lock(&s_shown_lock);
++  const bool valid = s_shown_valid;
++  *width = s_shown_w;
++  *height = s_shown_h;
++  pthread_mutex_unlock(&s_shown_lock);
++  return valid;
 +}
 +
 +uint32_t pbl_embed_sunlight(uint32_t rgb);
 +
-+bool pbl_embed_sharp_copy(uint32_t *dst, size_t stride, bool sunlight) {
++bool pbl_embed_sharp_copy(uint32_t *dst, int width, int height, bool sunlight) {
 +  pthread_mutex_lock(&s_shown_lock);
-+  const bool valid = s_shown_valid;
++  const bool valid = s_shown_valid && width == s_shown_w && height == s_shown_h;
 +  if (valid) {
 +    uint32_t last = 0, last_out = 0;
 +    bool any = false;
 +    for (int y = 0; y < s_shown_h; y++) {
-+      uint32_t *row = (uint32_t *)((uint8_t *)dst + (size_t)y * stride);
++      uint32_t *row = &dst[(size_t)y * width];
 +      const uint32_t *src = &s_shown[(size_t)y * s_shown_w];
 +      if (!sunlight) {
 +        memcpy(row, src, (size_t)s_shown_w * sizeof(uint32_t));
@@ -4818,17 +6284,24 @@ index 000000000..c5ede7c41
 +
 +// --- Drawing -----------------------------------------------------------------
 +
++static CGRect prv_rect(const struct sharp_canvas *c, struct area a) {
++  const CGFloat sx = (CGFloat)c->W / c->w, sy = (CGFloat)c->H / c->h;
++  return CGRectMake(a.x0 / sx, a.y0 / sy, (a.x1 - a.x0) / sx, (a.y1 - a.y0) / sy);
++}
++
 +static bool prv_begin(const struct sharp_draw *d) {
-+  if (d->clip_w <= 0 || d->clip_h <= 0) {
++  struct sharp_canvas *c = d->canvas;
++  const struct area clip = prv_area(d, 0, 0, c->w, c->h);
++  if (clip.x1 <= clip.x0 || clip.y1 <= clip.y0) {
 +    return false;
 +  }
-+  d->canvas->fb_fresh = false;
-+  CGContextRef cg = d->canvas->cg;
++  c->fb_fresh = false;
++  CGContextRef cg = c->cg;
 +  CGContextSaveGState(cg);
-+  CGContextClipToRect(cg, CGRectMake(d->clip_x, d->clip_y, d->clip_w, d->clip_h));
-+  const uint32_t c = prv_rgb(d->color);
-+  const CGFloat r = ((c >> 16) & 0xff) / 255.0, g = ((c >> 8) & 0xff) / 255.0,
-+                b = (c & 0xff) / 255.0;
++  CGContextClipToRect(cg, prv_rect(c, clip));
++  const uint32_t rgb = prv_rgb(d->color);
++  const CGFloat r = ((rgb >> 16) & 0xff) / 255.0, g = ((rgb >> 8) & 0xff) / 255.0,
++                b = (rgb & 0xff) / 255.0;
 +  const CGFloat a = (d->color >> 6) / 3.0;
 +  CGContextSetRGBFillColor(cg, r, g, b, a);
 +  CGContextSetRGBStrokeColor(cg, r, g, b, a);
@@ -4837,15 +6310,6 @@ index 000000000..c5ede7c41
 +
 +static void prv_end(const struct sharp_draw *d) {
 +  CGContextRestoreGState(d->canvas->cg);
-+}
-+
-+static void prv_draw_image(CGContextRef cg, CGImageRef image, CGRect r) {
-+  // Images are drawn from the bottom up.
-+  CGContextSaveGState(cg);
-+  CGContextTranslateCTM(cg, r.origin.x, r.origin.y + r.size.height);
-+  CGContextScaleCTM(cg, 1, -1);
-+  CGContextDrawImage(cg, CGRectMake(0, 0, r.size.width, r.size.height), image);
-+  CGContextRestoreGState(cg);
 +}
 +
 +//! Fills the current path.
@@ -4882,36 +6346,57 @@ index 000000000..c5ede7c41
 +  }
 +}
 +
++void sharp_fill_area(const struct sharp_draw *d, float x, float y, float w, float h) {
++  if (w > 0 && h > 0 && prv_begin(d)) {
++    CGContextAddRect(d->canvas->cg, CGRectMake(x, y, w, h));
++    prv_fill(d, false);
++    prv_end(d);
++  }
++}
++
++//! The end of a side on the canvas. One a single pixel wide is always at least as wide as the
++//! next, so that lines look alike.
++static float prv_end_of(float from, float size, float scale) {
++  const float a = floorf(from * scale + 0.5f), b = floorf((from + size) * scale + 0.5f);
++  return size == 1 ? MAX(b, a + floorf(scale + 0.5f)) : b;
++}
++
 +void sharp_fill_rect(const struct sharp_draw *d, float x, float y, float w, float h) {
-+  const int S = d->canvas->s;
-+  const float x0 = MAX(x, (float)d->clip_x), y0 = MAX(y, (float)d->clip_y);
-+  const float x1 = MIN(x + w, (float)(d->clip_x + d->clip_w));
-+  const float y1 = MIN(y + h, (float)(d->clip_y + d->clip_h));
-+  if (x1 <= x0 || y1 <= y0) {
++  struct sharp_canvas *c = d->canvas;
++  if (w <= 0 || h <= 0) {
 +    return;
 +  }
-+  const bool whole = floorf(x0 * S) == x0 * S && floorf(y0 * S) == y0 * S &&
-+                     floorf(x1 * S) == x1 * S && floorf(y1 * S) == y1 * S;
-+  if (whole && d->source == nullptr && (d->color >> 6) == 3) {
-+    struct sharp_canvas *c = d->canvas;
++  struct area a = prv_area(d, 0, 0, c->w, c->h);
++  a.x0 = MAX(a.x0, prv_dx(c, x));
++  a.y0 = MAX(a.y0, prv_dy(c, y));
++  a.x1 = MIN(a.x1, (int)prv_end_of(x, w, c->sx));
++  a.y1 = MIN(a.y1, (int)prv_end_of(y, h, c->sy));
++  if (a.x1 <= a.x0 || a.y1 <= a.y0) {
++    return;
++  }
++  if (d->source == nullptr && (d->color >> 6) == 3) {
 +    c->fb_fresh = false;
 +    CGContextFlush(c->cg);
-+    const int left = MAX(0, (int)(x0 * S)), right = MIN(c->w * S, (int)(x1 * S));
-+    const int top = MAX(0, (int)(y0 * S)), bottom = MIN(c->h * S, (int)(y1 * S));
 +    const uint32_t color = prv_rgb(d->color);
-+    for (int j = top; j < bottom; j++) {
-+      uint32_t *row = &c->px[j * c->w * S];
-+      for (int i = left; i < right; i++) {
++    for (int j = a.y0; j < a.y1; j++) {
++      uint32_t *row = &c->px[j * c->W];
++      for (int i = a.x0; i < a.x1; i++) {
 +        row[i] = color;
 +      }
 +    }
 +    return;
 +  }
 +  if (prv_begin(d)) {
-+    CGContextAddRect(d->canvas->cg, CGRectMake(x0, y0, x1 - x0, y1 - y0));
++    CGContextAddRect(c->cg, prv_rect(c, a));
 +    prv_fill(d, false);
 +    prv_end(d);
 +  }
++}
++
++//! A rectangle with its edges on the canvas's pixels.
++static CGRect prv_snapped(const struct sharp_canvas *c, float x, float y, float w, float h) {
++  return prv_rect(c, (struct area){prv_dx(c, x), prv_dy(c, y), (int)prv_end_of(x, w, c->sx),
++                                   (int)prv_end_of(y, h, c->sy)});
 +}
 +
 +static void prv_round_rect(CGContextRef cg, CGRect r, CGFloat radius, int corners) {
@@ -4928,7 +6413,8 @@ index 000000000..c5ede7c41
 +void sharp_fill_round_rect(const struct sharp_draw *d, float x, float y, float w, float h,
 +                           float radius, int corners) {
 +  if (w > 0 && h > 0 && prv_begin(d)) {
-+    prv_round_rect(d->canvas->cg, CGRectMake(x, y, w, h), radius, corners);
++    const CGRect r = prv_snapped(d->canvas, x, y, w, h);
++    prv_round_rect(d->canvas->cg, r, MIN(radius, MIN(r.size.width, r.size.height) / 2), corners);
 +    prv_fill(d, false);
 +    prv_end(d);
 +  }
@@ -4937,8 +6423,15 @@ index 000000000..c5ede7c41
 +void sharp_stroke_round_rect(const struct sharp_draw *d, float x, float y, float w, float h,
 +                             float radius, float width) {
 +  if (w > 0 && h > 0 && prv_begin(d)) {
-+    prv_round_rect(d->canvas->cg, CGRectMake(x, y, w, h), MIN(radius, MIN(w, h) / 2), 15);
-+    CGContextSetLineWidth(d->canvas->cg, width);
++    // Its outer edge and its width are whole pixels of the canvas.
++    const CGFloat sx = (CGFloat)d->canvas->W / d->canvas->w;
++    const CGFloat line = MAX(1, round(width * sx)) / sx;
++    const CGRect outer =
++        prv_snapped(d->canvas, x - width / 2, y - width / 2, w + width, h + width);
++    const CGRect r = CGRectInset(outer, line / 2, line / 2);
++    prv_round_rect(d->canvas->cg, r,
++                   MAX(0, MIN(radius, MIN(r.size.width, r.size.height) / 2)), 15);
++    CGContextSetLineWidth(d->canvas->cg, line);
 +    CGContextSetLineJoin(d->canvas->cg, kCGLineJoinRound);
 +    prv_stroke(d);
 +    prv_end(d);
@@ -5057,18 +6550,14 @@ index 000000000..c5ede7c41
 +  prv_end(d);
 +}
 +
-+void sharp_invert(const struct sharp_draw *d, int x, int y, int w, int h) {
-+  const int S = d->canvas->s;
++void sharp_invert(const struct sharp_draw *d, float x, float y, float w, float h) {
 +  struct sharp_canvas *c = d->canvas;
-+  const int left = MAX(MAX(0, d->clip_x), x) * S;
-+  const int right = MIN(MIN(c->w, d->clip_x + d->clip_w), x + w) * S;
-+  const int top = MAX(MAX(0, d->clip_y), y) * S;
-+  const int bottom = MIN(MIN(c->h, d->clip_y + d->clip_h), y + h) * S;
++  const struct area a = prv_area(d, x, y, w, h);
 +  CGContextFlush(c->cg);
 +  c->fb_fresh = false;
-+  for (int j = top; j < bottom; j++) {
-+    for (int i = left; i < right; i++) {
-+      c->px[j * c->w * S + i] ^= 0xffffff;
++  for (int j = a.y0; j < a.y1; j++) {
++    for (int i = a.x0; i < a.x1; i++) {
++      c->px[j * c->W + i] ^= 0xffffff;
 +    }
 +  }
 +}
@@ -5077,7 +6566,7 @@ index 000000000..c5ede7c41
 +
 +//! GColor8 pixels as premultiplied BGRA, in the scratch buffer.
 +static uint32_t *prv_decode(const uint8_t *pixels, int stride, int w, int h, bool opaque) {
-+  uint32_t *px = prv_scratch((size_t)w * h);
++  uint32_t *px = prv_scratch(&s_picture, (size_t)w * h * sizeof(uint32_t));
 +  if (px == nullptr) {
 +    return nullptr;
 +  }
@@ -5098,30 +6587,49 @@ index 000000000..c5ede7c41
 +  return px;
 +}
 +
-+void sharp_blit(const struct sharp_draw *d, const uint8_t *pixels, int stride, int w, int h, int x,
-+                int y, bool opaque) {
-+  const int S = d->canvas->s;
++void sharp_blit(const struct sharp_draw *d, const uint8_t *pixels, int stride, int w, int h,
++                float x, float y, bool opaque) {
++  struct sharp_canvas *c = d->canvas;
++  const struct area a = prv_area(d, x, y, w, h);
 +  const uint32_t *px = prv_decode(pixels, stride, w, h, opaque);
-+  if (px == nullptr) {
++  uint32_t *corners = prv_scratch(&s_corners, (size_t)w * h * 4 * sizeof(uint32_t));
++  if (px == nullptr || corners == nullptr || a.x1 <= a.x0 || a.y1 <= a.y0) {
 +    return;
 +  }
-+  struct sharp_canvas *c = d->canvas;
 +  const struct pixels p = {px, w, h};
-+  const int left = MAX(MAX(0, d->clip_x), x), right = MIN(MIN(c->w, d->clip_x + d->clip_w), x + w);
-+  const int top = MAX(MAX(0, d->clip_y), y), bottom = MIN(MIN(c->h, d->clip_y + d->clip_h), y + h);
++  // Nothing outside the clip shows in a pixel at its edge.
++  const float left = MAX(0, d->clip_x - x), right = MIN((float)w, d->clip_x + d->clip_w - x);
++  const float top = MAX(0, d->clip_y - y), bottom = MIN((float)h, d->clip_y + d->clip_h - y);
++  for (int i = a.x0; i < a.x1; i++) {
++    for (int k = 0; k < 4; k++) {
++      s_columns[i][k] = prv_point(((float)i + s_points_x[k]) / c->sx - x, left, right);
++    }
++  }
 +  CGContextFlush(c->cg);
 +  c->fb_fresh = false;
-+  for (int j = top; j < bottom; j++) {
-+    for (int i = left; i < right; i++) {
-+      prv_enlarge(&p, i - x, j - y, &c->px[j * S * c->w * S + i * S], c->w * S, S);
++  int made = -1; // the last row whose corners are made
++  for (int j = a.y0; j < a.y1; j++) {
++    struct point py[4];
++    int last = 0;
++    for (int k = 0; k < 4; k++) {
++      py[k] = prv_point(((float)j + s_points_y[k]) / c->sy - y, top, bottom);
++      last = MAX(last, py[k].at);
++    }
++    for (int row = MAX(made + 1, (int)top); row <= last; row++) {
++      prv_corners(&p, row, &corners[4 * row * w]);
++      made = row;
++    }
++    uint32_t *out = &c->px[j * c->W];
++    for (int i = a.x0; i < a.x1; i++) {
++      out[i] = prv_over(prv_sample(&p, corners, s_columns[i], py), out[i]);
 +    }
 +  }
 +}
 +
 +void sharp_blit_rotated(const struct sharp_draw *d, const uint8_t *pixels, int stride, int w, int h,
 +                        float px, float py, float x, float y, float angle, bool opaque) {
-+  const int S = d->canvas->s;
-+  // Enlarged as an upright bitmap is, then turned.
++  const int S = 2;
++  // Enlarged by the same rule as an upright bitmap, then turned.
 +  if (w <= 0 || h <= 0 || prv_decode(pixels, stride, w, h, opaque) == nullptr) {
 +    return;
 +  }
@@ -5129,7 +6637,7 @@ index 000000000..c5ede7c41
 +  if (big == nullptr) {
 +    return;
 +  }
-+  const struct pixels p = {s_scratch, w, h};
++  const struct pixels p = {s_picture.data, w, h};
 +  for (int j = 0; j < h; j++) {
 +    for (int i = 0; i < w; i++) {
 +      for (int k = 0; k < S * S; k++) {
@@ -5138,11 +6646,7 @@ index 000000000..c5ede7c41
 +      }
 +    }
 +  }
-+  CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-+  CGContextRef from = CGBitmapContextCreate(big, w * S, h * S, 8, (size_t)w * S * 4, space,
-+                                            (CGBitmapInfo)kCGImageAlphaPremultipliedFirst |
-+                                                kCGBitmapByteOrder32Little);
-+  CGColorSpaceRelease(space);
++  CGContextRef from = prv_context(big, w * S, h * S);
 +  CGImageRef image = CGBitmapContextCreateImage(from);
 +  CGContextRelease(from);
 +  free(big);
@@ -5158,52 +6662,132 @@ index 000000000..c5ede7c41
 +
 +// --- Between canvases --------------------------------------------------------
 +
-+void sharp_copy(struct sharp_canvas *to, int x, int y, struct sharp_canvas *from, int from_x,
-+                int from_y, int w, int h) {
-+  const int S = to->s;
-+  const int skip_x = MAX(0, MAX(-x, -from_x)), skip_y = MAX(0, MAX(-y, -from_y));
-+  x += skip_x;
-+  from_x += skip_x;
-+  y += skip_y;
-+  from_y += skip_y;
-+  w = MIN(w - skip_x, MIN(to->w - x, from->w - from_x));
-+  h = MIN(h - skip_y, MIN(to->h - y, from->h - from_y));
-+  if (w <= 0 || h <= 0 || from->s != to->s) {
++void sharp_copy(struct sharp_canvas *to, float x, float y, struct sharp_canvas *from,
++                float from_x, float from_y, float w, float h) {
++  if (from->W != to->W || from->H != to->H || from->w != to->w) {
++    return;
++  }
++  int left = prv_dx(to, x), top = prv_dy(to, y);
++  int right = MIN(to->W, prv_dx(to, x + w)), bottom = MIN(to->H, prv_dy(to, y + h));
++  // The same number of pixels from there; rounding may have put its end one past the last.
++  int src_x = MIN(prv_dx(from, from_x), from->W - (right - left));
++  int src_y = MIN(prv_dy(from, from_y), from->H - (bottom - top));
++  const int skip_x = MAX(0, MAX(-left, -src_x)), skip_y = MAX(0, MAX(-top, -src_y));
++  left += skip_x;
++  src_x += skip_x;
++  top += skip_y;
++  src_y += skip_y;
++  if (right <= left || bottom <= top) {
 +    return;
 +  }
 +  CGContextFlush(from->cg);
 +  CGContextFlush(to->cg);
 +  to->fb_fresh = false;
-+  const bool up = to == from && y > from_y;
-+  for (int k = 0; k < h * S; k++) {
-+    const int j = up ? h * S - 1 - k : k;
-+    memmove(&to->px[(y * S + j) * to->w * S + x * S],
-+            &from->px[(from_y * S + j) * from->w * S + from_x * S],
-+            (size_t)w * S * sizeof(uint32_t));
++  const int rows = bottom - top;
++  const bool up = to == from && top > src_y;
++  for (int k = 0; k < rows; k++) {
++    const int j = up ? rows - 1 - k : k;
++    memmove(&to->px[(top + j) * to->W + left], &from->px[(src_y + j) * from->W + src_x],
++            (size_t)(right - left) * sizeof(uint32_t));
++  }
++}
++
++//! Copies a picture of W by H, its corner at (left, top), into an area. Outside of it, its edges
++//! go on.
++static void prv_place(struct sharp_canvas *to, struct area a, const uint32_t *px, int W, int H,
++                      int left, int top) {
++  CGContextFlush(to->cg);
++  to->fb_fresh = false;
++  for (int j = a.y0; j < a.y1; j++) {
++    const uint32_t *src = &px[MAX(0, MIN(H - 1, j - top)) * W];
++    uint32_t *out = &to->px[j * to->W];
++    const int from = MAX(a.x0, MIN(a.x1, left)), until = MIN(a.x1, MAX(from, left + W));
++    for (int i = a.x0; i < from; i++) {
++      out[i] = src[0];
++    }
++    if (until > from) {
++      memcpy(&out[from], &src[from - left], (size_t)(until - from) * sizeof(uint32_t));
++    }
++    for (int i = until; i < a.x1; i++) {
++      out[i] = src[W - 1];
++    }
 +  }
 +}
 +
 +void sharp_draw_canvas(const struct sharp_draw *d, struct sharp_canvas *from, float x, float y,
 +                       float w, float h) {
-+  if (w > 0 && h > 0 && prv_begin(d)) {
++  if (w <= 0 || h <= 0) {
++    return;
++  }
++  struct sharp_canvas *c = d->canvas;
++  const int left = prv_dx(c, x), top = prv_dy(c, y);
++  if (abs(prv_dx(c, x + w) - left - from->W) <= 1 && abs(prv_dy(c, y + h) - top - from->H) <= 1) {
++    CGContextFlush(from->cg);
++    prv_place(c, prv_area(d, x, y, w, h), from->px, from->W, from->H, left, top);
++    return;
++  }
++  if (prv_begin(d)) {
 +    CGImageRef image = CGBitmapContextCreateImage(from->cg);
-+    prv_draw_image(d->canvas->cg, image, CGRectMake(x, y, w, h));
++    prv_draw_image(c->cg, image, prv_snapped(c, x, y, w, h));
 +    CGImageRelease(image);
 +    prv_end(d);
 +  }
 +}
 +
++static struct {
++  uint32_t *px;
++  int W, H;
++} s_kept[SHARP_KEPT];
++
++void sharp_keep(struct sharp_canvas *c, int which) {
++  if (s_kept[which].W != c->W || s_kept[which].H != c->H) {
++    free(s_kept[which].px);
++    s_kept[which].px = malloc((size_t)c->W * c->H * sizeof(uint32_t));
++    s_kept[which].W = c->W;
++    s_kept[which].H = c->H;
++  }
++  CGContextFlush(c->cg);
++  memcpy(s_kept[which].px, c->px, (size_t)c->W * c->H * sizeof(uint32_t));
++}
++
++void sharp_draw_kept(const struct sharp_draw *d, int which, float x, float y) {
++  struct sharp_canvas *c = d->canvas;
++  // Its size changes only if the host's screen does.
++  if (s_kept[which].W != c->W || s_kept[which].H != c->H) {
++    return;
++  }
++  prv_place(c, prv_area(d, 0, 0, c->w, c->h), s_kept[which].px, c->W, c->H, prv_dx(c, x),
++            prv_dy(c, y));
++}
++
++void sharp_smear(struct sharp_canvas *c, float x, bool left) {
++  const int edge = MAX(0, MIN(c->W, prv_dx(c, x)));
++  const int from = left ? 0 : edge, to = left ? edge : c->W;
++  if (to <= from || (left ? edge >= c->W : edge <= 0)) {
++    return;
++  }
++  CGContextFlush(c->cg);
++  c->fb_fresh = false;
++  for (int j = 0; j < c->H; j++) {
++    uint32_t *row = &c->px[j * c->W];
++    const uint32_t color = row[left ? edge : edge - 1];
++    for (int i = from; i < to; i++) {
++      row[i] = color;
++    }
++  }
++}
++
 +void sharp_move_x(struct sharp_canvas *c, int x, int y, int w, int h, int dx, bool patch) {
-+  const int S = c->s;
-+  const int x0 = MAX(0, x), x1 = MIN(c->w, x + w), y0 = MAX(0, y), y1 = MIN(c->h, y + h);
-+  const int width = (x1 - x0) * S, shift = MIN(abs(dx) * S, width);
++  const int x0 = MAX(0, prv_dx(c, x)), x1 = MIN(c->W, prv_dx(c, x + w));
++  const int y0 = MAX(0, prv_dy(c, y)), y1 = MIN(c->H, prv_dy(c, y + h));
++  const int width = x1 - x0, shift = MIN(prv_dx(c, abs(dx)), width);
 +  if (width <= 0) {
 +    return;
 +  }
 +  CGContextFlush(c->cg);
 +  c->fb_fresh = false;
-+  for (int j = y0 * S; j < y1 * S; j++) {
-+    uint32_t *row = &c->px[j * c->w * S + x0 * S];
++  for (int j = y0; j < y1; j++) {
++    uint32_t *row = &c->px[j * c->W + x0];
 +    const uint32_t edge = dx < 0 ? row[width - 1] : row[0];
 +    uint32_t *gap = dx < 0 ? &row[width - shift] : row;
 +    memmove(dx < 0 ? row : &row[shift], dx < 0 ? &row[shift] : row,
@@ -5402,9 +6986,12 @@ index 000000000..c5ede7c41
 +  }
 +  if (prv_begin(d)) {
 +    CGContextRef cg = d->canvas->cg;
-+    CGContextTranslateCTM(cg, g->x, g->y);
++    // Each line of text is on whole pixels of the canvas, so that its letters look alike.
++    const struct sharp_canvas *c = d->canvas;
++    const CGFloat y = (CGFloat)prv_dy(c, g->line_y) * c->h / c->H + g->y;
++    CGContextTranslateCTM(cg, g->x, y);
 +    CGContextAddPath(cg, prv_traced(g));
-+    CGContextTranslateCTM(cg, -g->x, -g->y);
++    CGContextTranslateCTM(cg, -g->x, -y);
 +    prv_fill(d, false);
 +    prv_end(d);
 +  }
@@ -5440,35 +7027,33 @@ index 000000000..c5ede7c41
 +}
 diff --git a/soc/native/posix/embed/sharp.h b/soc/native/posix/embed/sharp.h
 new file mode 100644
-index 000000000..0ef8ce701
+index 000000000..36b1a2309
 --- /dev/null
 +++ b/soc/native/posix/embed/sharp.h
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,117 @@
 +/* SPDX-License-Identifier: Apache-2.0 */
 +
 +#pragma once
 +
-+// The sharp canvas: each framebuffer of the firmware has one, SHARP_SCALE times its size (more
-+// for an app made for a smaller screen) and in full color. The graphics functions draw on it, once, with CoreGraphics. The framebuffer's own
-+// 8-bit pixels are only made when something asks for them (sharp_pull), and what it changed in
-+// them is copied back enlarged (sharp_push).
++// The sharp canvas: each framebuffer of the firmware has one, with as many pixels as the host
++// shows it at and in full color. The graphics functions draw on it, once, with CoreGraphics. The
++// framebuffer's own 8-bit pixels are only made when something asks for them (sharp_pull), and
++// what it changed in them is copied back enlarged (sharp_push).
 +//
 +// Coordinates are framebuffer pixels, from the top left corner of the top left pixel: the middle
-+// of pixel (x, y) is (x + 0.5, y + 0.5). Colors are GColor8 bytes. Called by the firmware's
-+// tasks, one at a time.
++// of pixel (x, y) is (x + 0.5, y + 0.5). They may be between pixels, for things that move. Colors
++// are GColor8 bytes. Called by the firmware's tasks, one at a time.
 +
 +#include <stdbool.h>
 +#include <stddef.h>
 +#include <stdint.h>
-+
-+#define SHARP_SCALE 2
 +
 +struct sharp_canvas;
 +
 +//! What a drawing function draws on and with.
 +struct sharp_draw {
 +  struct sharp_canvas *canvas;
-+  int clip_x, clip_y, clip_w, clip_h;
++  float clip_x, clip_y, clip_w, clip_h;
 +  uint8_t color;
 +  //! Not null: draws this canvas's picture instead of the color.
 +  struct sharp_canvas *source;
@@ -5479,12 +7064,21 @@ index 000000000..0ef8ce701
 +struct sharp_canvas *sharp_find(const void *pixels);
 +
 +//! A framebuffer came into use: the system's, or that of an app, in place of the last one's.
-+void sharp_register(bool app, uint8_t *pixels, int width, int height);
++//! @p shown_w and @p shown_h: the size it is shown at, in the system framebuffer's pixels.
++void sharp_register(bool app, uint8_t *pixels, int width, int height, int shown_w, int shown_h);
++
++//! A canvas of W by H for a bitmap of the caller's own, one at a time; null if they're off.
++struct sharp_canvas *sharp_open(uint8_t *pixels, int width, int height, int W, int H);
++//! Done with it. Its picture, BGRA, is there until the next one's opened.
++void sharp_close(struct sharp_canvas *c);
++const uint32_t *sharp_picture(void);
 +
 +//! The setting. From any thread.
 +void sharp_set_wanted(bool wanted);
++//! The size to draw the screen at, in the host's pixels. From any thread.
++void sharp_set_size(int width, int height);
 +
-+//! Applies a change of the setting. On the main task, while no app draws.
++//! Applies a change of either. On the main task, while no app draws.
 +void sharp_update_setting(void);
 +
 +//! Shows the canvas on the host's screen.
@@ -5495,7 +7089,10 @@ index 000000000..0ef8ce701
 +//! Brings the canvas up to date with pixels written since the last sharp_pull.
 +void sharp_push(struct sharp_canvas *c);
 +
++//! Its edges are on whole pixels of the canvas.
 +void sharp_fill_rect(const struct sharp_draw *d, float x, float y, float w, float h);
++//! As it is, with soft edges between them.
++void sharp_fill_area(const struct sharp_draw *d, float x, float y, float w, float h);
 +//! Corners: 1 top left, 2 top right, 4 bottom left, 8 bottom right, as GCornerMask.
 +void sharp_fill_round_rect(const struct sharp_draw *d, float x, float y, float w, float h,
 +                           float radius, int corners);
@@ -5512,21 +7109,28 @@ index 000000000..0ef8ce701
 +//! The part of a ring in the middle of its width, with round ends.
 +void sharp_stroke_arc(const struct sharp_draw *d, float cx, float cy, float radius, float width,
 +                      float from, float to);
-+void sharp_invert(const struct sharp_draw *d, int x, int y, int w, int h);
++void sharp_invert(const struct sharp_draw *d, float x, float y, float w, float h);
 +
 +//! Draws GColor8 pixels at (@p x, @p y), smoothed; @p opaque ignores their alpha.
-+void sharp_blit(const struct sharp_draw *d, const uint8_t *pixels, int stride, int w, int h, int x,
-+                int y, bool opaque);
++void sharp_blit(const struct sharp_draw *d, const uint8_t *pixels, int stride, int w, int h,
++                float x, float y, bool opaque);
 +//! Draws GColor8 pixels turned by @p angle of a turn, their (@p px, @p py) at (@p x, @p y).
 +void sharp_blit_rotated(const struct sharp_draw *d, const uint8_t *pixels, int stride, int w, int h,
 +                        float px, float py, float x, float y, float angle, bool opaque);
 +
 +//! Copies a rectangle between canvases, or within one.
-+void sharp_copy(struct sharp_canvas *to, int x, int y, struct sharp_canvas *from, int from_x,
-+                int from_y, int w, int h);
++void sharp_copy(struct sharp_canvas *to, float x, float y, struct sharp_canvas *from,
++                float from_x, float from_y, float w, float h);
 +//! Draws the whole of @p from in a rectangle, scaled.
 +void sharp_draw_canvas(const struct sharp_draw *d, struct sharp_canvas *from, float x, float y,
 +                       float w, float h);
++#define SHARP_KEPT 2
++//! Keeps a canvas's picture, to draw it moved while the canvas itself is drawn over.
++void sharp_keep(struct sharp_canvas *c, int which);
++//! Draws a kept picture with its corner at (x, y), its edges going on around it.
++void sharp_draw_kept(const struct sharp_draw *d, int which, float x, float y);
++//! Fills what's left or right of @p x with the column of pixels there.
++void sharp_smear(struct sharp_canvas *c, float x, bool left);
 +//! Moves a rectangle's content sideways, filling what it leaves with its edge's column.
 +void sharp_move_x(struct sharp_canvas *c, int x, int y, int w, int h, int dx, bool patch);
 +
@@ -5536,7 +7140,8 @@ index 000000000..0ef8ce701
 +  uint32_t resource;  //!< resource,
 +  uint32_t offset;    //!< and where the glyph is in it: together, which glyph it is
 +  const uint8_t *bits;
-+  int x, y, w, h;
++  float x, line_y; //!< its left edge, and the top of its line
++  int y, w, h;     //!< from there
 +};
 +//! Draws the glyph's outline, traced from its pixels.
 +void sharp_draw_glyph(const struct sharp_draw *d, const struct sharp_glyph *g);

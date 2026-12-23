@@ -257,7 +257,9 @@ final class CompanionReceiver: NSObject {
         case CompanionKeys.touch:
             guard let x = message[CompanionKeys.x] as? Double, let y = message[CompanionKeys.y] as? Double,
                   let pressed = message[CompanionKeys.pressed] as? Bool else { return ["ok": false] }
-            PebbleEngine.shared.touch(pressed: pressed, at: CGPoint(x: x, y: y))
+            // From 0 to 1 across and down the screen.
+            let size = PebbleEngine.shared.displaySize
+            PebbleEngine.shared.touch(pressed: pressed, at: CGPoint(x: x * size.width, y: y * size.height))
             return ["ok": true]
         case CompanionKeys.devRelay:
             setDeveloperRelay(message[CompanionKeys.on] as? Bool ?? false)
