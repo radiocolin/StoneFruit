@@ -141,6 +141,7 @@
 		E994A23DF6D0FEA279231C2A /* ReadmeScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC1348D75A58C1F853513C99 /* ReadmeScreenshotTests.swift */; };
 		E9E7924E0C8A03828BB7C9D8 /* WatchRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6D580DA759AD9408EDB38A5 /* WatchRootView.swift */; };
 		EAB0317D9F7FDB788F10018F /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000c.png in Resources */ = {isa = PBXBuildFile; fileRef = EFAA5B404483095313907A4C /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000c.png */; };
+		65B3204273FB71AC7493426B /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000d.png in Resources */ = {isa = PBXBuildFile; fileRef = 65997533B8561D0B291AB878 /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000d.png */; };
 		EB2CFD146DAAAA468E17285E /* TimelineWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C707436A63DBDBA94D2C62D /* TimelineWatcher.swift */; };
 		ECEC271B90FF6E687A414B79 /* Gale.pbw in Resources */ = {isa = PBXBuildFile; fileRef = AD5857085E04FADEEF544855 /* Gale.pbw */; };
 		ED60A643190EA9E4EC2D0CBC /* PKJSBootstrap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92951CA0F96FC540F26B6D57 /* PKJSBootstrap.swift */; };
@@ -374,6 +375,7 @@
 		EDF3DE73D4625FCCC0771E9D /* QuickJSBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QuickJSBridge.h; sourceTree = "<group>"; };
 		EF5D17892FF54BAC40EBF119 /* BezelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BezelTests.swift; sourceTree = "<group>"; };
 		EFAA5B404483095313907A4C /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000c.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "5f0e5d3c-7a1b-4e8e-9b0a-fa000000000c.png"; sourceTree = "<group>"; };
+		65997533B8561D0B291AB878 /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000d.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "5f0e5d3c-7a1b-4e8e-9b0a-fa000000000d.png"; sourceTree = "<group>"; };
 		F154E21EBD4EAABF6BF5A7C5 /* WeatherPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherPlugin.swift; sourceTree = "<group>"; };
 		F1ACA6F9329BA0C6546692F7 /* WatchAppPrefs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchAppPrefs.swift; sourceTree = "<group>"; };
 		F1C0862CA79176C2A068DD35 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
@@ -476,6 +478,7 @@
 				AF1428E53AC2563B21329121 /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000a.png */,
 				8C333FF0441F3BBCDD0D0F26 /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000b.png */,
 				EFAA5B404483095313907A4C /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000c.png */,
+				65997533B8561D0B291AB878 /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000d.png */,
 				EC33EC08F38C25C036ADCFA3 /* 5f0e5d3c-7a1b-4e8e-9b0a-fa0000000001.png */,
 				4265C324AF770D8A16AFCAE8 /* 5f0e5d3c-7a1b-4e8e-9b0a-fa0000000002.png */,
 				8E72513D8A4817B22093956B /* 5f0e5d3c-7a1b-4e8e-9b0a-fa0000000003.png */,
@@ -926,6 +929,7 @@
 				FD53B789C2E8CCAAD3C978B8 /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000a.png in Resources */,
 				76D633ADAC7FFCC442EB79DE /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000b.png in Resources */,
 				EAB0317D9F7FDB788F10018F /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000c.png in Resources */,
+				65B3204273FB71AC7493426B /* 5f0e5d3c-7a1b-4e8e-9b0a-fa000000000d.png in Resources */,
 				8DF484B5CB09DABAC1BE07CD /* Almanac.pbw in Resources */,
 				9E1C2A32D30A4850E734281A /* AppIcon.icon in Resources */,
 				C4BD9B9743756729DF78D021 /* Chronometrics.pbw in Resources */,
