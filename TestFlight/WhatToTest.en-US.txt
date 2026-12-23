@@ -17,6 +17,7 @@ StoneFruit
 Please try:
 - Use Meridian for a day. The grey arcs should match your calendar, without all-day events or ones marked Free.
 - Meridian shows the first two of your Watchface Complications in the middle of its dial. Pick something else for Top or Bottom in its Settings, and it should show that instead.
+- Pick Sunrise/sunset and Date for Meridian. The first should show whichever comes next and change once it has passed, and the date should change at midnight.
 - Press Down on the watchface to open the timeline. Sunset or sunrise should be there, and opening it should show the forecast.
 - Turn "Weather on timeline" off and on again. The sunrises and sunsets should go and come back.
 - Install "Complication Face (Plugin Demo)" from the store, then pick something else for the first two under Watchface Complications. The watchface should show what you picked.

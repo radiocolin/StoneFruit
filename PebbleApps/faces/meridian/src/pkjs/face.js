@@ -101,7 +101,7 @@ function sendBusy(events) {
 var KNOWN = {
   'weather/location': ['Weather', {temperature: 'Temperature', feels_like: 'Feels like', condition: 'Conditions',
     high: 'High temperature', low: 'Low temperature', precipitation: 'Chance of rain', humidity: 'Humidity',
-    wind_speed: 'Wind', uv_index: 'UV index', sunrise: 'Sunrise', sunset: 'Sunset'}],
+    wind_speed: 'Wind', uv_index: 'UV index', sun: 'Sunrise/sunset'}],
   'calendar/event': ['Calendar', {name: 'Next event', starts_at: 'Next event time', location: 'Next event place'}],
   'phone/phone_state': ['iPhone', {battery_level: 'iPhone battery'}],
   'music/track': ['Music', {title: 'Song', artist: 'Artist', album: 'Album'}]
@@ -111,7 +111,7 @@ function choices(done) {
   var groups = [], waiting = 1, seen = {};
   function finish() {
     if (!done) return;
-    var list = [['auto', 'Automatic'], ['none', 'None']].concat(groups.filter(function (g) { return g.options.length; }));
+    var list = [['auto', 'Automatic'], ['none', 'None'], ['date', 'Date']].concat(groups.filter(function (g) { return g.options.length; }));
     var d = done;
     done = null;
     d(list);
@@ -136,7 +136,7 @@ function choices(done) {
         var group = {group: known ? known[0] : plugin.name, options: []};
         groups.push(group);
         if (known) {
-          Object.keys(known[1]).forEach(function (p) { if (shapes[p]) add(group, source.category, item, p, known[1][p]); });
+          Object.keys(known[1]).forEach(function (p) { if (shapes[p] || (p === 'sun' && shapes.sunrise && shapes.sunset)) add(group, source.category, item, p, known[1][p]); });
         } else if (!source.supportsMultiple) {
           fit.sort().forEach(function (p) { add(group, source.category, item, p, words(p)); });
         } else {
@@ -222,18 +222,23 @@ function fetchComplications() {
 }
 
 var shown = null;
+var suns = [];
 function showComplications(preferred) {
   var s = faceSettings();
   var list = [s.Top, s.Bottom].map(function (value, i) {
-    return value === 'auto' ? preferred[i] || null : value === 'none' ? null : reading(value);
+    return value === 'auto' ? preferred[i] || null : value === 'none' ? null : value === 'date' ? {date: true} : reading(value);
   });
   var json = JSON.stringify(list);
   if (json === shown && sent.comp0) return;
   shown = json;
   readings.forEach(function (r) { r.unsubscribe(); });
   readings = [];
+  suns.forEach(clearTimeout);
+  suns = [];
   [0, 1].forEach(function (slot) {
     var r = list[slot];
+    // The watch knows the date.
+    if (r && r.date) { sendNew('comp' + slot, {CompSlot: slot, CompText: '', CompIcon: 24}); return; }
     if (!r || !r.category) { sendNew('comp' + slot, {CompSlot: slot, CompText: '', CompIcon: 0}); return; }
     var weather = r.category === 'weather' && r.item === 'location';
     // The next event is the first with a time.
@@ -251,6 +256,7 @@ function showComplications(preferred) {
           return !(day && day.boolean && day.boolean.value);
         })[0] || instance;
         var p = instance && instance.properties;
+        if (p && r.property === 'sun') { showSun(slot, p); return; }
         sendNew('comp' + slot, {CompSlot: slot, CompText: p ? compText(r, p[r.property]) : '', CompIcon: p ? compIcon(r, p) : 0});
       },
       onError: function (e) { console.log(r.category + ': ' + e.code + ' ' + e.message); }
@@ -260,9 +266,29 @@ function showComplications(preferred) {
   });
 }
 
+// The next of sunrise and sunset, and the one after it once that has passed.
+function showSun(slot, p) {
+  function at(v) { return v && v.timestamp ? v.timestamp.value : 0; }
+  var now = Date.now() / 1000, rise = at(p.sunrise), set = at(p.sunset);
+  var daily = p.daily_sunrise && p.daily_sunrise.series && p.daily_sunrise.series.timestamp;
+  var rises = [rise].concat((daily && daily.values) || [], rise ? rise + 86400 : 0);
+  var up = Math.min.apply(null, rises.filter(function (t) { return t > now; }));
+  var down = set > now && set < up;
+  var next = down ? set : up;
+  clearTimeout(suns[slot]);
+  // None, near the poles.
+  if (!isFinite(next)) { sendNew('comp' + slot, {CompSlot: slot, CompText: '', CompIcon: 0}); return; }
+  var d = new Date(next * 1000), h = d.getHours(), m = d.getMinutes();
+  // On a 12-hour clock if the phone's own words for the sunset are.
+  var words = parseInt(((p.sunset || {}).shortText || {}).text, 10), hour = new Date(set * 1000).getHours();
+  if (hour > 12 && words === hour - 12) h = h % 12 || 12;
+  sendNew('comp' + slot, {CompSlot: slot, CompText: h + ':' + (m < 10 ? '0' : '') + m, CompIcon: down ? 23 : 22});
+  suns[slot] = setTimeout(function () { showSun(slot, p); }, (next - now + 1) * 1000);
+}
+
 // The same whichever is picked, so that another shows at once from the answer the phone has.
 function weatherAsked(property) {
-  var all = Object.keys(KNOWN['weather/location'][1]).concat('condition_code');
+  var all = Object.keys(KNOWN['weather/location'][1]).concat('condition_code', 'sunrise', 'sunset', 'daily_sunrise');
   return all.indexOf(property) < 0 ? all.concat(property) : all;
 }
 
@@ -281,6 +307,8 @@ function compText(r, v) {
 function compIcon(r, p) {
   if (r.category === 'weather') {
     if (r.property === 'precipitation') return 6;
+    if (r.property === 'sunrise') return 22;
+    if (r.property === 'sunset') return 23;
     if (!/^(temperature|feels_like|condition|condition_code)$/.test(r.property)) return 0;
     function words(v) { return ((v || {}).longText || (v || {}).shortText || {}).text || ''; }
     return condition(words(p.condition_code), words(p.condition));

@@ -43,6 +43,9 @@ static struct {
 // Icons: a Cond, one of these, or ICON_BATTERY + the percentage.
 #define ICON_CALENDAR 20
 #define ICON_MUSIC 21
+#define ICON_SUNRISE 22
+#define ICON_SUNSET 23
+#define ICON_DATE 24  // not an icon: the date, in words
 #define ICON_BATTERY 100
 static struct {
   time_t updated;
@@ -308,6 +311,19 @@ static void prv_icon(GContext *ctx, GPoint p, int icon, int size) {
     graphics_fill_circle(ctx, GPoint(p.x - 2, p.y + 3), 2);
     graphics_fill_rect(ctx, GRect(p.x, p.y - 5, 1, 9), 0, GCornerNone);
     graphics_fill_rect(ctx, GRect(p.x, p.y - 5, 5, 2), 0, GCornerNone);
+  } else if (icon == ICON_SUNRISE || icon == ICON_SUNSET) {
+    // Half a sun on the horizon, and an arrow the way it's going.
+    graphics_context_set_fill_color(ctx, GColorChromeYellow);
+    for (int i = 0; i < 3; i++) {
+      static const int8_t sun[] = {2, 4, 5};
+      graphics_fill_rect(ctx, GRect(p.x - sun[i], p.y - 1 + i, 2 * sun[i] + 1, 1), 0, GCornerNone);
+    }
+    graphics_fill_rect(ctx, GRect(p.x - 9, p.y + 3, 19, 2), 0, GCornerNone);
+    graphics_context_set_fill_color(ctx, GColorWhite);
+    for (int i = 0; i < 3; i++) {
+      int w = icon == ICON_SUNRISE ? i : 2 - i;
+      graphics_fill_rect(ctx, GRect(p.x - w, p.y - 5 + i, 2 * w + 1, 1), 0, GCornerNone);
+    }
   } else if (icon == CondClear) {
     // Rounder than the shared one at this size.
     s_fb = graphics_capture_frame_buffer(ctx);
@@ -325,6 +341,15 @@ static void prv_icon(GContext *ctx, GPoint p, int icon, int size) {
 }
 
 static void prv_comp(GContext *ctx, int i, time_t now) {
+  if (s_comps[i].icon == ICON_DATE) {
+    char day[12], date[16];
+    struct tm tm = *localtime(&now);
+    strftime(day, sizeof(day), "%a", &tm);
+    snprintf(date, sizeof(date), "%s %d", day, tm.tm_mday);
+    face_text_fit(ctx, date, FONT_KEY_GOTHIC_18_BOLD, FONT_KEY_GOTHIC_14_BOLD,
+                  GRect(s_c.x - 28, s_c.y + (i ? 1 : -1) * 22 - 12, 56, 20), GTextAlignmentCenter, GColorWhite);
+    return;
+  }
   // Old news is no news.
   if (!s_comps[i].updated || now - s_comps[i].updated > 2 * 3600) return;
   int side = i ? 1 : -1;
