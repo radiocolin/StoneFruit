@@ -1,8 +1,8 @@
 // Meridian: an analog dial that is also the next twelve hours, and fills the screen. Clockwise from
 // the hour hand, each hour's slice is what it will bring: a tile with the temperature, longer and
-// redder the warmer it is, bars of blue for the chance of rain, and magenta where you're busy. Around
+// redder the warmer it is, bars for the chance of rain, and an arc where you're busy. Around
 // them the numbers are on a light ground by day and a dark one by night, out to the screen's edges.
-// The cyan around the hub is widest at high tide. The hub has the two complications picked in the
+// The ring around the hub is widest at high tide. The hub has the two complications picked in the
 // settings, the minutes' marks lean with the wind, and steps run up inside the minute hand.
 #include <pebble.h>
 #include "astro.h"
@@ -23,11 +23,36 @@ static GPoint s_c;
 #define FACE_R 83      // the edge of the black
 #define NUMBERS 91
 
-#define DAY GColorVividCerulean
-#define NIGHT GColorIndigo
-
 #define HOUR (TRIG_MAX_ANGLE / 12)
 #define AHEAD (12 * 3600)
+
+// The colours picked in the settings, in their order there.
+typedef struct {
+  uint8_t day, night, day_mark, night_mark, rain, busy, tide, steps;
+  uint8_t temps[9];  // from the coldest
+} Palette;
+static const Palette s_palettes[] = {
+  // Sky
+  {GColorVividCeruleanARGB8, GColorIndigoARGB8, GColorWhiteARGB8, GColorRichBrilliantLavenderARGB8, GColorVividCeruleanARGB8, GColorMagentaARGB8, GColorCyanARGB8, GColorFollyARGB8,
+   {GColorLavenderIndigoARGB8, GColorBabyBlueEyesARGB8, GColorElectricBlueARGB8, GColorMediumSpringGreenARGB8, GColorScreaminGreenARGB8, GColorChromeYellowARGB8, GColorOrangeARGB8, GColorFollyARGB8, GColorRedARGB8}},
+  // Coral
+  {GColorSunsetOrangeARGB8, GColorImperialPurpleARGB8, GColorWhiteARGB8, GColorMelonARGB8, GColorElectricBlueARGB8, GColorChromeYellowARGB8, GColorVividVioletARGB8, GColorVividVioletARGB8,
+   {GColorElectricUltramarineARGB8, GColorLavenderIndigoARGB8, GColorBabyBlueEyesARGB8, GColorRichBrilliantLavenderARGB8, GColorMelonARGB8, GColorRajahARGB8, GColorChromeYellowARGB8, GColorOrangeARGB8, GColorRedARGB8}},
+  // Lagoon
+  {GColorMediumAquamarineARGB8, GColorMidnightGreenARGB8, GColorDarkGreenARGB8, GColorMediumAquamarineARGB8, GColorPictonBlueARGB8, GColorSunsetOrangeARGB8, GColorTiffanyBlueARGB8, GColorSunsetOrangeARGB8,
+   {GColorLavenderIndigoARGB8, GColorBabyBlueEyesARGB8, GColorElectricBlueARGB8, GColorMediumAquamarineARGB8, GColorMintGreenARGB8, GColorPastelYellowARGB8, GColorRajahARGB8, GColorOrangeARGB8, GColorRedARGB8}},
+  // Arcade
+  {GColorFashionMagentaARGB8, GColorDukeBlueARGB8, GColorWhiteARGB8, GColorCyanARGB8, GColorCyanARGB8, GColorYellowARGB8, GColorFashionMagentaARGB8, GColorFashionMagentaARGB8,
+   {GColorElectricUltramarineARGB8, GColorVividVioletARGB8, GColorBlueMoonARGB8, GColorCyanARGB8, GColorMediumSpringGreenARGB8, GColorYellowARGB8, GColorChromeYellowARGB8, GColorOrangeARGB8, GColorRedARGB8}},
+  // Sunshine
+  {GColorYellowARGB8, GColorDukeBlueARGB8, GColorRedARGB8, GColorCyanARGB8, GColorVividCeruleanARGB8, GColorMagentaARGB8, GColorCyanARGB8, GColorFollyARGB8,
+   {GColorElectricUltramarineARGB8, GColorLavenderIndigoARGB8, GColorVividCeruleanARGB8, GColorMediumSpringGreenARGB8, GColorSpringBudARGB8, GColorYellowARGB8, GColorChromeYellowARGB8, GColorOrangeARGB8, GColorRedARGB8}},
+  // Slate
+  {GColorLightGrayARGB8, GColorDarkGrayARGB8, GColorBlackARGB8, GColorLightGrayARGB8, GColorLightGrayARGB8, GColorOrangeARGB8, GColorDarkGrayARGB8, GColorOrangeARGB8,
+   {GColorWhiteARGB8, GColorWhiteARGB8, GColorWhiteARGB8, GColorWhiteARGB8, GColorWhiteARGB8, GColorWhiteARGB8, GColorWhiteARGB8, GColorWhiteARGB8, GColorWhiteARGB8}},
+};
+static const Palette *s_pal = &s_palettes[0];
+#define COLOR(name) ((GColor){.argb = s_pal->name})
 
 enum { LayerTemp, LayerRain, LayerBusy, LayerDaylight, LayerTide, LayerMoon, LayerWind, LayerSteps };
 #define SHOWN(layer) (s_options.layers >> (layer) & 1)
@@ -97,7 +122,7 @@ static bool prv_night(time_t t) {
 static void prv_ground(GContext *ctx, time_t now, GRect bounds) {
   // All of it as it is at 12 o'clock, then the rest, which has no seam there.
   bool twelve = prv_night(now + prv_ahead(0));
-  graphics_context_set_fill_color(ctx, twelve ? NIGHT : DAY);
+  graphics_context_set_fill_color(ctx, twelve ? COLOR(night) : COLOR(day));
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
   const int32_t step = TRIG_MAX_ANGLE / 144;
   int32_t from = -1;
@@ -108,7 +133,7 @@ static void prv_ground(GContext *ctx, time_t now, GRect bounds) {
     if (i && s_hour_angle > a - step && s_hour_angle <= a) a = s_hour_angle;
     if (other && from < 0) from = a;
     if (!other && from >= 0) {
-      prv_arc(ctx, 0, 170, from, a, twelve ? DAY : NIGHT);
+      prv_arc(ctx, 0, 170, from, a, twelve ? COLOR(day) : COLOR(night));
       from = -1;
     }
   }
@@ -127,7 +152,7 @@ static void prv_minutes(GContext *ctx, time_t now) {
     if (i % 5 == 0) continue;
     int32_t a = TRIG_MAX_ANGLE * i / 60;
     GPoint p = gpoint_from_polar(GRect(s_c.x - DIAL(NUMBERS), s_c.y - DIAL(NUMBERS), 2 * DIAL(NUMBERS) + 1, 2 * DIAL(NUMBERS) + 1), GOvalScaleModeFitCircle, a);
-    graphics_context_set_stroke_color(ctx, prv_night(now + prv_ahead(a)) ? GColorRichBrilliantLavender : GColorWhite);
+    graphics_context_set_stroke_color(ctx, prv_night(now + prv_ahead(a)) ? COLOR(night_mark) : COLOR(day_mark));
     graphics_context_set_stroke_width(ctx, 2);
     graphics_draw_line(ctx, GPoint(p.x - dx / 2, p.y - dy / 2), GPoint(p.x + dx - dx / 2, p.y + dy - dy / 2));
   }
@@ -172,7 +197,7 @@ static void prv_numbers(GContext *ctx, time_t now) {
     // Around it, its own ground, where day and night meet in the middle of it.
     for (int i = 0; i < 4; i++) {
       GPoint q = GPoint(p.x + (i & 1 ? 1 : -1), p.y + (i & 2 ? 1 : -1));
-      prv_middle(ctx, text, true, q, night ? NIGHT : DAY);
+      prv_middle(ctx, text, true, q, night ? COLOR(night) : COLOR(day));
     }
     prv_middle(ctx, text, true, p, night ? GColorWhite : GColorBlack);
   }
@@ -180,9 +205,10 @@ static void prv_numbers(GContext *ctx, time_t now) {
 
 static GColor prv_temp_color(int16_t temp) {
   int c = face_celsius(temp);
-  return c < -10 ? GColorLavenderIndigo : c < 0 ? GColorBabyBlueEyes : c < 7 ? GColorElectricBlue
-         : c < 13 ? GColorMediumSpringGreen : c < 19 ? GColorScreaminGreen : c < 24 ? GColorChromeYellow
-         : c < 28 ? GColorOrange : c < 33 ? GColorFolly : GColorRed;
+  static const int8_t below[] = {-10, 0, 7, 13, 19, 24, 28, 33};
+  int i = 0;
+  while (i < 8 && c >= below[i]) i++;
+  return COLOR(temps[i]);
 }
 
 // About twelve hours from one high tide to the next is once around the dial: a disc off its centre,
@@ -202,7 +228,7 @@ static void prv_tide(GContext *ctx, time_t now) {
   // Under 20 cm there's no tide to speak of.
   int off = high - low < 20 ? 0 : 4;
   GPoint p = prv_at(off, prv_angle(when));
-  graphics_context_set_fill_color(ctx, GColorCyan);
+  graphics_context_set_fill_color(ctx, COLOR(tide));
   graphics_fill_circle(ctx, p, DIAL(TIDE) + 3);
 }
 
@@ -231,7 +257,7 @@ static void prv_hours(GContext *ctx, time_t now) {
     }
     if (SHOWN(LayerRain)) {
       int bars = chance >= 70 ? 3 : chance >= 40 ? 2 : chance >= 15 ? 1 : 0;
-      for (int b = 0; b < bars; b++) prv_arc(ctx, DIAL(RAIN + 4 * b), DIAL(RAIN + 4 * b) + 3, from + gap, to - gap, GColorVividCerulean);
+      for (int b = 0; b < bars; b++) prv_arc(ctx, DIAL(RAIN + 4 * b), DIAL(RAIN + 4 * b) + 3, from + gap, to - gap, COLOR(rain));
     }
   }
 }
@@ -241,7 +267,7 @@ static void prv_busy(GContext *ctx, time_t now) {
     int32_t from = s_busy.start + s_busy.spans[2 * i] * 300 - now, to = s_busy.start + s_busy.spans[2 * i + 1] * 300 - now;
     if (from < 0) from = 0;
     if (to > AHEAD) to = AHEAD;
-    if (to > from) prv_arc(ctx, DIAL(BUSY), DIAL(BUSY) + 4, prv_angle(from), prv_angle(to), GColorMagenta);
+    if (to > from) prv_arc(ctx, DIAL(BUSY), DIAL(BUSY) + 4, prv_angle(from), prv_angle(to), COLOR(busy));
   }
 }
 
@@ -330,6 +356,7 @@ static void prv_draw(Layer *layer, GContext *ctx) {
   int visible = face_visible_height(layer);
   s_r = visible < 2 * R ? visible / 2 : R;
   s_c = GPoint(W / 2, visible / 2);
+  s_pal = &s_palettes[face_settings.theme % ARRAY_LENGTH(s_palettes)];
   s_hour_angle = TRIG_MAX_ANGLE * ((tm.tm_hour % 12) * 60 + tm.tm_min) / 720;
   int32_t minute = TRIG_MAX_ANGLE * tm.tm_min / 60;
 
@@ -347,7 +374,7 @@ static void prv_draw(Layer *layer, GContext *ctx) {
     int steps = (int)health_service_sum_today(HealthMetricStepCount);
     if (steps > s_options.goal) steps = s_options.goal;
     int from = DIAL(HUB) + 2;
-    if (steps > 0) prv_line(ctx, minute, from, from + (int)((int64_t)steps * (DIAL(93) - from) / s_options.goal), 3, GColorFolly);
+    if (steps > 0) prv_line(ctx, minute, from, from + (int)((int64_t)steps * (DIAL(93) - from) / s_options.goal), 3, COLOR(steps));
   }
   prv_disc(ctx, DIAL(HUB), GColorWhite);
   prv_disc(ctx, DIAL(HUB) - 2, GColorBlack);

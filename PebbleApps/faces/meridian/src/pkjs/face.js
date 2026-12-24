@@ -2,8 +2,10 @@ var FACE = {
   name: 'Meridian',
   tides: true,
   common: false,
-  defaults: {Temperature: 1, Rain: 1, Busy: 1, Daylight: 1, Tide: 1, Moon: 1, Wind: 1, Steps: 1, Goal: 10000, Top: 'auto', Bottom: 'auto'},
+  defaults: {Theme: 0, Temperature: 1, Rain: 1, Busy: 1, Daylight: 1, Tide: 1, Moon: 1, Wind: 1, Steps: 1, Goal: 10000, Top: 'auto', Bottom: 'auto'},
   options: [
+    {section: 'Look'},
+    {key: 'Theme', label: 'Colors', type: 'select', options: [[0, 'Sky'], [1, 'Coral'], [2, 'Lagoon'], [3, 'Arcade'], [4, 'Sunshine'], [5, 'Slate']]},
     {section: 'The next 12 hours'},
     {key: 'Temperature', label: 'Temperature', type: 'toggle'},
     {key: 'Rain', label: 'Rain', type: 'toggle'},
