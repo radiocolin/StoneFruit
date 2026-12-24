@@ -1,8 +1,8 @@
 // Meridian: an analog dial that is also the next twelve hours, and fills the screen. Clockwise from
 // the hour hand, each hour's slice is what it will bring: a tile with the temperature, longer and
-// redder the warmer it is, bars of blue for the chance of rain, and orange where you're busy. Around
+// redder the warmer it is, bars of blue for the chance of rain, and magenta where you're busy. Around
 // them the numbers are on a light ground by day and a dark one by night, out to the screen's edges.
-// The teal around the hub is widest at high tide. The hub has the two complications picked in the
+// The cyan around the hub is widest at high tide. The hub has the two complications picked in the
 // settings, the minutes' marks lean with the wind, and steps run up inside the minute hand.
 #include <pebble.h>
 #include "astro.h"
@@ -22,6 +22,9 @@ static GPoint s_c;
 #define BUSY 78
 #define FACE_R 83      // the edge of the black
 #define NUMBERS 91
+
+#define DAY GColorYellow
+#define NIGHT GColorDukeBlue
 
 #define HOUR (TRIG_MAX_ANGLE / 12)
 #define AHEAD (12 * 3600)
@@ -94,7 +97,7 @@ static bool prv_night(time_t t) {
 static void prv_ground(GContext *ctx, time_t now, GRect bounds) {
   // All of it as it is at 12 o'clock, then the rest, which has no seam there.
   bool twelve = prv_night(now + prv_ahead(0));
-  graphics_context_set_fill_color(ctx, twelve ? GColorOxfordBlue : GColorPastelYellow);
+  graphics_context_set_fill_color(ctx, twelve ? NIGHT : DAY);
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
   const int32_t step = TRIG_MAX_ANGLE / 144;
   int32_t from = -1;
@@ -105,7 +108,7 @@ static void prv_ground(GContext *ctx, time_t now, GRect bounds) {
     if (i && s_hour_angle > a - step && s_hour_angle <= a) a = s_hour_angle;
     if (other && from < 0) from = a;
     if (!other && from >= 0) {
-      prv_arc(ctx, 0, 170, from, a, twelve ? GColorPastelYellow : GColorOxfordBlue);
+      prv_arc(ctx, 0, 170, from, a, twelve ? DAY : NIGHT);
       from = -1;
     }
   }
@@ -124,7 +127,7 @@ static void prv_minutes(GContext *ctx, time_t now) {
     if (i % 5 == 0) continue;
     int32_t a = TRIG_MAX_ANGLE * i / 60;
     GPoint p = gpoint_from_polar(GRect(s_c.x - DIAL(NUMBERS), s_c.y - DIAL(NUMBERS), 2 * DIAL(NUMBERS) + 1, 2 * DIAL(NUMBERS) + 1), GOvalScaleModeFitCircle, a);
-    graphics_context_set_stroke_color(ctx, prv_night(now + prv_ahead(a)) ? GColorPictonBlue : GColorWindsorTan);
+    graphics_context_set_stroke_color(ctx, prv_night(now + prv_ahead(a)) ? GColorCyan : GColorRed);
     graphics_context_set_stroke_width(ctx, 2);
     graphics_draw_line(ctx, GPoint(p.x - dx / 2, p.y - dy / 2), GPoint(p.x + dx - dx / 2, p.y + dy - dy / 2));
   }
@@ -156,10 +159,12 @@ static void prv_numbers(GContext *ctx, time_t now) {
     // In 24 hours, the ones ahead.
     snprintf(text, sizeof(text), "%d", face_24h() ? (h + (tm.tm_hour >= 12 ? 12 : 0)) : h ? h : 12);
     GPoint p = prv_at(DIAL(NUMBERS), HOUR * h);
+    // Two digits at the sides, a little in from the screen's edge.
+    if (h % 6 == 3 && text[1]) p.x += h == 3 ? -2 : 2;
     if (moon && h == moon) {
       double phase = astro_moon_phase(now);
       // All but full is full, at this size.
-      if (phase > 0.46 && phase < 0.54) phase = 0.5;
+      if (phase > 0.44 && phase < 0.56) phase = 0.5;
       face_draw_moon(ctx, p, 7, phase, GColorWhite, GColorCobaltBlue, face_lat() < 0);
       continue;
     }
@@ -167,7 +172,7 @@ static void prv_numbers(GContext *ctx, time_t now) {
     // Around it, its own ground, where day and night meet in the middle of it.
     for (int i = 0; i < 4; i++) {
       GPoint q = GPoint(p.x + (i & 1 ? 1 : -1), p.y + (i & 2 ? 1 : -1));
-      prv_middle(ctx, text, true, q, night ? GColorOxfordBlue : GColorPastelYellow);
+      prv_middle(ctx, text, true, q, night ? NIGHT : DAY);
     }
     prv_middle(ctx, text, true, p, night ? GColorWhite : GColorBlack);
   }
@@ -175,10 +180,9 @@ static void prv_numbers(GContext *ctx, time_t now) {
 
 static GColor prv_temp_color(int16_t temp) {
   int c = face_celsius(temp);
-  // Violet below freezing: blue is rain.
-  if (c < -10) return GColorLavenderIndigo;
-  if (c < 0) return GColorBabyBlueEyes;
-  return face_temp_color(c);
+  return c < -10 ? GColorElectricUltramarine : c < 0 ? GColorLavenderIndigo : c < 7 ? GColorVividCerulean
+         : c < 13 ? GColorMediumSpringGreen : c < 19 ? GColorSpringBud : c < 24 ? GColorYellow
+         : c < 28 ? GColorChromeYellow : c < 33 ? GColorOrange : GColorRed;
 }
 
 // About twelve hours from one high tide to the next is once around the dial: a disc off its centre,
@@ -198,7 +202,7 @@ static void prv_tide(GContext *ctx, time_t now) {
   // Under 20 cm there's no tide to speak of.
   int off = high - low < 20 ? 0 : 4;
   GPoint p = prv_at(off, prv_angle(when));
-  graphics_context_set_fill_color(ctx, GColorTiffanyBlue);
+  graphics_context_set_fill_color(ctx, GColorCyan);
   graphics_fill_circle(ctx, p, DIAL(TIDE) + 3);
 }
 
@@ -227,7 +231,7 @@ static void prv_hours(GContext *ctx, time_t now) {
     }
     if (SHOWN(LayerRain)) {
       int bars = chance >= 70 ? 3 : chance >= 40 ? 2 : chance >= 15 ? 1 : 0;
-      for (int b = 0; b < bars; b++) prv_arc(ctx, DIAL(RAIN + 4 * b), DIAL(RAIN + 4 * b) + 3, from + gap, to - gap, GColorPictonBlue);
+      for (int b = 0; b < bars; b++) prv_arc(ctx, DIAL(RAIN + 4 * b), DIAL(RAIN + 4 * b) + 3, from + gap, to - gap, GColorVividCerulean);
     }
   }
 }
@@ -237,7 +241,7 @@ static void prv_busy(GContext *ctx, time_t now) {
     int32_t from = s_busy.start + s_busy.spans[2 * i] * 300 - now, to = s_busy.start + s_busy.spans[2 * i + 1] * 300 - now;
     if (from < 0) from = 0;
     if (to > AHEAD) to = AHEAD;
-    if (to > from) prv_arc(ctx, DIAL(BUSY), DIAL(BUSY) + 4, prv_angle(from), prv_angle(to), GColorOrange);
+    if (to > from) prv_arc(ctx, DIAL(BUSY), DIAL(BUSY) + 4, prv_angle(from), prv_angle(to), GColorMagenta);
   }
 }
 
