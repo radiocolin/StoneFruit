@@ -75,16 +75,18 @@ int face_local_minutes(time_t utc);
 // Local midnight that starts today.
 time_t face_midnight(time_t now);
 
-// What an Apple Watch shows of the Pebble's 200 x 228 screen. Filling the watch's screen crops
-// up to FACE_CROP pixels from each side, StoneFruit's buttons sit along the sides, and the
-// watch's corners are rounded, about a circle of FACE_CORNER pixels.
+// The screen is 200 pixels wide, and 228 high on a Pebble or 240 on an Apple Watch.
+int face_height(void);
+
+// What an Apple Watch shows of it. StoneFruit's buttons sit along the sides, and the watch's
+// corners are rounded, about a circle of FACE_CORNER pixels.
 // Builds for a real Pebble (store.py) define FACE_STORE: its screen is a plain rectangle.
 #ifdef FACE_STORE
 #define FACE_CROP 0
 #define FACE_SIDE 6
 #define FACE_CORNER 0
 #else
-#define FACE_CROP 7
+#define FACE_CROP 0
 #define FACE_SIDE 16
 #define FACE_CORNER 48
 #endif

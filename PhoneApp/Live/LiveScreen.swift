@@ -121,7 +121,7 @@ struct LiveScreenView: View {
     }
 
     private var display: some View {
-        let size = screen.frame?.size ?? CGSize(width: 200, height: 228)
+        let size = screen.frame?.size ?? CGSize(width: 200, height: 240)
         return ZStack {
             Color.black
             if let frame = screen.frame {

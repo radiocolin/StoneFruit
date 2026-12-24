@@ -288,8 +288,12 @@ void face_draw_cond(GContext *ctx, GPoint c, int s, uint8_t cond, GColor fg) {
   }
 }
 
+int face_height(void) {
+  return face_layer() ? layer_get_bounds(face_layer()).size.h : 228;
+}
+
 int face_inset(int y, int h) {
-  const int screen_h = 228;
+  const int screen_h = face_height();
   // The row's end nearest the top or bottom edge.
   int d = y < screen_h - (y + h) ? y : screen_h - (y + h);
   int inset = FACE_SIDE;

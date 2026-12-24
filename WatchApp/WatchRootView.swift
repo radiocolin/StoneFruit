@@ -19,13 +19,13 @@ enum ControlLayout: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Before, Fill screen was a setting of its own, with any buttons: filled, buttons beside
-    /// the screen are now over it.
+    /// Before, how the screen fit the watch's was a setting, and first of all one with any buttons:
+    /// filled, buttons beside the screen are now over it.
     static func migrate() {
         let d = UserDefaults.standard
+        d.removeObject(forKey: "screenSize")
         guard d.object(forKey: "fillScreen") != nil else { return }
         if d.bool(forKey: "fillScreen") {
-            d.set(ScreenSize.fill.rawValue, forKey: WatchAppKeys.screenSize)
             if d.string(forKey: WatchAppKeys.controlLayout) ?? "bezel" == "bezel" {
                 d.set(ControlLayout.over.rawValue, forKey: WatchAppKeys.controlLayout)
             }
@@ -34,19 +34,10 @@ enum ControlLayout: String, CaseIterable, Identifiable {
     }
 }
 
-/// With the buttons over the screen or hidden: the Pebble's screen fits the watch's, with black
-/// bars, or fills it, losing a few pixels at the sides.
-enum ScreenSize: String, CaseIterable, Identifiable {
-    case fit, fill
-    var id: String { rawValue }
-    var title: String { self == .fit ? "Fit" : "Fill" }
-}
-
 struct WatchRootView: View {
     @State private var engine = PebbleEngine.shared
     @State private var watchState = WatchState.shared
     @AppStorage("controlLayout") private var layout = ControlLayout.bezel
-    @AppStorage("screenSize") private var size = ScreenSize.fit
     @State private var showSettings = false
 
     var body: some View {
@@ -62,8 +53,7 @@ struct WatchRootView: View {
             case .failed(let message):
                 Text(message).font(.footnote).multilineTextAlignment(.center).padding()
             default:
-                PebbleWatchView(engine: engine, layout: layout, fill: layout != .bezel && size == .fill,
-                                showSettings: $showSettings)
+                PebbleWatchView(engine: engine, layout: layout, showSettings: $showSettings)
                 if engine.frame == nil {
                     VStack(spacing: 8) {
                         ProgressView()
@@ -102,8 +92,6 @@ struct PebbleWatchView: View {
 
     let engine: PebbleEngine
     let layout: ControlLayout
-    /// Fill the watch's screen, cutting off the Pebble's sides, rather than fit it.
-    var fill = false
     @Binding var showSettings: Bool
 
     @Environment(\.isLuminanceReduced) private var dimmed
@@ -118,15 +106,16 @@ struct PebbleWatchView: View {
             let strip = (size.width * 0.075).rounded()
             let ds = engine.displaySize
             // The watchOS clock is hidden (_statusBarHidden), so the screen takes the full height.
-            // Beside the buttons it fits between their strips; otherwise it fits the whole
-            // display, or fills it.
+            // Beside the buttons it fits between their strips. Otherwise it is the whole display,
+            // whose shape the Pebble's has, but for a pixel or two that differ between watches.
             let room = layout == .bezel ? size.width - 2 * strip : size.width
-            let scale = fill ? max(room / ds.width, size.height / ds.height)
-                             : min(room / ds.width, size.height / ds.height)
+            let fit = min(room / ds.width, size.height / ds.height)
+            let whole = layout != .bezel && !engine.isRound
+            let shown = whole ? size : CGSize(width: ds.width * fit, height: ds.height * fit)
             // On whole pixels of the watch, as many as PebbleOS draws: each of its pixels is one
             // of the watch's.
-            let pixels = CGSize(width: (ds.width * scale * displayScale).rounded(),
-                                height: (ds.height * scale * displayScale).rounded())
+            let pixels = CGSize(width: (shown.width * displayScale).rounded(),
+                                height: (shown.height * displayScale).rounded())
             let screen = CGSize(width: pixels.width / displayScale, height: pixels.height / displayScale)
             let left = ((size.width - screen.width) / 2 * displayScale).rounded(.down) / displayScale
             let top = ((size.height - screen.height) / 2 * displayScale).rounded(.down) / displayScale

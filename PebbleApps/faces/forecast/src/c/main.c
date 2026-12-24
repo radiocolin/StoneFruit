@@ -6,7 +6,7 @@
 #include "health.h"
 
 #define CX 100
-#define CY 114
+#define CY (face_height() / 2)
 // Inside the sides the watch shows.
 #define R 84
 

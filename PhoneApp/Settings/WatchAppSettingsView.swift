@@ -20,12 +20,6 @@ struct WatchAppSettingsView: View {
                     Text("Over the screen").tag("over")
                     Text("Hidden").tag("fullscreen")
                 }
-                if settings.app[WatchAppKeys.controlLayout] as? String ?? "bezel" != "bezel" {
-                    Picker("Size", selection: text(WatchAppKeys.screenSize)) {
-                        Text("Fit").tag("fit")
-                        Text("Fill").tag("fill")
-                    }
-                }
             } header: {
                 Text("Display")
             } footer: {

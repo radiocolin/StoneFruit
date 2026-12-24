@@ -3027,6 +3027,22 @@ index f2b2a8f7f..9f58e8293 100644
  
    if (flags->has_usa_fcc) {
      prv_append_certification_menu(cd, &(SystemCertificationMenuItem){
+diff --git a/pebble/apps/system/weather/weather_app_layout.c b/pebble/apps/system/weather/weather_app_layout.c
+index 142168652..40439bc2c 100644
+--- a/pebble/apps/system/weather/weather_app_layout.c
++++ b/pebble/apps/system/weather/weather_app_layout.c
+@@ -663,8 +663,9 @@ static int prv_split_row(const WeatherAppLayout *layout) {
+          WEATHER_APP_LAYOUT_SEPARATOR_Y_ADJUST - 1;
+ }
+ 
+-// The page's other offsets are tuned for the one tall rect display
+-static_assert(PBL_DISPLAY_WIDTH == 200 && PBL_DISPLAY_HEIGHT == 228,
++// The page's other offsets are tuned for a 200x228 display, and hold for the slightly taller one of
++// an Apple Watch
++static_assert(PBL_DISPLAY_WIDTH == 200 && PBL_DISPLAY_HEIGHT >= 228 && PBL_DISPLAY_HEIGHT <= 240,
+               "the sidebar page is laid out for a 200x228 display");
+ 
+ // Height of 1 to 3 lines of the description font
 diff --git a/pebble/debug/qemu/serial.c b/pebble/debug/qemu/serial.c
 index cdd3a5cfc..b4a96c31e 100644
 --- a/pebble/debug/qemu/serial.c
@@ -3123,6 +3139,19 @@ index 8b88ee021..e228f3e3c 100644
    ecompass_service_init();
  #endif
    tick_timer_service_init();
+diff --git a/pebble/platforms/Kconfig.emery b/pebble/platforms/Kconfig.emery
+index ea057bc44..755be20d9 100644
+--- a/pebble/platforms/Kconfig.emery
++++ b/pebble/platforms/Kconfig.emery
+@@ -13,6 +13,8 @@ config PLATFORM_DISPLAY_WIDTH
+     default 200
+ 
+ config PLATFORM_DISPLAY_HEIGHT
++    # The shape of an Apple Watch
++    default 240 if POSIX_EMBEDDED
+     default 228
+ 
+ config PLATFORM_MICROPHONE
 diff --git a/pebble/popups/timeline/peek.c b/pebble/popups/timeline/peek.c
 index 7a6ef4bf4..52eb3e8fa 100644
 --- a/pebble/popups/timeline/peek.c
@@ -3313,6 +3342,50 @@ index 7a6ef4bf4..52eb3e8fa 100644
  #if UNITTEST
  TimelinePeek *timeline_peek_get_peek(void) {
    return &s_peek;
+diff --git a/pebble/process_management/pebble_process_md.c b/pebble/process_management/pebble_process_md.c
+index a968e704c..f3612630b 100644
+--- a/pebble/process_management/pebble_process_md.c
++++ b/pebble/process_management/pebble_process_md.c
+@@ -320,6 +320,15 @@ bool process_metadata_has_required_features(const PebbleProcessMd *md, uint32_t
+   return (platform_info->features & ~features) == 0;
+ }
+ 
++#ifdef CONFIG_POSIX_EMBEDDED
++//! The display is an Apple Watch's, a little taller than the 200x228 one this platform's apps are
++//! built for. They lay out in their window's bounds, so they get all of it, without bars.
++static bool prv_is_nearly_display(GSize size, bool round) {
++  return !round && !PBL_IF_ROUND_ELSE(true, false) && (size.w == PBL_DISPLAY_WIDTH) &&
++         (size.h == 228);
++}
++#endif
++
+ GSize process_metadata_get_app_framebuffer_size(const PebbleProcessMd *md) {
+   const GSize display_size = GSize(PBL_DISPLAY_WIDTH, PBL_DISPLAY_HEIGHT);
+ 
+@@ -332,6 +341,11 @@ GSize process_metadata_get_app_framebuffer_size(const PebbleProcessMd *md) {
+     }
+     const GSize size = GSize(platform_info->display_width, platform_info->display_height);
+     const bool round = (platform_info->display_shape == PLATFORM_DISPLAY_SHAPE_ROUND);
++#ifdef CONFIG_POSIX_EMBEDDED
++    if (prv_is_nearly_display(size, round)) {
++      return display_size;
++    }
++#endif
+     // A shape this firmware does not know is one it cannot show
+     const bool known_shape = round || (platform_info->display_shape == PLATFORM_DISPLAY_SHAPE_RECT);
+     return (known_shape && prv_app_display_fits(size, round)) ? size : display_size;
+@@ -366,6 +380,11 @@ GSize process_metadata_get_app_framebuffer_size(const PebbleProcessMd *md) {
+     default:
+       return display_size;
+   }
++#ifdef CONFIG_POSIX_EMBEDDED
++  if (prv_is_nearly_display(size, round)) {
++    return display_size;
++  }
++#endif
+   return prv_app_display_fits(size, round) ? size : display_size;
+ }
+ 
 diff --git a/pebble/process_management/process_manager.c b/pebble/process_management/process_manager.c
 index 99c0d96ad..d2c521ac7 100644
 --- a/pebble/process_management/process_manager.c

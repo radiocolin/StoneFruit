@@ -87,8 +87,6 @@ enum DebugCommands {
         case "settings":
             settingsRow = parts.count > 1 ? parts.dropFirst().joined(separator: " ") : nil
             NotificationCenter.default.post(name: showSettings, object: nil)
-        case "size":
-            if parts.count > 1 { UserDefaults.standard.set(parts[1], forKey: "screenSize") }
         case "hold":
             if parts.count > 1, let b = button(parts[1]) {
                 engine.button(b, pressed: true)

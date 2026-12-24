@@ -131,7 +131,6 @@ enum CompanionKeys {
 enum WatchAppKeys {
     static let sunlight = "sunlight"
     static let controlLayout = "controlLayout"  // "bezel", "over", "fullscreen"
-    static let screenSize = "screenSize"        // "fit", "fill": unless the buttons are beside it
     static let health = "healthEnabled"
     static let focusQuietTime = "focusQuietTime"
     static let weather = "weatherEnabled"
@@ -139,7 +138,7 @@ enum WatchAppKeys {
 
     /// Each one's value when never set.
     static let defaults: [String: Any] = [
-        sunlight: false, controlLayout: "bezel", screenSize: "fit",
+        sunlight: false, controlLayout: "bezel",
         health: false, focusQuietTime: false, weather: true, weatherPins: true,
     ]
 }

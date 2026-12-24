@@ -7,7 +7,7 @@
 #include "face.h"
 
 #define CX 100
-#define CY 114
+#define CY (face_height() / 2)
 #define TRACK 64
 #define SUN_R 20
 #define MOON_R 19

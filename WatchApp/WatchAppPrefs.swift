@@ -31,7 +31,7 @@ enum WatchAppPrefs {
             } else {
                 FocusBridge.shared.disable()
             }
-        case WatchAppKeys.controlLayout, WatchAppKeys.screenSize:
+        case WatchAppKeys.controlLayout:
             UserDefaults.standard.set(value, forKey: key)
         case WatchAppKeys.weather, WatchAppKeys.weatherPins:
             UserDefaults.standard.set(value, forKey: key)

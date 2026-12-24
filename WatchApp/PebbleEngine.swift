@@ -25,7 +25,7 @@ final class PebbleEngine {
 
     private(set) var state: State = .idle
     private(set) var frame: CGImage?
-    private(set) var displaySize = CGSize(width: 200, height: 228)
+    private(set) var displaySize = CGSize(width: 200, height: 240)
     private(set) var isRound = false
     /// The buttons the window in front responds to, as bits by `Button`.
     private(set) var buttons: UInt8 = 0xF

@@ -9,7 +9,6 @@ struct SettingsView: View {
     @AppStorage("healthEnabled") private var healthEnabled = false
     @AppStorage(WatchAppKeys.weather) private var weatherEnabled = true
     @AppStorage(WatchAppKeys.weatherPins) private var weatherPins = true
-    @AppStorage("screenSize") private var screenSize = ScreenSize.fit
     @State private var focusQuietTime = FocusBridge.shared.isEnabled
     @State private var attribution: WeatherAttribution?
 
@@ -20,11 +19,6 @@ struct SettingsView: View {
                     Section {
                         Picker("Buttons", selection: $layout) {
                             ForEach(ControlLayout.allCases) { Text($0.title).tag($0) }
-                        }
-                        if layout != .bezel {
-                            Picker("Size", selection: $screenSize) {
-                                ForEach(ScreenSize.allCases) { Text($0.title).tag($0) }
-                            }
                         }
                     } header: {
                         Text("Display")
