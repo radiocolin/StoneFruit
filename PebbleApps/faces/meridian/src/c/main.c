@@ -23,8 +23,8 @@ static GPoint s_c;
 #define FACE_R 83      // the edge of the black
 #define NUMBERS 91
 
-#define DAY GColorYellow
-#define NIGHT GColorDukeBlue
+#define DAY GColorVividCerulean
+#define NIGHT GColorIndigo
 
 #define HOUR (TRIG_MAX_ANGLE / 12)
 #define AHEAD (12 * 3600)
@@ -127,7 +127,7 @@ static void prv_minutes(GContext *ctx, time_t now) {
     if (i % 5 == 0) continue;
     int32_t a = TRIG_MAX_ANGLE * i / 60;
     GPoint p = gpoint_from_polar(GRect(s_c.x - DIAL(NUMBERS), s_c.y - DIAL(NUMBERS), 2 * DIAL(NUMBERS) + 1, 2 * DIAL(NUMBERS) + 1), GOvalScaleModeFitCircle, a);
-    graphics_context_set_stroke_color(ctx, prv_night(now + prv_ahead(a)) ? GColorCyan : GColorRed);
+    graphics_context_set_stroke_color(ctx, prv_night(now + prv_ahead(a)) ? GColorRichBrilliantLavender : GColorWhite);
     graphics_context_set_stroke_width(ctx, 2);
     graphics_draw_line(ctx, GPoint(p.x - dx / 2, p.y - dy / 2), GPoint(p.x + dx - dx / 2, p.y + dy - dy / 2));
   }
@@ -180,9 +180,9 @@ static void prv_numbers(GContext *ctx, time_t now) {
 
 static GColor prv_temp_color(int16_t temp) {
   int c = face_celsius(temp);
-  return c < -10 ? GColorElectricUltramarine : c < 0 ? GColorLavenderIndigo : c < 7 ? GColorVividCerulean
-         : c < 13 ? GColorMediumSpringGreen : c < 19 ? GColorSpringBud : c < 24 ? GColorYellow
-         : c < 28 ? GColorChromeYellow : c < 33 ? GColorOrange : GColorRed;
+  return c < -10 ? GColorLavenderIndigo : c < 0 ? GColorBabyBlueEyes : c < 7 ? GColorElectricBlue
+         : c < 13 ? GColorMediumSpringGreen : c < 19 ? GColorScreaminGreen : c < 24 ? GColorChromeYellow
+         : c < 28 ? GColorOrange : c < 33 ? GColorFolly : GColorRed;
 }
 
 // About twelve hours from one high tide to the next is once around the dial: a disc off its centre,
